@@ -1,0 +1,81 @@
+/**
+ * Документ пользователя `users/{uid}` — часть контракта данных первого спринта.
+ *
+ * Правила: документ создаётся один раз при первом входе и больше не
+ * перезаписывается (иначе повторный вход затирал бы пользовательские настройки).
+ */
+import {
+  doc,
+  getDoc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+} from '@react-native-firebase/firestore';
+import type { User } from '@react-native-firebase/auth';
+
+import { db } from '@/lib/firebase';
+
+export const USERS_COLLECTION = 'users';
+
+export type UserProfile = {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  currency: string;
+  onboardingCompleted: boolean;
+  createdAt: unknown;
+};
+
+type UserProfileSnapshot = {
+  profile: UserProfile | null;
+  /** true — данные отданы из локального кэша (нет сети), см. офлайн-режим Firestore. */
+  fromCache: boolean;
+};
+
+function toProfile(uid: string, data: Record<string, unknown> | undefined): UserProfile | null {
+  if (!data) return null;
+  return {
+    uid,
+    email: (data.email as string | null) ?? null,
+    displayName: (data.displayName as string | null) ?? null,
+    photoURL: (data.photoURL as string | null) ?? null,
+    currency: (data.currency as string) ?? 'BYN',
+    onboardingCompleted: (data.onboardingCompleted as boolean) ?? false,
+    createdAt: data.createdAt,
+  };
+}
+
+/** Создаёт документ при первом входе. Повторные входы ничего не меняют. */
+export async function ensureUserDocument(user: User): Promise<void> {
+  const ref = doc(db, USERS_COLLECTION, user.uid);
+  const snapshot = await getDoc(ref);
+  if (snapshot.exists()) return;
+
+  await setDoc(ref, {
+    uid: user.uid,
+    email: user.email,
+    displayName: user.displayName,
+    photoURL: user.photoURL,
+    currency: 'BYN',
+    onboardingCompleted: false,
+    createdAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Подписка на документ пользователя. Firestore сразу отдаёт локальную копию
+ * (`fromCache: true`), а затем — серверную, поэтому экран не «мигает» пустотой
+ * даже без интернета.
+ */
+export function subscribeToUserProfile(
+  uid: string,
+  listener: (snapshot: UserProfileSnapshot) => void,
+): () => void {
+  return onSnapshot(doc(db, USERS_COLLECTION, uid), (snapshot) => {
+    listener({
+      profile: toProfile(uid, snapshot.data()),
+      fromCache: snapshot.metadata.fromCache,
+    });
+  });
+}

@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// Правила безопасности Cloud Firestore.
+//
+// Принцип: пользователь видит и изменяет только свой документ users/{uid}.
+// Всё остальное запрещено по умолчанию — новые коллекции (subscriptions, expenses,
+// limits, goals) добавляются сюда явно, когда для них появляется схема.
+//
+// Публикация:  firebase deploy --only firestore:rules
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      // Читать профиль может только его владелец.
+      allow read: if isOwner(userId);
+
+      // Создание — только своего документа и только с совпадающим uid.
+      allow create: if isOwner(userId)
+                    && request.resource.data.uid == userId;
+
+      // Обновление — своего документа; uid и createdAt подменить нельзя.
+      allow update: if isOwner(userId)
+                    && request.resource.data.uid == userId
+                    && request.resource.data.createdAt == resource.data.createdAt;
+
+      // Удаление профиля из клиента запрещено.
+      allow delete: if false;
+    }
+
+    // Явный запрет на всё, что не описано выше.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
