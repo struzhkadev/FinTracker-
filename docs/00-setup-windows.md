@@ -187,26 +187,29 @@ Copy-Item .env.example .env
 
 Подробная инструкция с точными пунктами меню — **[01-firebase-google-sign-in.md](01-firebase-google-sign-in.md)**.
 
-Порядок важен: чтобы добавить отпечаток SHA-1 в Firebase, нужен файл debug-keystore.
-Он появляется только после первой нативной сборки, но его можно создать сразу —
-`keytool` уже установлен вместе с JDK:
+Порядок важен, и в нём есть ловушка: `npx expo prebuild` **падает**, если в `app.json`
+указан `android.googleServicesFile`, а самого файла ещё нет. При этом SHA-1 нужен Firebase
+раньше, чем появится keystore.
 
-```powershell
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.android" | Out-Null
-$keystore = "$env:USERPROFILE\.android\debug.keystore"
+Ловушка снимается тем, что **debug-keystore в проекте — стандартный, из шаблона React Native**.
+Он одинаков у всех и создаётся автоматически при `prebuild`, поэтому отпечаток отладочной
+подписи известен заранее:
 
-keytool -genkeypair -v -storetype PKCS12 -keystore $keystore -alias androiddebugkey `
-  -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US" `
-  -keyalg RSA -keysize 2048 -validity 10000
-
-keytool -list -v -keystore $keystore -alias androiddebugkey -storepass android
+```
+5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25
 ```
 
-В выводе найдите строку **SHA1** — это отпечаток отладочной подписи, он нужен в Firebase.
-Заодно сохраните **MD5** — пригодится для проверки конфигурации.
+Именно этот SHA-1 вписывайте в Firebase. Проверить, что он совпадает с вашим (например,
+если keystore перегенерировали), можно после шага 9:
 
-Если файл `debug.keystore` уже существует, `keytool -genkeypair` вернёт ошибку
-«alias already exists» — это нормально, просто выполните вторую команду (`-list`).
+```powershell
+keytool -list -v -keystore android\app\debug.keystore -alias androiddebugkey -storepass android
+```
+
+> Сборка подписывается файлом `android/app/debug.keystore`, а **не**
+> `%USERPROFILE%\.android\debug.keystore` — это разные хранилища, и отпечатки у них разные.
+> `keytool` входит в JDK из шага 2; если команда не найдена, указывайте полный путь:
+> `& "$env:JAVA_HOME\bin\keytool.exe" ...`
 
 Дальше по инструкции [01](01-firebase-google-sign-in.md):
 

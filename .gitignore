@@ -42,6 +42,10 @@ yarn-error.*
 google-services.json
 GoogleService-Info.plist
 .firebase/
+.firebaserc
+
+# ключи и секреты, которые нельзя коммитить никогда
+secrets/
 
 # generated native folders (создаются командой npx expo prebuild)
 /ios

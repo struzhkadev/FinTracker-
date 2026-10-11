@@ -43,9 +43,15 @@ Android-приложение → **Add fingerprint**. После добавле�
 
 | Подпись | Как получить SHA-1 |
 | --- | --- |
-| Debug (локальная разработка) | `keytool -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android` |
+| Debug (локальная разработка) | `keytool -list -v -keystore android\app\debug.keystore -alias androiddebugkey -storepass android` |
 | Release (локальная или EAS) | `cd android; .\gradlew signingReport` либо `eas credentials` |
 | Google Play (Play App Signing) | Play Console → **Test and release** → **App integrity** → **App signing key certificate** |
+
+> Отладочная сборка подписывается файлом `android/app/debug.keystore` (его создаёт
+> `npx expo prebuild`), а **не** `%USERPROFILE%\.android\debug.keystore`. У стандартного
+> шаблонного keystore SHA-1 всегда один и тот же —
+> `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` — поэтому его можно
+> вписать в Firebase сразу, не дожидаясь первой сборки.
 
 ---
 

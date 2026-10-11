@@ -34,10 +34,12 @@ npx @react-native-google-signin/config-doctor
 Классический признак того, что **SHA-1 не добавлен** в Firebase. Android в этом случае
 не выдаёт понятной ошибки — приложение просто «молчит».
 
-1. Получите SHA-1:
+1. Получите SHA-1 — именно из `android/app/debug.keystore`, этим ключом подписывается сборка:
    ```powershell
-   keytool -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android
+   keytool -list -v -keystore android\app\debug.keystore -alias androiddebugkey -storepass android
    ```
+   У стандартного шаблонного keystore отпечаток всегда
+   `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25`.
 2. Firebase Console → **Project settings** → **Your apps** → ваше Android-приложение → **Add fingerprint**
 3. **Скачайте `google-services.json` заново** и замените файл в корне проекта
 4. Пересоберите нативное приложение:
