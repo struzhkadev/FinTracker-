@@ -5,7 +5,22 @@
 import type { User } from '@react-native-firebase/auth';
 import { create } from 'zustand';
 
-export type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
+/**
+ * `unverified` — пользователь вошёл по email/паролю, но ещё не перешёл
+ * по ссылке из письма. Внешние провайдеры (Google) считаются подтверждёнными:
+ * иначе пользователь застрял бы на экране верификации без возможности выйти.
+ */
+export type AuthStatus = 'loading' | 'anonymous' | 'unverified' | 'authenticated';
+
+export function resolveAuthStatus(user: User | null): AuthStatus {
+  if (!user) return 'anonymous';
+  if (user.emailVerified) return 'authenticated';
+
+  const signedInWithPassword = user.providerData.some(
+    (provider) => provider.providerId === 'password',
+  );
+  return signedInWithPassword ? 'unverified' : 'authenticated';
+}
 
 type AuthState = {
   status: AuthStatus;
@@ -19,6 +34,6 @@ export const useAuthStore = create<AuthState>((set) => ({
   setSession: (user) =>
     set({
       user,
-      status: user ? 'authenticated' : 'anonymous',
+      status: resolveAuthStatus(user),
     }),
 }));

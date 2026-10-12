@@ -33,8 +33,6 @@ export default function RootLayout() {
     return null;
   }
 
-  const isAuthenticated = status === 'authenticated';
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
@@ -42,10 +40,16 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false }}>
           {/* Stack.Protected: маршруты недоступной группы просто не существуют,
               поэтому «мигания» и ручных редиректов после входа/выхода не нужно. */}
-          <Stack.Protected guard={isAuthenticated}>
+          <Stack.Protected guard={status === 'authenticated'}>
             <Stack.Screen name="(app)" />
           </Stack.Protected>
-          <Stack.Protected guard={!isAuthenticated}>
+
+          {/* Вошёл по email, но письмо ещё не подтверждено — держим на этом экране. */}
+          <Stack.Protected guard={status === 'unverified'}>
+            <Stack.Screen name="verify-email" />
+          </Stack.Protected>
+
+          <Stack.Protected guard={status === 'anonymous'}>
             <Stack.Screen name="(auth)" />
           </Stack.Protected>
         </Stack>
