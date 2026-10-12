@@ -1,4 +1,4 @@
-import { onAuthStateChanged } from '@react-native-firebase/auth';
+import { onAuthStateChanged, onIdTokenChanged } from '@react-native-firebase/auth';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -19,7 +19,14 @@ export default function RootLayout() {
   useEffect(() => {
     configureGoogleSignIn();
     // Firebase сам сообщает о восстановлении сессии после перезапуска приложения.
-    return onAuthStateChanged(auth, setSession);
+    const unsubscribeAuth = onAuthStateChanged(auth, setSession);
+    // Отдельная подписка нужна потому, что перечитывание пользователя
+    // (`reload`, `getIdToken(true)`) не вызывает onAuthStateChanged — только это событие.
+    const unsubscribeToken = onIdTokenChanged(auth, setSession);
+    return () => {
+      unsubscribeAuth();
+      unsubscribeToken();
+    };
   }, [setSession]);
 
   useEffect(() => {

@@ -60,8 +60,13 @@ export async function signInWithEmail(email: string, password: string): Promise<
   return credential.user;
 }
 
-export async function resendVerificationEmail(user: User): Promise<void> {
-  await sendEmailVerification(user, actionCodeSettings());
+/** Повторная отправка письма. Берём текущего пользователя из SDK, а не из UI. */
+export async function resendVerificationEmail(): Promise<void> {
+  const current = auth.currentUser;
+  if (!current) {
+    throw new Error('Сессия истекла. Войдите заново.');
+  }
+  await sendEmailVerification(current, actionCodeSettings());
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
@@ -69,11 +74,19 @@ export async function sendPasswordReset(email: string): Promise<void> {
 }
 
 /**
- * Перечитывает пользователя с сервера. `emailVerified` не приходит сам:
- * после перехода по ссылке его нужно запросить, и `reload` обновляет
- * переданный объект User на месте.
+ * Перечитывает текущего пользователя с сервера и возвращает **свежий** объект.
+ *
+ * Тонкость React Native Firebase: `reload()` не обновляет переданный объект,
+ * а заменяет пользователя внутри SDK (`User.reload()` → `auth._setUser(new User)`).
+ * У старой ссылки снимок данных заморожен, и `emailVerified` у неё останется
+ * прежним навсегда. Поэтому после reload берём `auth.currentUser`.
+ *
+ * `emailVerified` не приходит сам: после перехода по ссылке его нужно запросить.
  */
-export async function reloadUser(user: User): Promise<User> {
-  await reload(user);
-  return user;
+export async function reloadUser(): Promise<User | null> {
+  const current = auth.currentUser;
+  if (!current) return null;
+
+  await reload(current);
+  return auth.currentUser;
 }

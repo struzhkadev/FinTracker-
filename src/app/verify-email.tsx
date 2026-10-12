@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -12,6 +12,9 @@ import { spacing, useTheme } from '@/theme';
 /** Как часто перечитывать пользователя, пока он ходит в почту. */
 const POLL_INTERVAL_MS = 5000;
 
+/** После стольких неудачных попыток подряд сообщаем о проблемах со связью. */
+const FAILURES_BEFORE_NOTICE = 3;
+
 /** Firebase ограничивает частоту писем, поэтому повтор — не раньше чем через минуту. */
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -23,36 +26,62 @@ export default function VerifyEmailScreen() {
   const [isChecking, setIsChecking] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+  const [failures, setFailures] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const email = user?.email ?? '';
 
+  const checkVerification = useCallback(
+    async (options?: { manual?: boolean }) => {
+      const manual = options?.manual ?? false;
+      if (manual) {
+        setIsChecking(true);
+        setError(null);
+        setMessage(null);
+      }
+
+      try {
+        const fresh = await reloadUser();
+        setFailures(0);
+
+        if (!fresh) return;
+        if (fresh.emailVerified) {
+          // Статус станет authenticated, и корневой layout уведёт в приложение.
+          setSession(fresh);
+          return;
+        }
+        if (manual) {
+          setMessage('Почта пока не подтверждена. Откройте письмо и перейдите по ссылке.');
+        }
+      } catch (cause) {
+        if (manual) {
+          setError(toAuthErrorMessage(cause));
+        } else {
+          setFailures((value) => value + 1);
+        }
+      } finally {
+        if (manual) setIsChecking(false);
+      }
+    },
+    [setSession],
+  );
+
   // Пользователь уходит в почту и возвращается — статус проверяем сами,
-  // чтобы ему не приходилось нажимать кнопку. Если почта подтверждена,
-  // setSession переключит статус, и корневой layout уведёт в приложение.
+  // чтобы ему не приходилось нажимать кнопку.
   useEffect(() => {
     if (!user) return;
 
     let cancelled = false;
     const timer = setInterval(() => {
-      void (async () => {
-        try {
-          await reloadUser(user);
-          if (!cancelled && user.emailVerified) {
-            setSession(user);
-          }
-        } catch {
-          // Нет сети — попробуем на следующем тике.
-        }
-      })();
+      if (!cancelled) void checkVerification();
     }, POLL_INTERVAL_MS);
 
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [user, setSession]);
+  }, [user, checkVerification]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -60,34 +89,14 @@ export default function VerifyEmailScreen() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
-  async function handleCheck() {
-    if (!user || isChecking) return;
-
-    setIsChecking(true);
-    setError(null);
-    setMessage(null);
-    try {
-      await reloadUser(user);
-      if (user.emailVerified) {
-        setSession(user);
-      } else {
-        setMessage('Почта пока не подтверждена. Откройте письмо и перейдите по ссылке.');
-      }
-    } catch (cause) {
-      setError(toAuthErrorMessage(cause));
-    } finally {
-      setIsChecking(false);
-    }
-  }
-
   async function handleResend() {
-    if (!user || isResending || cooldown > 0) return;
+    if (isResending || cooldown > 0) return;
 
     setIsResending(true);
     setError(null);
     setMessage(null);
     try {
-      await resendVerificationEmail(user);
+      await resendVerificationEmail();
       setCooldown(RESEND_COOLDOWN_SECONDS);
       setMessage('Письмо отправлено повторно. Проверьте входящие и папку «Спам».');
     } catch (cause) {
@@ -128,7 +137,20 @@ export default function VerifyEmailScreen() {
             </Text>
           ) : null}
 
-          <Button label="Я подтвердил почту" loading={isChecking} onPress={handleCheck} />
+          {failures >= FAILURES_BEFORE_NOTICE ? (
+            <Text style={[styles.message, { color: theme.danger }]} accessibilityLiveRegion="polite">
+              Не удалось проверить статус: нет связи с Firebase. Проверьте интернет — как только
+              связь появится, экран обновится сам.
+            </Text>
+          ) : null}
+
+          <Button
+            label="Я подтвердил почту"
+            loading={isChecking}
+            onPress={() => {
+              void checkVerification({ manual: true });
+            }}
+          />
 
           <Button
             label={
@@ -154,7 +176,7 @@ export default function VerifyEmailScreen() {
             void signOut();
           }}
           style={styles.footer}>
-          <Text style={[styles.link, { color: theme.primary }]}>Войти под другим аккаунтом</Text>
+          <Text style={[styles.link, { color: theme.primary }]}>Выйти из аккаунта</Text>
         </Pressable>
       </ScrollView>
     </Screen>

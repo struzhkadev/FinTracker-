@@ -16,7 +16,11 @@ export function resolveAuthStatus(user: User | null): AuthStatus {
   if (!user) return 'anonymous';
   if (user.emailVerified) return 'authenticated';
 
-  const signedInWithPassword = user.providerData.some(
+  // После reload() объект приходит прямо из нативного слоя: подстраховываемся
+  // от отсутствующего providerData — лучше пропустить пользователя, чем запереть
+  // его на экране верификации без письма.
+  const providerData = user.providerData ?? [];
+  const signedInWithPassword = providerData.some(
     (provider) => provider.providerId === 'password',
   );
   return signedInWithPassword ? 'unverified' : 'authenticated';
