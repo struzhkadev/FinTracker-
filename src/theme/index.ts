@@ -37,7 +37,7 @@ const dark: Theme = {
   text: '#F8FAFC',
   textMuted: '#94A3B8',
   primary: '#3B82F6',
-  onPrimary: '#0B1120',
+  onPrimary: '#FFFFFF',
   danger: '#F87171',
   success: '#4ADE80',
 };
