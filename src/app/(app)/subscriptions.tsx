@@ -1,0 +1,469 @@
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useAuthStore } from '@/store/auth-store';
+import { formatDayAndMonth } from '@/lib/format';
+
+import { AddSubscriptionSheet } from '@/features/subscriptions/components/add-subscription-sheet';
+import { CategoryFilterRow } from '@/features/subscriptions/components/category-filter';
+import { DetailsSheet } from '@/features/subscriptions/components/details-sheet';
+import { ChevronLeftIcon, PlusIcon } from '@/features/subscriptions/components/icons';
+import { SubscriptionCard } from '@/features/subscriptions/components/subscription-card';
+import { SummaryCard } from '@/features/subscriptions/components/summary-card';
+import { TipCard } from '@/features/subscriptions/components/tip-card';
+import {
+  DEFAULT_SORT,
+  buildTip,
+  filterByCategory,
+  sortSubscriptions,
+  summarize,
+  type CategoryFilter,
+  type SortMode,
+} from '@/features/subscriptions/logic';
+import { palette, radii, softShadow } from '@/features/subscriptions/palette';
+import {
+  createSubscription,
+  deleteSubscription,
+  subscribeToSubscriptions,
+  updateSubscription,
+  type SubscriptionPatch,
+} from '@/features/subscriptions/repository';
+import type {
+  NewSubscription,
+  ReminderDays,
+  Subscription,
+  SubscriptionNote,
+} from '@/features/subscriptions/types';
+
+/**
+ * Валюта. В профиле (`users/{uid}.currency`) она уже есть, но подписки — первый
+ * экран, который её показывает: когда валюта понадобится в отчётах, вынесем
+ * её в отдельный хук, чтобы не тянуть профиль на каждый экран.
+ */
+const CURRENCY = 'BYN';
+
+/** Сколько дней добавляем к дате списания в быстрых вариантах. */
+const DATE_SHIFT_OPTIONS = [3, 7] as const;
+
+/**
+ * Экран «Подписки».
+ *
+ * Данные живут в Firestore: `users/{uid}/subscriptions/{id}`. Экран только
+ * читает их через подписку и передаёт изменения в repository.ts — поэтому
+ * список переживает и перезапуск приложения, и выход на главный экран.
+ */
+export default function SubscriptionsScreen() {
+  const router = useRouter();
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
+
+  const [items, setItems] = useState<Subscription[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Для какого пользователя данные уже пришли. Загрузку выводим из этого,
+  // а не выставляем флаг внутри эффекта: setState в теле эффекта вызывает
+  // каскадные рендеры (правило react-hooks/set-state-in-effect).
+  const [loadedUid, setLoadedUid] = useState<string | null>(null);
+
+  const [category, setCategory] = useState<CategoryFilter>('all');
+  const [sort, setSort] = useState<SortMode>(DEFAULT_SORT);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Номер открытия формы: 0 — закрыта. Счётчик (а не флаг) нужен, чтобы форма
+  // монтировалась заново на каждое открытие и не «запоминала» прошлый ввод.
+  const [addSession, setAddSession] = useState(0);
+
+  // «Сейчас» обновляем вместе с данными: подписи вида «Осталось 12 дней» должны
+  // считаться от текущей даты, но не пересчитываться на каждом рендере.
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    if (!uid) return;
+
+    const unsubscribe = subscribeToSubscriptions(
+      uid,
+      (next) => {
+        setItems(next);
+        setNow(new Date());
+        setLoadError(null);
+        setLoadedUid(uid);
+      },
+      (error) => {
+        setLoadError(error.message);
+        setLoadedUid(uid);
+      },
+    );
+
+    return unsubscribe;
+  }, [uid]);
+
+  const isLoading = uid !== null && loadedUid !== uid;
+
+  // Сводка считается по всему списку, а не по видимой части: это состояние счёта.
+  const summary = useMemo(() => summarize(items), [items]);
+
+  // Видимый список = фильтр → сортировка. Обе функции чистые и не мутируют items.
+  const visible = useMemo(
+    () => sortSubscriptions(filterByCategory(items, category), sort),
+    [items, category, sort],
+  );
+
+  const tip = useMemo(() => buildTip(items, now, CURRENCY), [items, now]);
+
+  // Выбранную подписку ищем в items, а не храним копию: после отмены или паузы
+  // окно деталей должно показывать уже новое состояние.
+  const selected = items.find((item) => item.id === selectedId) ?? null;
+
+  const appearKey = `${category}:${sort}`;
+
+  function reportFailure(cause: unknown, action: string) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    Alert.alert(`Не удалось ${action}`, message);
+  }
+
+  async function patch(id: string, changes: SubscriptionPatch, action: string) {
+    if (!uid) return;
+    try {
+      await updateSubscription(uid, id, changes);
+    } catch (cause) {
+      reportFailure(cause, action);
+    }
+  }
+
+  function confirmCancel(subscription: Subscription) {
+    Alert.alert(
+      'Отменить подписку?',
+      `${subscription.name} останется доступна до ${formatDayAndMonth(subscription.endsAt)}.`,
+      [
+        { text: 'Оставить', style: 'cancel' },
+        {
+          text: 'Отменить',
+          style: 'destructive',
+          onPress: () => {
+            void patch(subscription.id, { isCancelled: true, isPaused: false }, 'отменить подписку');
+          },
+        },
+      ],
+    );
+  }
+
+  function promptChangeDate(subscription: Subscription) {
+    Alert.alert(
+      'Изменить дату списания',
+      `${subscription.name}: сейчас списание ${formatDayAndMonth(subscription.nextPaymentAt)}. Перенести?`,
+      [
+        { text: 'Отмена', style: 'cancel' },
+        ...DATE_SHIFT_OPTIONS.map((days) => ({
+          text: `На ${days} ${days === 3 ? 'дня' : 'дней'}`,
+          onPress: () => {
+            const nextPaymentAt = new Date(subscription.nextPaymentAt);
+            nextPaymentAt.setDate(nextPaymentAt.getDate() + days);
+            const endsAt = new Date(subscription.endsAt);
+            endsAt.setDate(endsAt.getDate() + days);
+            void patch(subscription.id, { nextPaymentAt, endsAt }, 'перенести дату');
+          },
+        })),
+      ],
+    );
+  }
+
+  const isAdding = addSession > 0;
+
+  function openAddSheet() {
+    setAddSession((value) => value + 1);
+  }
+
+  function goBack() {
+    // Экран можно открыть и по прямой ссылке — тогда возвращаться некуда.
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }
+
+  function showTipDetails() {
+    Alert.alert(
+      'Как считается совет',
+      'Приложение ищет категорию с наибольшим числом платных подписок и предлагает отказаться ' +
+        'от самой дешёвой из них — это самая безболезненная экономия. Годовая сумма — это её ' +
+        'месячная стоимость × 12.',
+    );
+  }
+
+  const hasItems = items.length > 0;
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <FlatList
+        data={visible}
+        keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+        // Ключ анимации: при смене фильтра или сортировки карточки появляются заново.
+        extraData={appearKey}
+        ListHeaderComponent={
+          <View style={styles.headerBlock}>
+            <View style={styles.titleBlock}>
+              <View style={styles.headerRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Назад"
+                  onPress={goBack}
+                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+                  <ChevronLeftIcon size={30} color={palette.text} />
+                </Pressable>
+
+                <Text style={styles.title}>Подписки</Text>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Добавить подписку"
+                  onPress={openAddSheet}
+                  style={({ pressed }) => [
+                    styles.iconButton,
+                    styles.addButton,
+                    pressed && styles.pressed,
+                  ]}>
+                  <PlusIcon size={26} color={palette.accent} />
+                </Pressable>
+              </View>
+
+              <Text style={styles.subtitle}>
+                Контролируйте свои регулярные платежи и не переплачивайте
+              </Text>
+            </View>
+
+            <SummaryCard
+              activeCount={summary.activeCount}
+              monthlyTotal={summary.monthlyTotal}
+              currency={CURRENCY}
+            />
+
+            {/* Фильтры и сортировка нужны только когда есть что фильтровать. */}
+            {hasItems ? (
+              <CategoryFilterRow
+                category={category}
+                onCategoryChange={setCategory}
+                sort={sort}
+                onSortChange={setSort}
+              />
+            ) : null}
+          </View>
+        }
+        renderItem={({ item, index }) => (
+          <SubscriptionCard
+            subscription={item}
+            now={now}
+            currency={CURRENCY}
+            appearKey={appearKey}
+            index={index}
+            onPress={(subscription) => setSelectedId(subscription.id)}
+            onCancel={confirmCancel}
+            onChangeDate={promptChangeDate}
+          />
+        )}
+        ListEmptyComponent={
+          isLoading ? (
+            <View style={styles.stateBlock}>
+              <ActivityIndicator color={palette.accent} />
+              <Text style={styles.stateText}>Загружаем подписки…</Text>
+            </View>
+          ) : loadError ? (
+            <View style={styles.stateBlock}>
+              <Text style={styles.stateTitle}>Не удалось загрузить подписки</Text>
+              <Text style={styles.stateText}>{loadError}</Text>
+              {/permission|insufficient/i.test(loadError) ? (
+                <Text style={styles.stateHint}>
+                  Похоже, правила Firestore ещё не разрешают читать подписки. Опубликуйте их:
+                  {'\n'}firebase deploy --only firestore:rules
+                </Text>
+              ) : null}
+            </View>
+          ) : category === 'all' ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>Пока нет ни одной подписки</Text>
+              <Text style={styles.emptyText}>
+                Добавьте первую — приложение посчитает расходы в месяц и напомнит о списании.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={openAddSheet}
+                style={({ pressed }) => [styles.emptyButton, pressed && styles.pressed]}>
+                <Text style={styles.emptyButtonLabel}>Добавить подписку</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>В этой категории пусто</Text>
+              <Text style={styles.emptyText}>Выберите другой фильтр — подписки остались в списке.</Text>
+            </View>
+          )
+        }
+        ListFooterComponent={
+          visible.length > 0 ? (
+            <View style={styles.footer}>
+              <TipCard text={tip} onLearnMore={showTipDetails} />
+            </View>
+          ) : null
+        }
+      />
+
+      <DetailsSheet
+        subscription={selected}
+        currency={CURRENCY}
+        now={now}
+        onClose={() => setSelectedId(null)}
+        onCancelSubscription={(id) => {
+          void patch(id, { isCancelled: true, isPaused: false }, 'отменить подписку');
+          setSelectedId(null);
+        }}
+        onDeleteSubscription={(id) => {
+          setSelectedId(null);
+          if (!uid) return;
+          void deleteSubscription(uid, id).catch((cause: unknown) =>
+            reportFailure(cause, 'удалить подписку'),
+          );
+        }}
+        onTogglePause={(id) => {
+          const target = items.find((item) => item.id === id);
+          if (target) {
+            void patch(id, { isPaused: !target.isPaused }, 'поставить на паузу');
+          }
+        }}
+        onNoteChange={(id, note: SubscriptionNote) => {
+          void patch(id, { note }, 'сохранить заметку');
+        }}
+        onReminderChange={(id, days: ReminderDays) => {
+          void patch(id, { reminderDays: days }, 'сохранить напоминание');
+        }}
+      />
+
+      {isAdding ? (
+        <AddSubscriptionSheet
+          key={addSession}
+          onClose={() => setAddSession(0)}
+          onSubmit={async (input: NewSubscription) => {
+            if (!uid) throw new Error('Нет активной сессии');
+            await createSubscription(uid, input);
+          }}
+        />
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: palette.background,
+  },
+  content: {
+    paddingHorizontal: 20,
+    paddingBottom: 28,
+  },
+  headerBlock: {
+    gap: 16,
+    paddingTop: 8,
+    paddingBottom: 18,
+  },
+  titleBlock: {
+    gap: 6,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  iconButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.button,
+  },
+  addButton: {
+    backgroundColor: palette.card,
+    ...softShadow,
+  },
+  pressed: {
+    opacity: 0.6,
+  },
+  title: {
+    flex: 1,
+    textAlign: 'center',
+    color: palette.text,
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  subtitle: {
+    textAlign: 'center',
+    color: palette.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  stateBlock: {
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 28,
+    paddingHorizontal: 16,
+  },
+  stateTitle: {
+    color: palette.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  stateText: {
+    color: palette.textMuted,
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  stateHint: {
+    marginTop: 4,
+    color: palette.accent,
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 17,
+  },
+  empty: {
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 28,
+    paddingHorizontal: 18,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: palette.border,
+  },
+  emptyTitle: {
+    color: palette.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  emptyText: {
+    color: palette.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  emptyButton: {
+    marginTop: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    borderRadius: radii.button,
+    backgroundColor: palette.accent,
+  },
+  emptyButtonLabel: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  footer: {
+    paddingTop: 6,
+  },
+});

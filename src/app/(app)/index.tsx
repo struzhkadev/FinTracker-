@@ -1,5 +1,6 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
@@ -27,6 +28,7 @@ type SyncState = 'loading' | 'synced' | 'offline';
  */
 export default function HomeScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const user = useAuthStore((state) => state.user);
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -133,6 +135,28 @@ export default function HomeScreen() {
           <StatTile value={String(goalsCount)} label="Цели" hint="в работе" />
           <StatTile value="—" label="Лимиты" hint="не заданы" />
         </View>
+
+        {/*
+          Временный вход в «Подписки»: нижней навигации в проекте ещё нет
+          (src/app/(app)/_layout.tsx — обычный Stack). Когда появится таб-бар,
+          эта карточка удаляется, а маршрут остаётся.
+        */}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/subscriptions')}
+          style={({ pressed }) => [
+            styles.linkCard,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+            pressed && styles.linkCardPressed,
+          ]}>
+          <View style={styles.linkText}>
+            <Text style={[styles.linkTitle, { color: theme.text }]}>Подписки</Text>
+            <Text style={[styles.linkHint, { color: theme.textMuted }]}>
+              Регулярные платежи, напоминания и отмена
+            </Text>
+          </View>
+          <Text style={[styles.linkChevron, { color: theme.textMuted }]}>›</Text>
+        </Pressable>
 
         <Section title="Ближайшие платежи">
           <EmptyState
@@ -247,6 +271,32 @@ const styles = StyleSheet.create({
   tiles: {
     flexDirection: 'row',
     gap: spacing.sm,
+  },
+  linkCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+  },
+  linkCardPressed: {
+    opacity: 0.7,
+  },
+  linkText: {
+    flex: 1,
+    gap: 2,
+  },
+  linkTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  linkHint: {
+    fontSize: 13,
+  },
+  linkChevron: {
+    fontSize: 22,
+    lineHeight: 24,
   },
   footer: {
     gap: spacing.md,

@@ -2,9 +2,13 @@ rules_version = '2';
 
 // Правила безопасности Cloud Firestore.
 //
-// Принцип: пользователь видит и изменяет только свой документ users/{uid}.
-// Всё остальное запрещено по умолчанию — новые коллекции (subscriptions, expenses,
-// limits, goals) добавляются сюда явно, когда для них появляется схема.
+// Структура данных:
+//   users/{uid}                                 — профиль пользователя
+//   users/{uid}/subscriptions/{subscriptionId}  — его подписки
+//
+// Принцип: пользователь видит и изменяет только своё. Всё остальное запрещено
+// по умолчанию — новые коллекции (expenses, limits, goals) добавляются сюда
+// явно, когда для них появляется схема.
 //
 // Публикация:  firebase deploy --only firestore:rules
 
@@ -17,6 +21,29 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Форма документа подписки. Смысл не в «не доверяй клиенту», а в том, чтобы
+    // в базу не попадал мусор: отрицательная цена или неизвестная категория
+    // ломают сводку и фильтры, а заметить это на клиенте уже поздно.
+    function isValidSubscription(data) {
+      return data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 60
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 1000000
+        && data.period in ['month', 'year']
+        && data.category in ['entertainment', 'software', 'health', 'other']
+        && data.note in ['work', 'personal']
+        && data.reminderDays in [1, 3]
+        && data.nextPaymentAt is timestamp
+        && data.endsAt is timestamp
+        && data.isTrial is bool
+        && data.isCancelled is bool
+        && data.isPaused is bool
+        && data.canPause is bool
+        && data.color is string;
     }
 
     match /users/{userId} {
@@ -34,6 +61,17 @@ service cloud.firestore {
 
       // Удаление профиля из клиента запрещено.
       allow delete: if false;
+
+      // Подписки пользователя.
+      //
+      // В update не сравниваем createdAt: клиент его не перезаписывает, а
+      // serverTimestamp в request.resource сравнить с сохранённым значением нельзя.
+      match /subscriptions/{subscriptionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSubscription(request.resource.data);
+        allow update: if isOwner(userId) && isValidSubscription(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
     }
 
     // Явный запрет на всё, что не описано выше.
