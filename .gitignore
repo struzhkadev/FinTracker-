@@ -68,3 +68,6 @@ local.properties
 _tmp/
 .tmp/
 .expo-export-check/
+
+# для МСП и скиллов
+.dsh/
