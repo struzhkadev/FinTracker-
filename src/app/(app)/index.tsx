@@ -220,7 +220,7 @@ export default function HomeScreen() {
             ) : (
               <EmptyState
                 title="Списаний пока нет"
-                description="Добавьте подписку — приложение напомнит о дате списания заранее."
+                description="Здесь появятся ваши подписки и даты ближайших списаний."
               />
             )}
           </Section>

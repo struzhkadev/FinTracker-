@@ -13,12 +13,7 @@ import {
   writeBatch,
 } from '@react-native-firebase/firestore';
 
-import type {
-  Category,
-  Goal,
-  Subscription,
-  SubscriptionPeriod,
-} from '@/features/finance/model';
+import type { Category, Goal, Subscription } from '@/features/finance/model';
 import { db } from '@/lib/firebase';
 
 const USERS = 'users';
@@ -46,12 +41,6 @@ export type OnboardingDraft = {
   currentBalance: number | null;
   categories: OnboardingCategoryInput[];
   goal: { title: string; targetAmount: number; deadline: string } | null;
-  subscription: {
-    title: string;
-    amount: number;
-    period: SubscriptionPeriod;
-    nextPaymentDate: string;
-  } | null;
 };
 
 /**
@@ -92,17 +81,6 @@ export async function completeOnboarding(uid: string, draft: OnboardingDraft): P
       savedAmount: 0,
       deadline: draft.goal.deadline,
       currency: draft.currency,
-      createdAt: serverTimestamp(),
-    });
-  }
-
-  if (draft.subscription) {
-    batch.set(doc(db, USERS, uid, SUBSCRIPTIONS, createDocumentId('sub')), {
-      title: draft.subscription.title,
-      amount: draft.subscription.amount,
-      currency: draft.currency,
-      period: draft.subscription.period,
-      nextPaymentDate: draft.subscription.nextPaymentDate,
       createdAt: serverTimestamp(),
     });
   }

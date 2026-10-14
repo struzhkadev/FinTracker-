@@ -13,12 +13,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/button';
 import { ProgressBar } from '@/components/progress-bar';
 import { completeOnboarding, type OnboardingDraft } from '@/features/finance/collections';
-import { addDays, addMonths, periodDays, toIsoDate } from '@/features/finance/model';
+import { addMonths, toIsoDate } from '@/features/finance/model';
 import { StepAmount } from '@/features/onboarding/steps/step-amount';
 import { StepCategories } from '@/features/onboarding/steps/step-categories';
 import { StepCurrency } from '@/features/onboarding/steps/step-currency';
 import { StepGoal } from '@/features/onboarding/steps/step-goal';
-import { StepSubscription } from '@/features/onboarding/steps/step-subscription';
 import {
   INITIAL_ONBOARDING_STATE,
   ONBOARDING_STEPS,
@@ -41,9 +40,6 @@ function buildDraft(state: OnboardingState): OnboardingDraft {
   const goalTitle = state.goal.title.trim();
   const goalAmount = parseAmount(state.goal.targetAmount);
 
-  const subscriptionTitle = state.subscription.title.trim();
-  const subscriptionAmount = parseAmount(state.subscription.amount);
-
   return {
     currency: state.currency,
     monthlyIncome: parseAmount(state.monthlyIncome),
@@ -57,17 +53,6 @@ function buildDraft(state: OnboardingState): OnboardingDraft {
             deadline: toIsoDate(addMonths(new Date(), state.goal.deadlineMonths)),
           }
         : null,
-    subscription:
-      subscriptionTitle && subscriptionAmount
-        ? {
-            title: subscriptionTitle,
-            amount: subscriptionAmount,
-            period: state.subscription.period,
-            nextPaymentDate: toIsoDate(
-              addDays(new Date(), periodDays(state.subscription.period)),
-            ),
-          }
-        : null,
   };
 }
 
@@ -76,9 +61,11 @@ type OnboardingFlowProps = {
 };
 
 /**
- * Онбординг после регистрации: шесть шагов, которые наполняют профиль,
- * категории, цели и подписки. Показывается поверх главного экрана, пока
+ * Онбординг после регистрации: пять шагов, которые наполняют профиль,
+ * категории и первую цель. Показывается поверх главного экрана, пока
  * в users/{uid} не выставлен onboardingCompleted.
+ *
+ * Подписки сюда не входят — их добавляют на отдельной странице.
  *
  * Всё, что собрано, уходит в Firestore одной пачкой в конце — поэтому
  * «Далее» ничего не пишет, и пользователь может свободно ходить по шагам.
@@ -118,8 +105,6 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
           return { ...current, currentBalance: '' };
         case 'goal':
           return { ...current, goal: { ...current.goal, title: '', targetAmount: '' } };
-        case 'subscription':
-          return { ...current, subscription: { ...current.subscription, title: '', amount: '' } };
         default:
           return current;
       }
@@ -191,14 +176,6 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
           <StepGoal
             value={state.goal}
             onChange={(goal) => update('goal', goal)}
-            currency={state.currency}
-          />
-        );
-      case 'subscription':
-        return (
-          <StepSubscription
-            value={state.subscription}
-            onChange={(subscription) => update('subscription', subscription)}
             currency={state.currency}
           />
         );
