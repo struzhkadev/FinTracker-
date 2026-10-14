@@ -1,12 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
+import { ProgressBar } from '@/components/progress-bar';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { StatTile } from '@/components/stat-tile';
 import { signOut } from '@/features/auth/google-sign-in';
+import {
+  subscribeToCategories,
+  subscribeToGoals,
+  subscribeToSubscriptions,
+} from '@/features/finance/collections';
+import {
+  daysUntil,
+  formatIsoDate,
+  humanizeDeadline,
+  type Category,
+  type Goal,
+  type Subscription,
+} from '@/features/finance/model';
+import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
 import {
   ensureUserDocument,
   subscribeToUserProfile,
@@ -21,17 +36,23 @@ type SyncState = 'loading' | 'synced' | 'offline';
 /**
  * Главный экран после авторизации.
  *
- * Пока это каркас дашборда: профиль и синхронизация настоящие, а суммы и списки —
- * честные нули с пустыми состояниями. Подписки, расходы, лимиты и цели придут
- * в следующих спринтах, и каждая секция уже знает своё место на экране.
+ * Показывает то, что пользователь ввёл в онбординге: доход, баланс, категории,
+ * цель с прогрессом и ближайшие списания. Расходов пока нет — их добавит
+ * следующий спринт, и место под них на экране уже есть.
  */
 export default function HomeScreen() {
   const theme = useTheme();
   const user = useAuthStore((state) => state.user);
+  const uid = user?.uid ?? null;
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [syncState, setSyncState] = useState<SyncState>('loading');
   const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
 
   useEffect(() => {
     if (!user) return;
@@ -51,10 +72,8 @@ export default function HomeScreen() {
 
       unsubscribe = subscribeToUserProfile(currentUser.uid, (snapshot) => {
         setProfile(snapshot.profile);
-        setSyncState((current) => {
-          if (snapshot.profile) return snapshot.fromCache ? 'offline' : 'synced';
-          return current;
-        });
+        setHasLoadedProfile(true);
+        setSyncState(snapshot.profile ? (snapshot.fromCache ? 'offline' : 'synced') : 'loading');
       });
     })();
 
@@ -64,6 +83,22 @@ export default function HomeScreen() {
     };
   }, [user]);
 
+  useEffect(() => {
+    if (!uid) return;
+
+    // Подписки живут, пока открыт экран. Firestore отдаёт данные из локального
+    // кэша, поэтому офлайн они тоже появятся — и онбординг допишет их сам.
+    const unsubscribers = [
+      subscribeToCategories(uid, setCategories),
+      subscribeToGoals(uid, setGoals),
+      subscribeToSubscriptions(uid, setSubscriptions),
+    ];
+
+    return () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [uid]);
+
   const displayName = profile?.displayName ?? user?.displayName ?? 'Пользователь';
   const email = profile?.email ?? user?.email ?? '—';
   const photoURL = profile?.photoURL ?? user?.photoURL ?? null;
@@ -71,10 +106,14 @@ export default function HomeScreen() {
   const firstName = displayName.trim().split(/\s+/)[0] || 'друг';
   const initials = displayName.trim().charAt(0).toUpperCase() || '?';
 
-  // Данные следующих спринтов. Нули, а не выдуманные суммы: экран не должен врать.
+  // Расходов пока не бывает: учёт трат — следующий спринт.
   const monthExpenses = 0;
-  const subscriptionsCount = 0;
-  const goalsCount = 0;
+  const monthlyIncome = profile?.monthlyIncome ?? null;
+  const currentBalance = profile?.currentBalance ?? null;
+  const availableThisMonth = monthlyIncome === null ? null : monthlyIncome - monthExpenses;
+
+  const goal = goals[0] ?? null;
+  const upcomingPayments = subscriptions.slice(0, 3);
 
   const syncLabel =
     syncState === 'loading'
@@ -89,93 +128,183 @@ export default function HomeScreen() {
         ? theme.primary
         : theme.textMuted;
 
+  // Пока не пришёл ни один снимок профиля, показывать нечего: иначе на секунду
+  // мелькнёт дашборд, а поверх него появится онбординг.
+  if (!hasLoadedProfile) {
+    return (
+      <Screen contentStyle={styles.loading}>
+        <ActivityIndicator color={theme.primary} />
+      </Screen>
+    );
+  }
+
+  const needsOnboarding = !profile?.onboardingCompleted;
+
   return (
-    <Screen contentStyle={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={[styles.greeting, { color: theme.text }]} numberOfLines={1}>
-              Привет, {firstName}
+    <View style={styles.root}>
+      <Screen contentStyle={styles.screen}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={[styles.greeting, { color: theme.text }]} numberOfLines={1}>
+                Привет, {firstName}
+              </Text>
+              <Text style={[styles.email, { color: theme.textMuted }]} numberOfLines={1}>
+                {email}
+              </Text>
+            </View>
+
+            {photoURL ? (
+              <Image source={{ uri: photoURL }} style={styles.avatar} />
+            ) : (
+              <View
+                style={[styles.avatar, styles.avatarFallback, { backgroundColor: theme.primary }]}>
+                <Text style={[styles.avatarText, { color: theme.onPrimary }]}>{initials}</Text>
+              </View>
+            )}
+          </View>
+
+          <View style={[styles.hero, { backgroundColor: theme.primary }]}>
+            <Text style={styles.heroLabel}>Доступно в этом месяце</Text>
+            <Text style={styles.heroValue}>
+              {availableThisMonth === null ? '—' : formatMoney(availableThisMonth, currency)}
             </Text>
-            <Text style={[styles.email, { color: theme.textMuted }]} numberOfLines={1}>
-              {email}
-            </Text>
-          </View>
 
-          {photoURL ? (
-            <Image source={{ uri: photoURL }} style={styles.avatar} />
-          ) : (
-            <View
-              style={[styles.avatar, styles.avatarFallback, { backgroundColor: theme.primary }]}>
-              <Text style={[styles.avatarText, { color: theme.onPrimary }]}>{initials}</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={[styles.hero, { backgroundColor: theme.primary }]}>
-          <Text style={styles.heroLabel}>Свободно в этом месяце</Text>
-          <Text style={styles.heroValue}>{formatMoney(0, currency)}</Text>
-
-          <View style={styles.heroMeta}>
-            <View style={styles.heroMetaItem}>
-              <Text style={styles.heroMetaLabel}>Расходы за месяц</Text>
-              <Text style={styles.heroMetaValue}>{formatMoney(monthExpenses, currency)}</Text>
-            </View>
-            <View style={styles.heroMetaItem}>
-              <Text style={styles.heroMetaLabel}>Лимит на месяц</Text>
-              <Text style={styles.heroMetaValue}>не задан</Text>
+            <View style={styles.heroMeta}>
+              <View style={styles.heroMetaItem}>
+                <Text style={styles.heroMetaLabel}>Доход в месяц</Text>
+                <Text style={styles.heroMetaValue}>
+                  {monthlyIncome === null ? 'не указан' : formatMoney(monthlyIncome, currency)}
+                </Text>
+              </View>
+              <View style={styles.heroMetaItem}>
+                <Text style={styles.heroMetaLabel}>Текущий баланс</Text>
+                <Text style={styles.heroMetaValue}>
+                  {currentBalance === null ? 'не указан' : formatMoney(currentBalance, currency)}
+                </Text>
+              </View>
             </View>
           </View>
-        </View>
 
-        <View style={styles.tiles}>
-          <StatTile value={String(subscriptionsCount)} label="Подписки" hint="активных" />
-          <StatTile value={String(goalsCount)} label="Цели" hint="в работе" />
-          <StatTile value="—" label="Лимиты" hint="не заданы" />
-        </View>
-
-        <Section title="Ближайшие платежи">
-          <EmptyState
-            title="Списаний пока нет"
-            description="Добавьте подписку — приложение напомнит о дате списания заранее."
-          />
-        </Section>
-
-        <Section title="Последние операции">
-          <EmptyState
-            title="Операций пока нет"
-            description="Здесь появятся расходы с разбивкой по категориям."
-          />
-        </Section>
-
-        <View style={styles.footer}>
-          <View style={styles.syncRow}>
-            <View style={[styles.syncDot, { backgroundColor: syncColor }]} />
-            <Text style={[styles.syncText, { color: theme.textMuted }]}>{syncLabel}</Text>
+          <View style={styles.tiles}>
+            <StatTile value={String(subscriptions.length)} label="Подписки" hint="активных" />
+            <StatTile value={String(goals.length)} label="Цели" hint="в работе" />
+            <StatTile value={String(categories.length)} label="Категории" hint="расходов" />
           </View>
 
-          <Button
-            label="Выйти"
-            variant="outline"
-            loading={isSigningOut}
-            onPress={async () => {
-              setIsSigningOut(true);
-              try {
-                await signOut();
-              } finally {
-                setIsSigningOut(false);
-              }
-            }}
-          />
-        </View>
-      </ScrollView>
-    </Screen>
+          <Section title="Ближайшие платежи">
+            {upcomingPayments.length > 0 ? (
+              <View style={styles.list}>
+                {upcomingPayments.map((subscription) => (
+                  <View
+                    key={subscription.id}
+                    style={[
+                      styles.row,
+                      { backgroundColor: theme.surface, borderColor: theme.border },
+                    ]}>
+                    <View style={styles.rowText}>
+                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                        {subscription.title}
+                      </Text>
+                      <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
+                        {formatIsoDate(subscription.nextPaymentDate)} ·{' '}
+                        {humanizeDeadline(subscription.nextPaymentDate)}
+                      </Text>
+                    </View>
+                    <Text style={[styles.rowAmount, { color: theme.text }]}>
+                      {formatMoney(subscription.amount, subscription.currency)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <EmptyState
+                title="Списаний пока нет"
+                description="Добавьте подписку — приложение напомнит о дате списания заранее."
+              />
+            )}
+          </Section>
+
+          <Section title="Цели">
+            {goal ? (
+              <View
+                style={[styles.goal, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <View style={styles.goalHeader}>
+                  <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                    {goal.title}
+                  </Text>
+                  <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
+                    {goal.deadline ? formatIsoDate(goal.deadline) : 'без срока'}
+                  </Text>
+                </View>
+
+                <ProgressBar
+                  value={goal.targetAmount > 0 ? goal.savedAmount / goal.targetAmount : 0}
+                />
+
+                <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
+                  {formatMoney(goal.savedAmount, goal.currency)} из{' '}
+                  {formatMoney(goal.targetAmount, goal.currency)}
+                  {goal.deadline && daysUntil(goal.deadline) > 0
+                    ? ` · осталось ${daysUntil(goal.deadline)} дн.`
+                    : ''}
+                </Text>
+              </View>
+            ) : (
+              <EmptyState
+                title="Целей пока нет"
+                description="Поставьте цель — на главном экране появится прогресс накоплений."
+              />
+            )}
+          </Section>
+
+          <Section title="Последние операции">
+            <EmptyState
+              title="Операций пока нет"
+              description="Здесь появятся расходы с разбивкой по категориям."
+            />
+          </Section>
+
+          <View style={styles.footer}>
+            <View style={styles.syncRow}>
+              <View style={[styles.syncDot, { backgroundColor: syncColor }]} />
+              <Text style={[styles.syncText, { color: theme.textMuted }]}>{syncLabel}</Text>
+            </View>
+
+            <Button
+              label="Выйти"
+              variant="outline"
+              loading={isSigningOut}
+              onPress={async () => {
+                setIsSigningOut(true);
+                try {
+                  await signOut();
+                } finally {
+                  setIsSigningOut(false);
+                }
+              }}
+            />
+          </View>
+        </ScrollView>
+      </Screen>
+
+      {/* Онбординг показывается поверх дашборда, пока в профиле не отмечено,
+          что пользователь его прошёл. */}
+      {needsOnboarding && uid ? <OnboardingFlow uid={uid} /> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   screen: {
     paddingHorizontal: 0,
+  },
+  loading: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     paddingHorizontal: spacing.lg,
@@ -233,6 +362,7 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   heroMetaItem: {
+    flex: 1,
     gap: 2,
   },
   heroMetaLabel: {
@@ -247,6 +377,44 @@ const styles = StyleSheet.create({
   tiles: {
     flexDirection: 'row',
     gap: spacing.sm,
+  },
+  list: {
+    gap: spacing.sm,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  rowText: {
+    flex: 1,
+    gap: 2,
+  },
+  rowTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  rowMeta: {
+    fontSize: 13,
+  },
+  rowAmount: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  goal: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  goalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
   },
   footer: {
     gap: spacing.md,

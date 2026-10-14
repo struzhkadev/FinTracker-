@@ -23,6 +23,9 @@ export type UserProfile = {
   displayName: string | null;
   photoURL: string | null;
   currency: string;
+  /** Заполняется в онбординге; null — пользователь оставил шаг пустым. */
+  monthlyIncome: number | null;
+  currentBalance: number | null;
   onboardingCompleted: boolean;
   createdAt: unknown;
 };
@@ -33,6 +36,10 @@ type UserProfileSnapshot = {
   fromCache: boolean;
 };
 
+function toNullableNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 function toProfile(uid: string, data: Record<string, unknown> | undefined): UserProfile | null {
   if (!data) return null;
   return {
@@ -41,6 +48,8 @@ function toProfile(uid: string, data: Record<string, unknown> | undefined): User
     displayName: (data.displayName as string | null) ?? null,
     photoURL: (data.photoURL as string | null) ?? null,
     currency: (data.currency as string) ?? 'BYN',
+    monthlyIncome: toNullableNumber(data.monthlyIncome),
+    currentBalance: toNullableNumber(data.currentBalance),
     onboardingCompleted: (data.onboardingCompleted as boolean) ?? false,
     createdAt: data.createdAt,
   };
@@ -58,6 +67,8 @@ export async function ensureUserDocument(user: User): Promise<void> {
     displayName: user.displayName,
     photoURL: user.photoURL,
     currency: 'BYN',
+    monthlyIncome: null,
+    currentBalance: null,
     onboardingCompleted: false,
     createdAt: serverTimestamp(),
   });

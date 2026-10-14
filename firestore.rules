@@ -2,9 +2,10 @@ rules_version = '2';
 
 // Правила безопасности Cloud Firestore.
 //
-// Принцип: пользователь видит и изменяет только свой документ users/{uid}.
-// Всё остальное запрещено по умолчанию — новые коллекции (subscriptions, expenses,
-// limits, goals) добавляются сюда явно, когда для них появляется схема.
+// Принцип: пользователь видит и изменяет только свою ветку users/{uid}.
+// Внутри неё живут подколлекции (категории, цели, подписки), поэтому правило
+// владения описывается один раз, а клиентские запросы не требуют фильтра
+// по владельцу — достаточно пути.
 //
 // Публикация:  firebase deploy --only firestore:rules
 
@@ -17,6 +18,18 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isNonEmptyString(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function isPositiveNumber(value) {
+      return value is number && value > 0;
+    }
+
+    function isNonNegativeNumber(value) {
+      return value is number && value >= 0;
     }
 
     match /users/{userId} {
@@ -34,6 +47,43 @@ service cloud.firestore {
 
       // Удаление профиля из клиента запрещено.
       allow delete: if false;
+
+      // ── Категории расходов ────────────────────────────────────────────────
+      match /categories/{categoryId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+                              && isNonEmptyString(request.resource.data.name, 40)
+                              && request.resource.data.icon is string
+                              && request.resource.data.icon.size() <= 8;
+        allow delete: if isOwner(userId);
+      }
+
+      // ── Цели накоплений ───────────────────────────────────────────────────
+      match /goals/{goalId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+                              && isNonEmptyString(request.resource.data.title, 60)
+                              && isPositiveNumber(request.resource.data.targetAmount)
+                              && isNonNegativeNumber(request.resource.data.savedAmount);
+        allow delete: if isOwner(userId);
+      }
+
+      // ── Подписки ──────────────────────────────────────────────────────────
+      match /subscriptions/{subscriptionId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+                              && isNonEmptyString(request.resource.data.title, 60)
+                              && isPositiveNumber(request.resource.data.amount)
+                              && request.resource.data.period in ['weekly', 'monthly', 'yearly']
+                              && isNonEmptyString(request.resource.data.nextPaymentDate, 10);
+        allow delete: if isOwner(userId);
+      }
+
+      // Новые коллекции внутри ветки пользователя запрещены, пока для них
+      // не описана схема выше. Так данные не «протекут» мимо валидации.
+      match /{document=**} {
+        allow read, write: if false;
+      }
     }
 
     // Явный запрет на всё, что не описано выше.
