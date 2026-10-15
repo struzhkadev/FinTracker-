@@ -3,12 +3,27 @@
  * поведение одинаково на всех платформах и в Hermes.
  */
 
-/** 1234.5 → «1 234,50 BYN» */
-export function formatMoney(value: number, currency: string): string {
+/** 1234.5 → «1 234,50» — сумма без валюты. */
+export function formatAmount(value: number): string {
   const [integer, fraction] = Math.abs(value).toFixed(2).split('.');
   const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `${grouped},${fraction}`;
+}
+
+/** 1234.5 → «1 234,50 BYN» */
+export function formatMoney(value: number, currency: string): string {
   const sign = value < 0 ? '−' : '';
-  return `${sign}${grouped},${fraction} ${currency}`;
+  return `${sign}${formatAmount(value)} ${currency}`;
+}
+
+/**
+ * 1234.5 → «+1 234,50», −8.5 → «−8,50».
+ *
+ * Для ленты операций: валюта там одна и указана в шапке, а знак показывает
+ * направление — приход это или трата.
+ */
+export function formatSignedMoney(value: number): string {
+  return `${value < 0 ? '−' : '+'}${formatAmount(value)}`;
 }
 
 /**

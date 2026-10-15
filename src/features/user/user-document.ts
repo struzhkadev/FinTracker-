@@ -25,6 +25,13 @@ export type UserProfile = {
   currency: string;
   /** Заполняется в онбординге; null — пользователь оставил шаг пустым. */
   monthlyIncome: number | null;
+  /**
+   * Начальный остаток — сумма, которую пользователь ввёл в онбординге.
+   *
+   * Это не «текущий» баланс: поле никто не пересчитывает при добавлении трат.
+   * Текущий остаток считается на экране как `currentBalance + доходы − расходы`,
+   * см. `liveBalance` в src/features/balance/logic.ts.
+   */
   currentBalance: number | null;
   onboardingCompleted: boolean;
   createdAt: unknown;
@@ -97,4 +104,16 @@ export function subscribeToUserProfile(
       });
     },
   );
+}
+
+/**
+ * Обновляет начальный остаток (`currentBalance`) — его правят на экране
+ * «Баланс» кнопкой «Уточнить».
+ *
+ * Пишем только это поле: `merge` не затирает остальные настройки профиля, а
+ * правила Firestore требуют неизменности `uid` и `createdAt` — при частичной
+ * записи они как раз не меняются.
+ */
+export async function updateStartingBalance(uid: string, value: number): Promise<void> {
+  await setDoc(doc(db, USERS_COLLECTION, uid), { currentBalance: value }, { merge: true });
 }

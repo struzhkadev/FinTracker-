@@ -1,0 +1,341 @@
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { EmptyState } from '@/components/empty-state';
+import {
+  expensesOfMonth,
+  incomesOfMonth,
+  isSameMonth,
+  monthTitle,
+  shiftMonth,
+  startOfMonth,
+} from '@/features/analytics/logic';
+import { BalanceCard } from '@/features/balance/components/balance-card';
+import { BalanceFilter } from '@/features/balance/components/balance-filter';
+import { OperationsList } from '@/features/balance/components/operations-list';
+import { StartingBalanceSheet } from '@/features/balance/components/starting-balance-sheet';
+import {
+  categoryOptions,
+  filterOperations,
+  groupByDay,
+  liveBalance,
+  summarize,
+  toOperations,
+  type FilterKind,
+  type Operation,
+} from '@/features/balance/logic';
+import { deleteExpense, subscribeToExpenses } from '@/features/expenses/repository';
+import type { Expense } from '@/features/expenses/types';
+import { subscribeToGoals } from '@/features/finance/collections';
+import type { Goal } from '@/features/finance/model';
+import { deleteIncome, subscribeToIncomes } from '@/features/incomes/repository';
+import type { Income } from '@/features/incomes/types';
+import { subscribeToUserProfile, updateStartingBalance } from '@/features/user/user-document';
+import { formatMoney } from '@/lib/format';
+import { useAuthStore } from '@/store/auth-store';
+import { palette, radii, softShadow } from '@/theme/palette';
+
+/**
+ * Экран «Баланс» — деньги и операции.
+ *
+ * Отвечает на вопрос «сколько у меня есть и почему»: живой остаток, итоги
+ * месяца и лента доходов с расходами. Графики и сравнение месяцев живут в
+ * «Аналитике», регулярные списания — в «Подписках», так что здесь только
+ * баланс и записи.
+ */
+export default function BalanceScreen() {
+  const router = useRouter();
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
+
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [incomes, setIncomes] = useState<Income[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [currency, setCurrency] = useState('BYN');
+  const [startingBalance, setStartingBalance] = useState<number | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
+  const [kind, setKind] = useState<FilterKind>('all');
+  const [category, setCategory] = useState<string | null>(null);
+  const [isEditingBalance, setIsEditingBalance] = useState(false);
+
+  // «Сегодня» фиксируем на момент открытия: граница текущего месяца не должна
+  // пересчитываться на каждый рендер.
+  const [now] = useState(() => new Date());
+
+  useEffect(() => {
+    if (!uid) return;
+
+    const unsubscribers = [
+      subscribeToExpenses(uid, setExpenses),
+      subscribeToIncomes(uid, setIncomes),
+      subscribeToGoals(uid, setGoals),
+      subscribeToUserProfile(uid, (snapshot) => {
+        setCurrency(snapshot.profile?.currency ?? 'BYN');
+        setStartingBalance(snapshot.profile?.currentBalance ?? null);
+      }),
+    ];
+
+    return () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [uid]);
+
+  // Остаток считаем по всем операциям, а не по выбранному месяцу: деньги не
+  // обнуляются с наступлением нового месяца.
+  const balance = useMemo(
+    () => liveBalance(startingBalance, expenses, incomes),
+    [startingBalance, expenses, incomes],
+  );
+
+  const monthExpenses = useMemo(
+    () => expensesOfMonth(expenses, selectedMonth),
+    [expenses, selectedMonth],
+  );
+  const monthIncomes = useMemo(
+    () => incomesOfMonth(incomes, selectedMonth),
+    [incomes, selectedMonth],
+  );
+
+  const operations = useMemo(
+    () => toOperations(monthExpenses, monthIncomes),
+    [monthExpenses, monthIncomes],
+  );
+
+  // Итоги в шапке всегда за месяц целиком: фильтр сужает список, но не цифры —
+  // иначе «Осталось» переставало бы означать «осталось за месяц».
+  const summary = useMemo(() => summarize(operations), [operations]);
+
+  // Фильтр направления влияет и на список категорий: при выборе «Доходы»
+  // показывать расходные категории бессмысленно.
+  const categories = useMemo(
+    () => categoryOptions(filterOperations(operations, kind, null)),
+    [operations, kind],
+  );
+
+  const groups = useMemo(
+    () => groupByDay(filterOperations(operations, kind, category)),
+    [operations, kind, category],
+  );
+
+  // В копилку идут только цели в валюте профиля: суммировать разные валюты
+  // в одну цифру нельзя.
+  const goalsSaved = useMemo(
+    () => goals.reduce((sum, goal) => sum + (goal.currency === currency ? goal.savedAmount : 0), 0),
+    [goals, currency],
+  );
+
+  const isCurrentMonth = isSameMonth(selectedMonth, now);
+  const hasAnyOperations = expenses.length > 0 || incomes.length > 0;
+
+  function reportFailure(cause: unknown, action: string) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    Alert.alert(`Не удалось ${action}`, message);
+  }
+
+  function goToMonth(delta: number) {
+    setSelectedMonth((current) => shiftMonth(current, delta));
+    // Категории у каждого месяца свои, поэтому фильтр по категории сбрасываем.
+    setCategory(null);
+  }
+
+  function changeKind(next: FilterKind) {
+    setKind(next);
+    setCategory(null);
+  }
+
+  function confirmDelete(operation: Operation) {
+    const what = operation.kind === 'income' ? 'доход' : 'расход';
+
+    Alert.alert(
+      `Удалить ${what}?`,
+      `${operation.title} на ${formatMoney(operation.amount, currency)}. Запись исчезнет из баланса и из отчётов.`,
+      [
+        { text: 'Оставить', style: 'cancel' },
+        {
+          text: 'Удалить',
+          style: 'destructive',
+          onPress: () => {
+            if (!uid) return;
+
+            // Не ждём ответа сервера: офлайн запись уходит в локальную очередь,
+            // а строка исчезает из списка сразу — по локальному кэшу.
+            const removal =
+              operation.kind === 'income'
+                ? deleteIncome(uid, operation.id)
+                : deleteExpense(uid, operation.id);
+
+            void removal.catch((cause: unknown) => reportFailure(cause, 'удалить запись'));
+          },
+        },
+      ],
+    );
+  }
+
+  function handleSaveBalance(value: number) {
+    if (!uid) return;
+
+    // Подтверждения сервера тоже не ждём — по той же причине, что и при удалении.
+    void updateStartingBalance(uid, value).catch((cause: unknown) =>
+      reportFailure(cause, 'сохранить остаток'),
+    );
+    setIsEditingBalance(false);
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <BalanceCard
+          balance={balance}
+          currency={currency}
+          summary={summary}
+          goalsSaved={goalsSaved}
+          onEditStarting={() => setIsEditingBalance(true)}
+        />
+
+        <View style={styles.monthSwitcher}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Предыдущий месяц"
+            onPress={() => goToMonth(-1)}
+            style={styles.monthButton}>
+            <Text style={styles.monthButtonText}>‹</Text>
+          </Pressable>
+
+          <Text style={styles.monthLabel}>{monthTitle(selectedMonth)}</Text>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Следующий месяц"
+            disabled={isCurrentMonth}
+            onPress={() => goToMonth(1)}
+            style={[styles.monthButton, isCurrentMonth && styles.monthButtonDisabled]}>
+            <Text style={styles.monthButtonText}>›</Text>
+          </Pressable>
+        </View>
+
+        <BalanceFilter
+          kind={kind}
+          onKindChange={changeKind}
+          categories={categories}
+          category={category}
+          onCategoryChange={setCategory}
+        />
+
+        {groups.length > 0 ? (
+          <OperationsList groups={groups} onDelete={confirmDelete} />
+        ) : (
+          <EmptyState
+            title={hasAnyOperations ? 'За этот месяц пусто' : 'Операций пока нет'}
+            description={
+              hasAnyOperations
+                ? 'Выберите другой месяц или снимите фильтр по категории.'
+                : 'Добавьте первый доход или расход — баланс и отчёты наполнятся сами.'
+            }
+          />
+        )}
+      </ScrollView>
+
+      {/* Кнопки ввода закреплены внизу: это действие на каждый день, и до него
+          не должно быть нужды докручивать список. */}
+      <View style={styles.footer}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/add-expense')}
+          style={({ pressed }) => [
+            styles.addButton,
+            { backgroundColor: palette.accent },
+            pressed && styles.addButtonPressed,
+          ]}>
+          <Text style={[styles.addButtonText, { color: palette.card }]}>+ Расход</Text>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/add-income')}
+          style={({ pressed }) => [
+            styles.addButton,
+            { backgroundColor: palette.successSoft },
+            pressed && styles.addButtonPressed,
+          ]}>
+          <Text style={[styles.addButtonText, { color: palette.success }]}>+ Доход</Text>
+        </Pressable>
+      </View>
+
+      {isEditingBalance ? (
+        <StartingBalanceSheet
+          value={startingBalance}
+          currency={currency}
+          onClose={() => setIsEditingBalance(false)}
+          onSubmit={handleSaveBalance}
+        />
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: palette.background,
+  },
+  content: {
+    gap: 16,
+    padding: 16,
+    paddingBottom: 24,
+  },
+  monthSwitcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+  },
+  monthButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.button,
+    backgroundColor: palette.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+  },
+  monthButtonDisabled: {
+    opacity: 0.4,
+  },
+  monthButtonText: {
+    color: palette.text,
+    fontSize: 20,
+    fontWeight: '600',
+  },
+  monthLabel: {
+    minWidth: 150,
+    textAlign: 'center',
+    color: palette.text,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  footer: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
+    backgroundColor: palette.background,
+  },
+  addButton: {
+    flex: 1,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.button,
+    ...softShadow,
+  },
+  addButtonPressed: {
+    opacity: 0.85,
+  },
+  addButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+});

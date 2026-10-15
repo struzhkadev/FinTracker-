@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -51,7 +50,6 @@ import { palette, radii, softShadow } from '@/theme/palette';
 const DYNAMIC_MONTHS = 6;
 
 export default function AnalyticsScreen() {
-  const router = useRouter();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -210,31 +208,6 @@ export default function AnalyticsScreen() {
             <Text style={styles.title}>Аналитика</Text>
             <Text style={styles.subtitle}>{monthTitle(selectedMonth)}</Text>
           </View>
-        </View>
-
-        {/* Две кнопки, а не одна: расходы и доходы вводятся на разных экранах */}
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/add-expense')}
-            style={({ pressed }) => [
-              styles.addButton,
-              { backgroundColor: palette.accent },
-              pressed && styles.addButtonPressed,
-            ]}>
-            <Text style={[styles.addButtonText, { color: palette.card }]}>+ Расход</Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/add-income')}
-            style={({ pressed }) => [
-              styles.addButton,
-              { backgroundColor: palette.successSoft },
-              pressed && styles.addButtonPressed,
-            ]}>
-            <Text style={[styles.addButtonText, { color: palette.success }]}>+ Доход</Text>
-          </Pressable>
         </View>
 
         <View style={styles.monthSwitcher}>
@@ -451,7 +424,7 @@ export default function AnalyticsScreen() {
             style={({ pressed }) => [
               styles.exportButton,
               monthExpenses.length === 0 && styles.exportButtonDisabled,
-              pressed && styles.addButtonPressed,
+              pressed && styles.exportButtonPressed,
             ]}>
             <Text style={styles.exportButtonText}>Поделиться CSV</Text>
           </Pressable>
@@ -490,23 +463,8 @@ const styles = StyleSheet.create({
     color: palette.textMuted,
     fontSize: 13,
   },
-  addButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: radii.chip,
-  },
-  addButtonPressed: {
+  exportButtonPressed: {
     opacity: 0.85,
-  },
-  addButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
   },
   summaryBlock: {
     gap: 10,

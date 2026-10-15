@@ -1,0 +1,143 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { formatAmount, formatMoney } from '@/lib/format';
+import { palette, radii, softShadow } from '@/theme/palette';
+
+import type { Summary } from '../logic';
+
+type BalanceCardProps = {
+  balance: number;
+  currency: string;
+  summary: Summary;
+  /** Сколько уже отложено по целям — чтобы было видно, что из баланса свободно. */
+  goalsSaved: number;
+  onEditStarting: () => void;
+};
+
+/**
+ * Шапка экрана «Баланс».
+ *
+ * Показывает живой остаток (начальный плюс доходы минус расходы), итоги
+ * выбранного месяца и сумму, отложенную в целях.
+ */
+export function BalanceCard({
+  balance,
+  currency,
+  summary,
+  goalsSaved,
+  onEditStarting,
+}: BalanceCardProps) {
+  return (
+    <View style={styles.card}>
+      <View style={styles.top}>
+        <View style={styles.topText}>
+          <Text style={styles.label}>Текущий баланс</Text>
+          <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>
+            {formatMoney(balance, currency)}
+          </Text>
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Уточнить начальный остаток"
+          onPress={onEditStarting}
+          style={({ pressed }) => [styles.edit, pressed && styles.editPressed]}>
+          <Text style={styles.editLabel}>уточнить</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.metrics}>
+        <Metric label="Доходы" value={formatAmount(summary.income)} />
+        <View style={styles.divider} />
+        <Metric label="Расходы" value={formatAmount(summary.expense)} />
+        <View style={styles.divider} />
+        <Metric label="Осталось" value={formatAmount(summary.left)} />
+      </View>
+
+      <Text style={styles.goals}>Отложено в целях: {formatMoney(goalsSaved, currency)}</Text>
+    </View>
+  );
+}
+
+/** Валюта указана один раз в остатке, поэтому в метриках суммы идут без неё. */
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.metric}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={styles.metricValue} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: palette.accent,
+    borderRadius: radii.card,
+    padding: 20,
+    gap: 14,
+    ...softShadow,
+  },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  topText: {
+    flex: 1,
+    gap: 4,
+  },
+  label: {
+    color: palette.onAccentMuted,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  amount: {
+    color: palette.card,
+    fontSize: 30,
+    fontWeight: '700',
+  },
+  edit: {
+    borderRadius: radii.button,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.onAccentFaint,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  editPressed: {
+    opacity: 0.7,
+  },
+  editLabel: {
+    color: palette.card,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  metrics: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  metric: {
+    flex: 1,
+    gap: 2,
+  },
+  metricLabel: {
+    color: palette.onAccentMuted,
+    fontSize: 12,
+  },
+  metricValue: {
+    color: palette.card,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  divider: {
+    width: StyleSheet.hairlineWidth,
+    height: 28,
+    marginHorizontal: 10,
+    backgroundColor: palette.onAccentFaint,
+  },
+  goals: {
+    color: palette.onAccentMuted,
+    fontSize: 13,
+  },
+});

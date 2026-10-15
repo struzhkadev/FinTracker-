@@ -17,12 +17,12 @@ type TabDefinition = {
   label: string;
   icon: TabIconName;
   /** Маршрут вкладки. null — вкладка ещё не готова и не нажимается. */
-  href: '/' | '/analytics' | '/subscriptions' | '/profile' | null;
+  href: '/' | '/balance' | '/analytics' | '/subscriptions' | '/profile' | null;
 };
 
-/** Порядок как в макете: неактивная «Баланс» слева от «Главной». */
+/** Порядок как в макете: «Баланс» слева от «Главной». */
 const TABS: readonly TabDefinition[] = [
-  { key: 'balance', label: 'Баланс', icon: 'wallet', href: null },
+  { key: 'balance', label: 'Баланс', icon: 'wallet', href: '/balance' },
   { key: 'analytics', label: 'Аналитика', icon: 'analytics', href: '/analytics' },
   { key: 'home', label: 'Главная', icon: 'home', href: '/' },
   { key: 'subscriptions', label: 'Подписки', icon: 'subscriptions', href: '/subscriptions' },

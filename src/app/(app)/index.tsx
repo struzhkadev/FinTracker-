@@ -7,9 +7,15 @@ import { ProgressBar } from '@/components/progress-bar';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { StatTile } from '@/components/stat-tile';
+import { expensesOfMonth, sumExpenses } from '@/features/analytics/logic';
 import { signOut } from '@/features/auth/google-sign-in';
+import { liveBalance } from '@/features/balance/logic';
+import { subscribeToExpenses } from '@/features/expenses/repository';
+import type { Expense } from '@/features/expenses/types';
 import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
 import { daysUntil, formatIsoDate, type Category, type Goal } from '@/features/finance/model';
+import { subscribeToIncomes } from '@/features/incomes/repository';
+import type { Income } from '@/features/incomes/types';
 import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
 import { cardLabels, sortSubscriptions } from '@/features/subscriptions/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
@@ -29,8 +35,8 @@ type SyncState = 'loading' | 'synced' | 'offline';
  * Главный экран после авторизации.
  *
  * Показывает то, что пользователь ввёл в онбординге: доход, баланс, категории,
- * цель с прогрессом и ближайшие списания. Расходов пока нет — их добавит
- * следующий спринт, и место под них на экране уже есть.
+ * цель с прогрессом и ближайшие списания. Баланс и «доступно в этом месяце»
+ * считаются по реальным операциям — см. src/features/balance/logic.ts.
  */
 export default function HomeScreen() {
   const theme = useTheme();
@@ -45,6 +51,8 @@ export default function HomeScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [incomes, setIncomes] = useState<Income[]>([]);
 
   useEffect(() => {
     if (!user) return;
@@ -71,12 +79,14 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!uid) return;
 
-    // Подписки живут, пока открыт экран. Firestore отдаёт данные из локального
+    // Всё это живёт, пока открыт экран. Firestore отдаёт данные из локального
     // кэша, поэтому офлайн они тоже появятся — и онбординг допишет их сам.
     const unsubscribers = [
       subscribeToCategories(uid, setCategories),
       subscribeToGoals(uid, setGoals),
       subscribeToSubscriptions(uid, setSubscriptions),
+      subscribeToExpenses(uid, setExpenses),
+      subscribeToIncomes(uid, setIncomes),
     ];
 
     return () => {
@@ -91,17 +101,27 @@ export default function HomeScreen() {
   const firstName = displayName.trim().split(/\s+/)[0] || 'друг';
   const initials = displayName.trim().charAt(0).toUpperCase() || '?';
 
-  // Расходов пока не бывает: учёт трат — следующий спринт.
-  const monthExpenses = 0;
+  // «Сегодня» фиксируем на момент открытия экрана: границы месяца и подписи
+  // «Осталось 12 дней» не должны пересчитываться на каждом рендере.
+  const [now] = useState(() => new Date());
+
   const monthlyIncome = profile?.monthlyIncome ?? null;
-  const currentBalance = profile?.currentBalance ?? null;
+
+  // «Доступно в этом месяце» — доход минус то, что уже потрачено за этот месяц.
+  const monthExpenses = useMemo(
+    () => sumExpenses(expensesOfMonth(expenses, now)),
+    [expenses, now],
+  );
   const availableThisMonth = monthlyIncome === null ? null : monthlyIncome - monthExpenses;
 
-  const goal = goals[0] ?? null;
+  // Текущий остаток считаем, а не берём из профиля: там лежит только начальная
+  // сумма из онбординга, и её никто не пересчитывает при добавлении трат.
+  const currentBalance = useMemo(
+    () => liveBalance(profile?.currentBalance ?? null, expenses, incomes),
+    [profile, expenses, incomes],
+  );
 
-  // Дату для подписей «Осталось 12 дней» фиксируем на момент открытия экрана,
-  // чтобы они не пересчитывались на каждом рендере.
-  const [now] = useState(() => new Date());
+  const goal = goals[0] ?? null;
 
   // Ближайшие платежи: сортируем по дате списания и убираем отменённые и
   // приостановленные — по ним платить уже нечего. Показываем первые три.
@@ -180,7 +200,7 @@ export default function HomeScreen() {
               <View style={styles.heroMetaItem}>
                 <Text style={styles.heroMetaLabel}>Текущий баланс</Text>
                 <Text style={styles.heroMetaValue}>
-                  {currentBalance === null ? 'не указан' : formatMoney(currentBalance, currency)}
+                  {formatMoney(currentBalance, currency)}
                 </Text>
               </View>
             </View>
