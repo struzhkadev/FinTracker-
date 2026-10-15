@@ -108,6 +108,21 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
 
+      // ── Расходы ───────────────────────────────────────────────────────────
+      //
+      // Схема согласована с src/features/expenses/repository.ts. Категория
+      // хранится и ссылкой, и подписью: отчёт читает подпись прямо из траты,
+      // поэтому удаление категории не ломает историю.
+      match /expenses/{expenseId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+                              && isPositiveNumber(request.resource.data.amount)
+                              && request.resource.data.amount <= 100000000
+                              && isNonEmptyString(request.resource.data.categoryName, 40)
+                              && request.resource.data.spentAt is timestamp;
+        allow delete: if isOwner(userId);
+      }
+
       // Новые коллекции внутри ветки пользователя запрещены, пока для них
       // не описана схема выше. Так данные не «протекут» мимо валидации.
       match /{document=**} {

@@ -1,0 +1,473 @@
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { BAR_COLORS, BarList } from '@/features/analytics/components/bar-list';
+import { MonthBars } from '@/features/analytics/components/month-bars';
+import { PaymentsCalendar } from '@/features/analytics/components/payments-calendar';
+import { EmptyHint, SectionCard } from '@/features/analytics/components/section-card';
+import { StatCard } from '@/features/analytics/components/stat-card';
+import {
+  averageChecks,
+  buildForecast,
+  buildMonthCsv,
+  categoryBreakdown,
+  compareMonths,
+  expensesOfMonth,
+  isSameMonth,
+  monthPayments,
+  monthTitle,
+  monthlySeries,
+  shiftMonth,
+  startOfMonth,
+  subscriptionMonthlyTotal,
+  sumExpenses,
+} from '@/features/analytics/logic';
+import { subscribeToExpenses } from '@/features/expenses/repository';
+import type { Expense } from '@/features/expenses/types';
+import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
+import type { Subscription } from '@/features/subscriptions/types';
+import { subscribeToUserProfile } from '@/features/user/user-document';
+import { formatMoney } from '@/lib/format';
+import { useAuthStore } from '@/store/auth-store';
+import { palette, radii, softShadow } from '@/theme/palette';
+
+/** Сколько месяцев показываем на графике динамики. */
+const DYNAMIC_MONTHS = 6;
+
+export default function AnalyticsScreen() {
+  const router = useRouter();
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
+
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [currency, setCurrency] = useState('BYN');
+  const [income, setIncome] = useState<number | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
+
+  // «Сегодня» фиксируем на момент открытия экрана: прогноз не должен
+  // пересчитываться на каждый рендер и «дрожать» в течение дня.
+  const [now] = useState(() => new Date());
+
+  useEffect(() => {
+    if (!uid) return;
+
+    const unsubscribers = [
+      subscribeToExpenses(uid, setExpenses),
+      subscribeToSubscriptions(uid, setSubscriptions),
+      subscribeToUserProfile(uid, (snapshot) => {
+        setCurrency(snapshot.profile?.currency ?? 'BYN');
+        setIncome(snapshot.profile?.monthlyIncome ?? null);
+      }),
+    ];
+
+    return () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [uid]);
+
+  const isCurrentMonth = isSameMonth(selectedMonth, now);
+
+  const monthExpenses = useMemo(
+    () => expensesOfMonth(expenses, selectedMonth),
+    [expenses, selectedMonth],
+  );
+  const monthTotal = useMemo(() => sumExpenses(monthExpenses), [monthExpenses]);
+  const subscriptionsMonthly = useMemo(
+    () => subscriptionMonthlyTotal(subscriptions),
+    [subscriptions],
+  );
+  const breakdown = useMemo(
+    // Подписки попадают в разбивку как отдельная категория: это тот же отток денег.
+    () => categoryBreakdown(monthExpenses, subscriptions),
+    [monthExpenses, subscriptions],
+  );
+  const series = useMemo(
+    () => monthlySeries(expenses, DYNAMIC_MONTHS, selectedMonth),
+    [expenses, selectedMonth],
+  );
+  const forecast = useMemo(
+    () => buildForecast(monthExpenses, subscriptions, income, selectedMonth, now),
+    [monthExpenses, subscriptions, income, selectedMonth, now],
+  );
+  const comparison = useMemo(
+    () => compareMonths(expenses, selectedMonth),
+    [expenses, selectedMonth],
+  );
+  const averages = useMemo(() => averageChecks(monthExpenses), [monthExpenses]);
+  const payments = useMemo(
+    () => monthPayments(subscriptions, selectedMonth),
+    [subscriptions, selectedMonth],
+  );
+
+  const goToMonth = useCallback(
+    (offset: number) => {
+      setSelectedMonth((current) => {
+        const next = shiftMonth(current, offset);
+        // В будущее не ходим: там ещё нет трат.
+        return next.getTime() > startOfMonth(now).getTime() ? current : next;
+      });
+    },
+    [now],
+  );
+
+  const handleExport = useCallback(async () => {
+    const csv = buildMonthCsv(monthExpenses, selectedMonth, currency, subscriptionsMonthly);
+
+    try {
+      await Share.share({
+        title: `Отчёт за ${monthTitle(selectedMonth)}`,
+        message: csv,
+      });
+    } catch {
+      Alert.alert('Не удалось поделиться', 'Попробуйте ещё раз.');
+    }
+  }, [monthExpenses, selectedMonth, currency, subscriptionsMonthly]);
+
+  const barItems = breakdown.map((slice, index) => ({
+    key: slice.key,
+    label: slice.name,
+    icon: slice.icon,
+    value: `${formatMoney(slice.amount, currency)} · ${Math.round(slice.share * 100)}%`,
+    share: slice.share,
+    color: BAR_COLORS[index % BAR_COLORS.length],
+  }));
+
+  const seriesMax = series.reduce((value, point) => Math.max(value, point.amount), 0);
+
+  const forecastHint =
+    forecast.income === null
+      ? 'Доход не указан, сравнить не с чем. Его можно задать в профиле.'
+      : forecast.overBy !== null
+        ? `Это на ${formatMoney(forecast.overBy, currency)} больше дохода.`
+        : `Доход ${formatMoney(forecast.income, currency)} — пока укладываетесь.`;
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.title}>Аналитика</Text>
+            <Text style={styles.subtitle}>{monthTitle(selectedMonth)}</Text>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/add-expense')}
+            style={({ pressed }) => [styles.addButton, pressed && styles.addButtonPressed]}>
+            <Text style={styles.addButtonText}>+ Расход</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.monthSwitcher}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Предыдущий месяц"
+            onPress={() => goToMonth(-1)}
+            style={styles.monthButton}>
+            <Text style={styles.monthButtonText}>‹</Text>
+          </Pressable>
+
+          <Text style={styles.monthLabel}>{monthTitle(selectedMonth)}</Text>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Следующий месяц"
+            disabled={isCurrentMonth}
+            onPress={() => goToMonth(1)}
+            style={[styles.monthButton, isCurrentMonth && styles.monthButtonDisabled]}>
+            <Text style={styles.monthButtonText}>›</Text>
+          </Pressable>
+        </View>
+
+        {expenses.length === 0 ? (
+          <View style={styles.notice}>
+            <Text style={styles.noticeText}>
+              Расходов пока нет. Добавьте первую трату — отчёты ниже наполнятся сами.
+            </Text>
+          </View>
+        ) : null}
+
+        {/* 3. Общая сумма подписок в месяц */}
+        <StatCard
+          label="Подписки в месяц"
+          value={formatMoney(subscriptionsMonthly, currency)}
+          hint={
+            subscriptionsMonthly > 0
+              ? 'Годовые подписки приведены к месяцу.'
+              : 'Активных подписок нет — добавьте их в разделе «Подписки».'
+          }
+        />
+
+        {/* 4. Прогноз до конца месяца (для текущего месяца) */}
+        {isCurrentMonth ? (
+          <StatCard
+            label="Прогноз до конца месяца"
+            value={formatMoney(forecast.projected, currency)}
+            tone={forecast.overBy !== null ? 'danger' : 'accent'}
+            hint={`${forecastHint} Потрачено ${formatMoney(forecast.spent, currency)}, темп ${formatMoney(forecast.dailyRate, currency)} в день, осталось ${forecast.daysLeft} дн.`}
+          />
+        ) : (
+          <StatCard
+            label="Расходы за месяц"
+            value={formatMoney(monthTotal, currency)}
+            hint={`Плюс подписки: ${formatMoney(subscriptionsMonthly, currency)}.`}
+          />
+        )}
+
+        {/* 1. Расходы по категориям за месяц */}
+        <SectionCard title="Расходы по категориям" hint={monthTitle(selectedMonth)}>
+          {barItems.length > 0 ? (
+            <BarList items={barItems} />
+          ) : (
+            <EmptyHint>
+              За этот месяц трат нет. Добавьте расход — здесь появится разбивка по категориям.
+            </EmptyHint>
+          )}
+        </SectionCard>
+
+        {/* 2. Динамика расходов по месяцам */}
+        <SectionCard title="Динамика расходов" hint={`${DYNAMIC_MONTHS} мес.`}>
+          <MonthBars
+            points={series}
+            caption={
+              seriesMax > 0
+                ? `Больше всего за период: ${formatMoney(seriesMax, currency)}`
+                : 'Пока нечего сравнивать — данных за прошлые месяцы нет.'
+            }
+          />
+        </SectionCard>
+
+        {/* 8. Сравнение месяцев */}
+        <SectionCard title="Сравнение месяцев">
+          {comparison.changePercent === null ? (
+            <EmptyHint>
+              В {comparison.previousMonth} трат не было — сравнивать не с чем.
+            </EmptyHint>
+          ) : (
+            <Text style={styles.comparisonText}>
+              В {comparison.currentMonth} вы потратили{' '}
+              <Text
+                style={[
+                  styles.comparisonAccent,
+                  {
+                    color:
+                      comparison.changePercent > 0 ? palette.danger : palette.success,
+                  },
+                ]}>
+                на {Math.abs(Math.round(comparison.changePercent))}%{' '}
+                {comparison.changePercent > 0 ? 'больше' : 'меньше'}
+              </Text>
+              , чем в {comparison.previousMonth}. Было{' '}
+              {formatMoney(comparison.previous, currency)}, стало{' '}
+              {formatMoney(comparison.current, currency)}.
+            </Text>
+          )}
+        </SectionCard>
+
+        {/* 9. Средний чек по категории */}
+        <SectionCard title="Средний чек по категории">
+          {averages.length > 0 ? (
+            <View style={styles.averageList}>
+              {averages.map((item) => (
+                <View key={item.key} style={styles.averageRow}>
+                  <Text style={styles.averageName} numberOfLines={1}>
+                    {item.icon} {item.name}
+                  </Text>
+                  <View style={styles.averageValues}>
+                    <Text style={styles.averageValue}>
+                      {formatMoney(item.average, currency)}
+                    </Text>
+                    <Text style={styles.averageCount}>по {item.count} тратам</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <EmptyHint>
+              Нужно хотя бы две траты в одной категории — тогда посчитаем средний чек.
+            </EmptyHint>
+          )}
+        </SectionCard>
+
+        {/* 5. Календарь списаний */}
+        <SectionCard title="Календарь списаний" hint={monthTitle(selectedMonth)}>
+          <PaymentsCalendar
+            month={selectedMonth}
+            payments={payments}
+            currency={currency}
+            now={now}
+          />
+        </SectionCard>
+
+        {/* 10. Экспорт отчёта */}
+        <SectionCard title="Экспорт отчёта" hint="CSV">
+          <Text style={styles.exportHint}>
+            {monthExpenses.length} трат за {monthTitle(selectedMonth).toLowerCase()}. Файл
+            откроется в таблицах: дата, категория, комментарий, сумма.
+          </Text>
+
+          <Pressable
+            accessibilityRole="button"
+            disabled={monthExpenses.length === 0}
+            onPress={handleExport}
+            style={({ pressed }) => [
+              styles.exportButton,
+              monthExpenses.length === 0 && styles.exportButtonDisabled,
+              pressed && styles.addButtonPressed,
+            ]}>
+            <Text style={styles.exportButtonText}>Поделиться CSV</Text>
+          </Pressable>
+        </SectionCard>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: palette.background,
+  },
+  content: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 24,
+    gap: 12,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  headerText: {
+    gap: 2,
+  },
+  title: {
+    color: palette.text,
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  subtitle: {
+    color: palette.textMuted,
+    fontSize: 13,
+  },
+  addButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: radii.chip,
+    backgroundColor: palette.accent,
+  },
+  addButtonPressed: {
+    opacity: 0.85,
+  },
+  addButtonText: {
+    color: palette.card,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  monthSwitcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: radii.button,
+    backgroundColor: palette.card,
+    ...softShadow,
+  },
+  monthButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 18,
+  },
+  monthButtonDisabled: {
+    opacity: 0.3,
+  },
+  monthButtonText: {
+    color: palette.accent,
+    fontSize: 22,
+    fontWeight: '700',
+    lineHeight: 26,
+  },
+  monthLabel: {
+    color: palette.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  notice: {
+    padding: 12,
+    borderRadius: radii.button,
+    backgroundColor: palette.accentSofter,
+  },
+  noticeText: {
+    color: palette.text,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  comparisonText: {
+    color: palette.text,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  comparisonAccent: {
+    fontWeight: '700',
+  },
+  averageList: {
+    gap: 10,
+  },
+  averageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  averageName: {
+    flexShrink: 1,
+    color: palette.text,
+    fontSize: 14,
+  },
+  averageValues: {
+    alignItems: 'flex-end',
+  },
+  averageValue: {
+    color: palette.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  averageCount: {
+    color: palette.textMuted,
+    fontSize: 11,
+  },
+  exportHint: {
+    color: palette.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  exportButton: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderRadius: radii.button,
+    backgroundColor: palette.accentSoft,
+  },
+  exportButtonDisabled: {
+    opacity: 0.5,
+  },
+  exportButtonText: {
+    color: palette.accent,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+});

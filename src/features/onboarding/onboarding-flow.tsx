@@ -23,27 +23,18 @@ import {
   ONBOARDING_STEPS,
   type OnboardingState,
 } from '@/features/onboarding/types';
+import { parseMoney } from '@/lib/format';
 import { spacing, useTheme } from '@/theme';
-
-/** «1 234,5» и «1234.5» → 1234.5; пусто или мусор → null. */
-export function parseAmount(input: string): number | null {
-  const normalized = input.replace(/\s/g, '').replace(',', '.');
-  if (!normalized) return null;
-
-  const value = Number(normalized);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return value;
-}
 
 /** Собирает черновик онбординга в то, что уйдёт в Firestore. */
 function buildDraft(state: OnboardingState): OnboardingDraft {
   const goalTitle = state.goal.title.trim();
-  const goalAmount = parseAmount(state.goal.targetAmount);
+  const goalAmount = parseMoney(state.goal.targetAmount);
 
   return {
     currency: state.currency,
-    monthlyIncome: parseAmount(state.monthlyIncome),
-    currentBalance: parseAmount(state.currentBalance),
+    monthlyIncome: parseMoney(state.monthlyIncome),
+    currentBalance: parseMoney(state.currentBalance),
     categories: state.categories,
     goal:
       goalTitle && goalAmount

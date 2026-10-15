@@ -11,6 +11,20 @@ export function formatMoney(value: number, currency: string): string {
   return `${sign}${grouped},${fraction} ${currency}`;
 }
 
+/**
+ * Разбирает введённую сумму: «1 234,5» и «1234.5» → 1234.5.
+ * Возвращает null, если строка пустая, не число или не положительная, —
+ * чтобы «0» и случайный текст не попадали в базу как расход.
+ */
+export function parseMoney(input: string): number | null {
+  const normalized = input.replace(/\s/g, '').replace(',', '.');
+  if (!normalized) return null;
+
+  const value = Number(normalized);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return value;
+}
+
 /** Названия месяцев в родительном падеже — для «25 апреля». */
 const MONTHS_GENITIVE = [
   'января',
