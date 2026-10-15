@@ -13,13 +13,12 @@ import {
   writeBatch,
 } from '@react-native-firebase/firestore';
 
-import type { Category, Goal, Subscription } from '@/features/finance/model';
+import type { Category, Goal } from '@/features/finance/model';
 import { db } from '@/lib/firebase';
 
 const USERS = 'users';
 const CATEGORIES = 'categories';
 const GOALS = 'goals';
-const SUBSCRIPTIONS = 'subscriptions';
 
 /**
  * Идентификаторы генерируем сами: онбординг пишет пачку документов сразу,
@@ -112,18 +111,6 @@ function toGoal(id: string, data: Record<string, unknown>): Goal {
   };
 }
 
-function toSubscription(id: string, data: Record<string, unknown>): Subscription {
-  const period = data.period;
-  return {
-    id,
-    title: typeof data.title === 'string' ? data.title : 'Подписка',
-    amount: toNumber(data.amount),
-    currency: typeof data.currency === 'string' ? data.currency : 'BYN',
-    period: period === 'weekly' || period === 'yearly' ? period : 'monthly',
-    nextPaymentDate: typeof data.nextPaymentDate === 'string' ? data.nextPaymentDate : '',
-  };
-}
-
 export function subscribeToCategories(
   uid: string,
   listener: (categories: Category[]) => void,
@@ -142,19 +129,6 @@ export function subscribeToGoals(uid: string, listener: (goals: Goal[]) => void)
       .map((item) => toGoal(item.id, item.data()))
       .sort((left, right) => left.deadline.localeCompare(right.deadline));
     listener(goals);
-  });
-}
-
-export function subscribeToSubscriptions(
-  uid: string,
-  listener: (subscriptions: Subscription[]) => void,
-): () => void {
-  return onSnapshot(collection(db, USERS, uid, SUBSCRIPTIONS), (snapshot) => {
-    // Ближайшие платежи сверху — сортируем на клиенте, чтобы не заводить индексы.
-    const subscriptions = snapshot.docs
-      .map((item) => toSubscription(item.id, item.data()))
-      .sort((left, right) => left.nextPaymentDate.localeCompare(right.nextPaymentDate));
-    listener(subscriptions);
   });
 }
 

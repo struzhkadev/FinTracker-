@@ -1,13 +1,16 @@
 /**
- * Модель финансовых данных.
+ * Модель финансовых данных онбординга.
  *
  * Всё лежит в подколлекциях пользователя:
  *   users/{uid}/categories/{id}
  *   users/{uid}/goals/{id}
- *   users/{uid}/subscriptions/{id}
  *
  * Подколлекции выбраны осознанно: правила безопасности описываются один раз
  * на ветку `users/{uid}` и не требуют фильтра по владельцу в каждом запросе.
+ *
+ * Подписок здесь нет: у них своя, более богатая модель —
+ * src/features/subscriptions. Держать вторую копию типа `Subscription`
+ * в проекте опасно: два несовместимых набора полей легко перепутать.
  */
 
 export type Category = {
@@ -26,32 +29,6 @@ export type Goal = {
   deadline: string;
   currency: string;
 };
-
-export type SubscriptionPeriod = 'weekly' | 'monthly' | 'yearly';
-
-export type Subscription = {
-  id: string;
-  title: string;
-  amount: number;
-  currency: string;
-  period: SubscriptionPeriod;
-  /** Дата в формате YYYY-MM-DD. */
-  nextPaymentDate: string;
-};
-
-export const SUBSCRIPTION_PERIODS: { value: SubscriptionPeriod; label: string; days: number }[] = [
-  { value: 'weekly', label: 'Раз в неделю', days: 7 },
-  { value: 'monthly', label: 'Раз в месяц', days: 30 },
-  { value: 'yearly', label: 'Раз в год', days: 365 },
-];
-
-export function periodLabel(period: SubscriptionPeriod): string {
-  return SUBSCRIPTION_PERIODS.find((item) => item.value === period)?.label ?? 'Раз в месяц';
-}
-
-export function periodDays(period: SubscriptionPeriod): number {
-  return SUBSCRIPTION_PERIODS.find((item) => item.value === period)?.days ?? 30;
-}
 
 /** Стандартный набор категорий, который предлагается в онбординге. */
 export const DEFAULT_CATEGORIES: { name: string; icon: string }[] = [
@@ -94,12 +71,6 @@ export function formatIsoDate(iso: string): string {
   return `${day} ${MONTHS_GENITIVE[month - 1]} ${year}`;
 }
 
-export function addDays(date: Date, days: number): Date {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
 export function addMonths(date: Date, months: number): Date {
   const next = new Date(date);
   next.setMonth(next.getMonth() + months);
@@ -113,14 +84,4 @@ export function daysUntil(iso: string, from: Date = new Date()): number {
   const target = new Date(year, month - 1, day);
   const start = new Date(from.getFullYear(), from.getMonth(), from.getDate());
   return Math.round((target.getTime() - start.getTime()) / 86_400_000);
-}
-
-/** «через 5 дней», «сегодня», «просрочено» — для карточек платежей. */
-export function humanizeDeadline(iso: string): string {
-  const days = daysUntil(iso);
-  if (days < 0) return 'дата прошла';
-  if (days === 0) return 'сегодня';
-  if (days === 1) return 'завтра';
-  if (days < 5) return `через ${days} дня`;
-  return `через ${days} дней`;
 }
