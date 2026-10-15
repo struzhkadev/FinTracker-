@@ -32,6 +32,34 @@ service cloud.firestore {
       return value is number && value >= 0;
     }
 
+    // Форма документа подписки.
+    //
+    // Смысл не в «не доверяй клиенту», а в том, чтобы в базу не попадал мусор:
+    // отрицательная цена или неизвестная категория ломают сводку и фильтры,
+    // а заметить это на клиенте уже поздно.
+    //
+    // Схема согласована с экраном «Подписки» (src/features/subscriptions/repository.ts):
+    // name, price, period ('month' | 'year'), даты — timestamp.
+    function isValidSubscription(data) {
+      return data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 60
+        && data.price is number
+        && data.price >= 0
+        && data.price <= 1000000
+        && data.period in ['month', 'year']
+        && data.category in ['entertainment', 'software', 'health', 'other']
+        && data.note in ['work', 'personal']
+        && data.reminderDays in [1, 3]
+        && data.nextPaymentAt is timestamp
+        && data.endsAt is timestamp
+        && data.isTrial is bool
+        && data.isCancelled is bool
+        && data.isPaused is bool
+        && data.canPause is bool
+        && data.color is string;
+    }
+
     match /users/{userId} {
       // Читать профиль может только его владелец.
       allow read: if isOwner(userId);
@@ -69,13 +97,14 @@ service cloud.firestore {
       }
 
       // ── Подписки ──────────────────────────────────────────────────────────
+      //
+      // Раньше здесь была схема с title/amount/nextPaymentDate — она осталась от
+      // первой версии подписок, которую из кода убрали. Действующая схема — та,
+      // что пишет экран «Подписки», поэтому проверяем её.
       match /subscriptions/{subscriptionId} {
         allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-                              && isNonEmptyString(request.resource.data.title, 60)
-                              && isPositiveNumber(request.resource.data.amount)
-                              && request.resource.data.period in ['weekly', 'monthly', 'yearly']
-                              && isNonEmptyString(request.resource.data.nextPaymentDate, 10);
+        allow create: if isOwner(userId) && isValidSubscription(request.resource.data);
+        allow update: if isOwner(userId) && isValidSubscription(request.resource.data);
         allow delete: if isOwner(userId);
       }
 

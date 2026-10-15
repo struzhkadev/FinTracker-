@@ -10,3 +10,41 @@ export function formatMoney(value: number, currency: string): string {
   const sign = value < 0 ? '−' : '';
   return `${sign}${grouped},${fraction} ${currency}`;
 }
+
+/** Названия месяцев в родительном падеже — для «25 апреля». */
+const MONTHS_GENITIVE = [
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
+] as const;
+
+/** 25 апреля (без года) — хватает для ближайших платежей. */
+export function formatDayAndMonth(date: Date): string {
+  return `${date.getDate()} ${MONTHS_GENITIVE[date.getMonth()]}`;
+}
+
+/** 25 апреля 2026 — когда без года дата уже непонятна (пробный период, график платежей). */
+export function formatFullDate(date: Date): string {
+  return `${formatDayAndMonth(date)} ${date.getFullYear()}`;
+}
+
+/** «1 день», «3 дня», «12 дней» — вместе с числом, чтобы не склеивать строку на месте. */
+export function formatDays(count: number): string {
+  const absolute = Math.abs(count);
+  const lastTwo = absolute % 100;
+  const last = absolute % 10;
+
+  if (lastTwo >= 11 && lastTwo <= 14) return `${count} дней`;
+  if (last === 1) return `${count} день`;
+  if (last >= 2 && last <= 4) return `${count} дня`;
+  return `${count} дней`;
+}

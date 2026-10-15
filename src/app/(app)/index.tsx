@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -8,20 +8,12 @@ import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { StatTile } from '@/components/stat-tile';
 import { signOut } from '@/features/auth/google-sign-in';
-import {
-  subscribeToCategories,
-  subscribeToGoals,
-  subscribeToSubscriptions,
-} from '@/features/finance/collections';
-import {
-  daysUntil,
-  formatIsoDate,
-  humanizeDeadline,
-  type Category,
-  type Goal,
-  type Subscription,
-} from '@/features/finance/model';
+import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
+import { daysUntil, formatIsoDate, type Category, type Goal } from '@/features/finance/model';
 import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
+import { cardLabels, sortSubscriptions } from '@/features/subscriptions/logic';
+import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
+import type { Subscription } from '@/features/subscriptions/types';
 import {
   ensureUserDocument,
   subscribeToUserProfile,
@@ -113,7 +105,21 @@ export default function HomeScreen() {
   const availableThisMonth = monthlyIncome === null ? null : monthlyIncome - monthExpenses;
 
   const goal = goals[0] ?? null;
-  const upcomingPayments = subscriptions.slice(0, 3);
+
+  // Дату для подписей «Осталось 12 дней» фиксируем на момент открытия экрана,
+  // чтобы они не пересчитывались на каждом рендере.
+  const [now] = useState(() => new Date());
+
+  // Ближайшие платежи: сортируем по дате списания и убираем отменённые и
+  // приостановленные — по ним платить уже нечего. Показываем первые три.
+  const upcomingPayments = useMemo(
+    () =>
+      sortSubscriptions(
+        subscriptions.filter((item) => !item.isCancelled && !item.isPaused),
+        'paymentDate',
+      ).slice(0, 3),
+    [subscriptions],
+  );
 
   const syncLabel =
     syncState === 'loading'
@@ -142,7 +148,8 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root}>
-      <Screen contentStyle={styles.screen}>
+      {/* Нижняя навигация живёт в (app)/_layout, поэтому снизу отступ не нужен. */}
+      <Screen contentStyle={styles.screen} edges={['top']}>
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
             <View style={styles.headerText}>
@@ -195,27 +202,32 @@ export default function HomeScreen() {
           <Section title="Ближайшие платежи">
             {upcomingPayments.length > 0 ? (
               <View style={styles.list}>
-                {upcomingPayments.map((subscription) => (
-                  <View
-                    key={subscription.id}
-                    style={[
-                      styles.row,
-                      { backgroundColor: theme.surface, borderColor: theme.border },
-                    ]}>
-                    <View style={styles.rowText}>
-                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                        {subscription.title}
-                      </Text>
-                      <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                        {formatIsoDate(subscription.nextPaymentDate)} ·{' '}
-                        {humanizeDeadline(subscription.nextPaymentDate)}
+                {upcomingPayments.map((subscription) => {
+                  const labels = cardLabels(subscription, now);
+
+                  return (
+                    <View
+                      key={subscription.id}
+                      style={[
+                        styles.row,
+                        { backgroundColor: theme.surface, borderColor: theme.border },
+                      ]}>
+                      <View style={styles.rowText}>
+                        <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                          {subscription.name}
+                        </Text>
+                        <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
+                          {labels.secondary
+                            ? `${labels.primary} · ${labels.secondary}`
+                            : labels.primary}
+                        </Text>
+                      </View>
+                      <Text style={[styles.rowAmount, { color: theme.text }]}>
+                        {formatMoney(subscription.isTrial ? 0 : subscription.price, currency)}
                       </Text>
                     </View>
-                    <Text style={[styles.rowAmount, { color: theme.text }]}>
-                      {formatMoney(subscription.amount, subscription.currency)}
-                    </Text>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             ) : (
               <EmptyState
