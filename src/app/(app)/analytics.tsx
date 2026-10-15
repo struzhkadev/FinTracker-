@@ -23,6 +23,9 @@ import {
   categoryBreakdown,
   compareMonths,
   expensesOfMonth,
+  incomeBreakdown,
+  incomeExpenseSummary,
+  incomesOfMonth,
   isSameMonth,
   monthTitle,
   monthlySeries,
@@ -35,6 +38,8 @@ import {
 } from '@/features/analytics/logic';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
+import { subscribeToIncomes } from '@/features/incomes/repository';
+import type { Income } from '@/features/incomes/types';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile } from '@/features/user/user-document';
@@ -50,6 +55,7 @@ export default function AnalyticsScreen() {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [incomes, setIncomes] = useState<Income[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [currency, setCurrency] = useState('BYN');
   const [income, setIncome] = useState<number | null>(null);
@@ -67,6 +73,7 @@ export default function AnalyticsScreen() {
 
     const unsubscribers = [
       subscribeToExpenses(uid, setExpenses),
+      subscribeToIncomes(uid, setIncomes),
       subscribeToSubscriptions(uid, setSubscriptions),
       subscribeToUserProfile(uid, (snapshot) => {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
@@ -85,7 +92,12 @@ export default function AnalyticsScreen() {
     () => expensesOfMonth(expenses, selectedMonth),
     [expenses, selectedMonth],
   );
+  const monthIncomes = useMemo(
+    () => incomesOfMonth(incomes, selectedMonth),
+    [incomes, selectedMonth],
+  );
   const monthTotal = useMemo(() => sumExpenses(monthExpenses), [monthExpenses]);
+  const incomeSlices = useMemo(() => incomeBreakdown(monthIncomes), [monthIncomes]);
   const subscriptionsMonthly = useMemo(
     () => subscriptionMonthlyTotal(subscriptions),
     [subscriptions],
@@ -102,6 +114,10 @@ export default function AnalyticsScreen() {
   const forecast = useMemo(
     () => buildForecast(monthExpenses, subscriptions, income, selectedMonth, now),
     [monthExpenses, subscriptions, income, selectedMonth, now],
+  );
+  const summary = useMemo(
+    () => incomeExpenseSummary(monthIncomes, monthExpenses, subscriptions),
+    [monthIncomes, monthExpenses, subscriptions],
   );
   const comparison = useMemo(
     () => compareMonths(expenses, selectedMonth),
@@ -146,6 +162,37 @@ export default function AnalyticsScreen() {
     color: BAR_COLORS[index % BAR_COLORS.length],
   }));
 
+  // Доходы и расходы сравниваем на общей шкале: длина полоски — доля от
+  // большего из двух, иначе соотношение не читалось бы.
+  const comparisonMax = Math.max(summary.income, summary.expenses);
+  const comparisonItems = [
+    {
+      key: 'income',
+      label: 'Доходы',
+      icon: '📈',
+      value: formatMoney(summary.income, currency),
+      share: comparisonMax > 0 ? summary.income / comparisonMax : 0,
+      color: palette.success,
+    },
+    {
+      key: 'expenses',
+      label: 'Расходы',
+      icon: '📉',
+      value: formatMoney(summary.expenses, currency),
+      share: comparisonMax > 0 ? summary.expenses / comparisonMax : 0,
+      color: palette.danger,
+    },
+  ];
+
+  const incomeBarItems = incomeSlices.map((slice, index) => ({
+    key: slice.key,
+    label: slice.name,
+    icon: slice.icon,
+    value: `${formatMoney(slice.amount, currency)} · ${Math.round(slice.share * 100)}%`,
+    share: slice.share,
+    color: BAR_COLORS[index % BAR_COLORS.length],
+  }));
+
   const seriesMax = series.reduce((value, point) => Math.max(value, point.amount), 0);
 
   const forecastHint =
@@ -163,12 +210,30 @@ export default function AnalyticsScreen() {
             <Text style={styles.title}>Аналитика</Text>
             <Text style={styles.subtitle}>{monthTitle(selectedMonth)}</Text>
           </View>
+        </View>
 
+        {/* Две кнопки, а не одна: расходы и доходы вводятся на разных экранах */}
+        <View style={styles.actions}>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/add-expense')}
-            style={({ pressed }) => [styles.addButton, pressed && styles.addButtonPressed]}>
-            <Text style={styles.addButtonText}>+ Расход</Text>
+            style={({ pressed }) => [
+              styles.addButton,
+              { backgroundColor: palette.accent },
+              pressed && styles.addButtonPressed,
+            ]}>
+            <Text style={[styles.addButtonText, { color: palette.card }]}>+ Расход</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/add-income')}
+            style={({ pressed }) => [
+              styles.addButton,
+              { backgroundColor: palette.successSoft },
+              pressed && styles.addButtonPressed,
+            ]}>
+            <Text style={[styles.addButtonText, { color: palette.success }]}>+ Доход</Text>
           </Pressable>
         </View>
 
@@ -228,15 +293,47 @@ export default function AnalyticsScreen() {
           />
         )}
 
-        {/* 1. Расходы по категориям за месяц */}
-        <SectionCard title="Расходы по категориям" hint={monthTitle(selectedMonth)}>
-          {barItems.length > 0 ? (
-            <BarList items={barItems} />
+        {/* 1. Доходы и расходы по категориям */}
+        <SectionCard title="Доходы и расходы" hint={monthTitle(selectedMonth)}>
+          {summary.income > 0 || summary.expenses > 0 ? (
+            <View style={styles.summaryBlock}>
+              <BarList items={comparisonItems} />
+              <Text
+                style={[
+                  styles.summaryText,
+                  { color: summary.isDeficit ? palette.danger : palette.success },
+                ]}>
+                {summary.isDeficit
+                  ? `Перерасход ${formatMoney(Math.abs(summary.difference), currency)}: траты и подписки больше доходов.`
+                  : `Осталось ${formatMoney(summary.difference, currency)} после трат и подписок.`}
+              </Text>
+            </View>
           ) : (
-            <EmptyHint>
-              За этот месяц трат нет. Добавьте расход — здесь появится разбивка по категориям.
-            </EmptyHint>
+            <EmptyHint>За этот месяц нет ни доходов, ни расходов.</EmptyHint>
           )}
+
+          <View style={styles.subsection}>
+            <Text style={styles.subsectionTitle}>Доходы по категориям</Text>
+            {incomeBarItems.length > 0 ? (
+              <BarList items={incomeBarItems} />
+            ) : (
+              <EmptyHint>
+                Доходов за этот месяц нет. Добавьте поступление кнопкой «+ Доход».
+              </EmptyHint>
+            )}
+          </View>
+
+          <View style={styles.subsection}>
+            <Text style={styles.subsectionTitle}>Расходы по категориям</Text>
+            {barItems.length > 0 ? (
+              <BarList items={barItems} />
+            ) : (
+              <EmptyHint>
+                Трат нет. Подписки попадают сюда отдельной категорией — вместе с тратами
+                они дают полную картину.
+              </EmptyHint>
+            )}
+          </View>
         </SectionCard>
 
         {/* 2. Динамика расходов по месяцам */}
@@ -394,17 +491,37 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   addButton: {
+    flex: 1,
+    alignItems: 'center',
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: radii.chip,
-    backgroundColor: palette.accent,
   },
   addButtonPressed: {
     opacity: 0.85,
   },
   addButtonText: {
-    color: palette.card,
     fontSize: 14,
+    fontWeight: '600',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  summaryBlock: {
+    gap: 10,
+  },
+  summaryText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+  },
+  subsection: {
+    gap: 8,
+  },
+  subsectionTitle: {
+    color: palette.text,
+    fontSize: 13,
     fontWeight: '600',
   },
   monthSwitcher: {

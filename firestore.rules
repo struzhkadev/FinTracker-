@@ -123,6 +123,21 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
 
+      // ── Доходы ────────────────────────────────────────────────────────────
+      //
+      // Схема согласована с src/features/incomes/repository.ts. Категории
+      // доходов заданы списком в коде, поэтому здесь проверяем только
+      // подпись и сумму.
+      match /incomes/{incomeId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+                              && isPositiveNumber(request.resource.data.amount)
+                              && request.resource.data.amount <= 100000000
+                              && isNonEmptyString(request.resource.data.categoryName, 40)
+                              && request.resource.data.receivedAt is timestamp;
+        allow delete: if isOwner(userId);
+      }
+
       // Новые коллекции внутри ветки пользователя запрещены, пока для них
       // не описана схема выше. Так данные не «протекут» мимо валидации.
       match /{document=**} {

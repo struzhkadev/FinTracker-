@@ -9,6 +9,7 @@
 import { isBillable, monthlyCost } from '@/features/subscriptions/logic';
 import type { Subscription } from '@/features/subscriptions/types';
 import type { Expense } from '@/features/expenses/types';
+import type { Income } from '@/features/incomes/types';
 
 /** Сокращения для оси графиков. */
 export const MONTHS_SHORT = [
@@ -107,6 +108,77 @@ export function sumExpenses(expenses: Expense[]): number {
  */
 export function subscriptionMonthlyTotal(subscriptions: Subscription[]): number {
   return subscriptions.filter(isBillable).reduce((sum, item) => sum + monthlyCost(item), 0);
+}
+
+// ─── Доходы ──────────────────────────────────────────────────────────────────
+
+export function incomesOfMonth(incomes: Income[], month: Date): Income[] {
+  return incomes.filter((income) => isSameMonth(income.receivedAt, month));
+}
+
+export function sumIncomes(incomes: Income[]): number {
+  return incomes.reduce((sum, income) => sum + income.amount, 0);
+}
+
+export type IncomeSlice = {
+  key: string;
+  name: string;
+  icon: string;
+  amount: number;
+  share: number;
+};
+
+/** Разбивка доходов месяца по источникам. */
+export function incomeBreakdown(monthIncomes: Income[]): IncomeSlice[] {
+  const buckets = new Map<string, { name: string; icon: string; amount: number }>();
+
+  for (const income of monthIncomes) {
+    const key = income.categoryKey || income.categoryName;
+    const bucket = buckets.get(key) ?? {
+      name: income.categoryName,
+      icon: income.categoryIcon,
+      amount: 0,
+    };
+    bucket.amount += income.amount;
+    buckets.set(key, bucket);
+  }
+
+  const total = [...buckets.values()].reduce((sum, bucket) => sum + bucket.amount, 0);
+
+  return [...buckets.entries()]
+    .map(([key, bucket]) => ({
+      key,
+      name: bucket.name,
+      icon: bucket.icon,
+      amount: bucket.amount,
+      share: total > 0 ? bucket.amount / total : 0,
+    }))
+    .sort((left, right) => right.amount - left.amount);
+}
+
+export type IncomeExpenseSummary = {
+  income: number;
+  /** Расходы месяца вместе с подписками: они такой же отток денег. */
+  expenses: number;
+  /** income − expenses; отрицательное значение — перерасход. */
+  difference: number;
+  isDeficit: boolean;
+};
+
+export function incomeExpenseSummary(
+  monthIncomes: Income[],
+  monthExpenses: Expense[],
+  subscriptions: Subscription[],
+): IncomeExpenseSummary {
+  const income = sumIncomes(monthIncomes);
+  const expenses = sumExpenses(monthExpenses) + subscriptionMonthlyTotal(subscriptions);
+
+  return {
+    income,
+    expenses,
+    difference: income - expenses,
+    isDeficit: income - expenses < 0,
+  };
 }
 
 // ─── 1. Расходы по категориям ────────────────────────────────────────────────
