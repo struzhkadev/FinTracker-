@@ -83,10 +83,18 @@ export function subscribeToUserProfile(
   uid: string,
   listener: (snapshot: UserProfileSnapshot) => void,
 ): () => void {
-  return onSnapshot(doc(db, USERS_COLLECTION, uid), (snapshot) => {
-    listener({
-      profile: toProfile(uid, snapshot.data()),
-      fromCache: snapshot.metadata.fromCache,
-    });
-  });
+  return onSnapshot(
+    doc(db, USERS_COLLECTION, uid),
+    // Без этого флага SDK не присылает повторный снимок, если данные не изменились,
+    // а сменилась только метка «отдано из кэша»: первый снимок приходит из кэша
+    // (fromCache: true), и индикатор навсегда застревал в «Офлайн-режим», хотя
+    // данные уже синхронизированы с сервером.
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      listener({
+        profile: toProfile(uid, snapshot.data()),
+        fromCache: snapshot.metadata.fromCache,
+      });
+    },
+  );
 }
