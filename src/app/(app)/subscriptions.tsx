@@ -349,7 +349,13 @@ export default function SubscriptionsScreen() {
           onClose={() => setAddSession(0)}
           onSubmit={async (input: NewSubscription) => {
             if (!uid) throw new Error('Нет активной сессии');
-            await createSubscription(uid, input);
+            // Серверное подтверждение не ждём. Firestore завершает промис setDoc
+            // только после ответа сервера: без сети запись остаётся в локальной
+            // очереди, промис не завершается — и окно висело на «Сохраняем…».
+            // Локально запись применяется сразу, список обновится по подписке.
+            void createSubscription(uid, input).catch((cause: unknown) =>
+              reportFailure(cause, 'сохранить подписку'),
+            );
           }}
         />
       ) : null}

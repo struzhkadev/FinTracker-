@@ -50,29 +50,22 @@ export default function HomeScreen() {
     if (!user) return;
     const currentUser = user;
 
-    let unsubscribe: (() => void) | undefined;
-    let cancelled = false;
+    // Подписку на профиль запускаем сразу: Firestore отдаёт локальный кэш
+    // мгновенно, поэтому главная не должна ждать сервер. Раньше здесь сначала
+    // ждали ensureUserDocument, и при недоступной сети экран висел на загрузке.
+    const unsubscribe = subscribeToUserProfile(currentUser.uid, (snapshot) => {
+      setProfile(snapshot.profile);
+      setHasLoadedProfile(true);
+      setSyncState(snapshot.profile ? (snapshot.fromCache ? 'offline' : 'synced') : 'loading');
+    });
 
-    void (async () => {
-      try {
-        // Создаёт users/{uid} при первом входе; повторный вход ничего не меняет.
-        await ensureUserDocument(currentUser);
-      } catch {
-        // Нет сети на первом входе — покажем данные из Firebase Auth.
-      }
-      if (cancelled) return;
+    // Документ создаём параллельно и показ не блокируем: на первом входе без
+    // сети данные всё равно возьмём из Firebase Auth.
+    void ensureUserDocument(currentUser).catch(() => {
+      // Нет сети на первом входе — это не повод не показывать экран.
+    });
 
-      unsubscribe = subscribeToUserProfile(currentUser.uid, (snapshot) => {
-        setProfile(snapshot.profile);
-        setHasLoadedProfile(true);
-        setSyncState(snapshot.profile ? (snapshot.fromCache ? 'offline' : 'synced') : 'loading');
-      });
-    })();
-
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
+    return unsubscribe;
   }, [user]);
 
   useEffect(() => {
