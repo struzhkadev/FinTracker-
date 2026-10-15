@@ -281,23 +281,71 @@ export type CalendarPayment = {
   day: number;
   name: string;
   amount: number;
+  /** true — дата рассчитана по периоду, а не взята из ближайшего списания. */
+  isProjected: boolean;
 };
 
-/** Списания подписок, попадающие в выбранный месяц, по возрастанию дня. */
-export function monthPayments(
+/**
+ * День списания через N месяцев от опорной даты.
+ *
+ * День всегда берём из опорной даты, а не из уже сдвинутой: иначе подписка
+ * со списанием 31-го числа после февраля навсегда съехала бы на 28-е.
+ * В коротких месяцах день подрезается по их длине.
+ */
+function paymentDayInMonth(anchor: Date, monthOffset: number): Date {
+  const base = new Date(anchor.getFullYear(), anchor.getMonth() + monthOffset, 1);
+  const lastDay = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+  base.setDate(Math.min(anchor.getDate(), lastDay));
+  return base;
+}
+
+/**
+ * Списания подписок, попадающие в месяц.
+ *
+ * В базе хранится только ближайшее списание (`nextPaymentAt`), поэтому
+ * остальные даты — и будущие, и прошедшие — считаются из периода подписки.
+ * Назад ограничиваем датой создания: раньше подписки ещё не существовало.
+ */
+export function paymentsForMonth(
   subscriptions: Subscription[],
   month: Date,
 ): CalendarPayment[] {
-  return subscriptions
-    .filter(isBillable)
-    .filter((item) => isSameMonth(item.nextPaymentAt, month))
-    .map((item) => ({
-      id: item.id,
-      day: item.nextPaymentAt.getDate(),
-      name: item.name,
-      amount: item.price,
-    }))
-    .sort((left, right) => left.day - right.day);
+  const monthIndex = month.getFullYear() * 12 + month.getMonth();
+  const payments: CalendarPayment[] = [];
+
+  for (const subscription of subscriptions) {
+    if (!isBillable(subscription)) continue;
+
+    const anchor = subscription.nextPaymentAt;
+    const anchorIndex = anchor.getFullYear() * 12 + anchor.getMonth();
+    const step = subscription.period === 'year' ? 12 : 1;
+    const diff = monthIndex - anchorIndex;
+
+    // Годовая подписка попадает только в каждый двенадцатый месяц.
+    if (diff % step !== 0) continue;
+
+    const date = paymentDayInMonth(anchor, diff);
+    if (subscription.createdAt && date.getTime() < subscription.createdAt.getTime()) {
+      continue;
+    }
+
+    payments.push({
+      // Ключ включает сдвиг: у одной подписки в месяце ровно одно списание,
+      // но в списке за разные месяцы id должны различаться.
+      id: `${subscription.id}-${diff}`,
+      day: date.getDate(),
+      name: subscription.name,
+      amount: subscription.price,
+      isProjected: diff !== 0,
+    });
+  }
+
+  return payments.sort((left, right) => left.day - right.day);
+}
+
+/** Сумма списаний месяца — подпись под календарём. */
+export function paymentsTotal(payments: CalendarPayment[]): number {
+  return payments.reduce((sum, payment) => sum + payment.amount, 0);
 }
 
 // ─── 8. Сравнение месяцев ────────────────────────────────────────────────────

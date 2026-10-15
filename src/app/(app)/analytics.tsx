@@ -24,9 +24,10 @@ import {
   compareMonths,
   expensesOfMonth,
   isSameMonth,
-  monthPayments,
   monthTitle,
   monthlySeries,
+  paymentsForMonth,
+  paymentsTotal,
   shiftMonth,
   startOfMonth,
   subscriptionMonthlyTotal,
@@ -53,6 +54,9 @@ export default function AnalyticsScreen() {
   const [currency, setCurrency] = useState('BYN');
   const [income, setIncome] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
+  // Календарь листается отдельно от отчётов: списания нужно смотреть и вперёд,
+  // а расходы в будущем месяце показывать нечего.
+  const [calendarMonth, setCalendarMonth] = useState(() => startOfMonth(new Date()));
 
   // «Сегодня» фиксируем на момент открытия экрана: прогноз не должен
   // пересчитываться на каждый рендер и «дрожать» в течение дня.
@@ -105,8 +109,8 @@ export default function AnalyticsScreen() {
   );
   const averages = useMemo(() => averageChecks(monthExpenses), [monthExpenses]);
   const payments = useMemo(
-    () => monthPayments(subscriptions, selectedMonth),
-    [subscriptions, selectedMonth],
+    () => paymentsForMonth(subscriptions, calendarMonth),
+    [subscriptions, calendarMonth],
   );
 
   const goToMonth = useCallback(
@@ -299,13 +303,40 @@ export default function AnalyticsScreen() {
           )}
         </SectionCard>
 
-        {/* 5. Календарь списаний */}
-        <SectionCard title="Календарь списаний" hint={monthTitle(selectedMonth)}>
+        {/* 5. Календарь списаний — листается отдельно, включая будущие месяцы */}
+        <SectionCard
+          title="Календарь списаний"
+          action={
+            <View style={styles.calendarPager}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Предыдущий месяц"
+                onPress={() => setCalendarMonth((current) => shiftMonth(current, -1))}
+                style={styles.pagerButton}>
+                <Text style={styles.pagerText}>‹</Text>
+              </Pressable>
+
+              <Text style={styles.pagerLabel}>{monthTitle(calendarMonth)}</Text>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Следующий месяц"
+                onPress={() => setCalendarMonth((current) => shiftMonth(current, 1))}
+                style={styles.pagerButton}>
+                <Text style={styles.pagerText}>›</Text>
+              </Pressable>
+            </View>
+          }>
           <PaymentsCalendar
-            month={selectedMonth}
+            month={calendarMonth}
             payments={payments}
             currency={currency}
             now={now}
+            note={
+              payments.length > 0
+                ? `Итого за месяц: ${formatMoney(paymentsTotal(payments), currency)}. Дальнейшие списания рассчитаны по периоду подписки.`
+                : undefined
+            }
           />
         </SectionCard>
 
@@ -405,6 +436,32 @@ const styles = StyleSheet.create({
   monthLabel: {
     color: palette.text,
     fontSize: 15,
+    fontWeight: '600',
+  },
+  calendarPager: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pagerButton: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: palette.accentSofter,
+  },
+  pagerText: {
+    color: palette.accent,
+    fontSize: 18,
+    fontWeight: '700',
+    lineHeight: 21,
+  },
+  pagerLabel: {
+    minWidth: 92,
+    textAlign: 'center',
+    color: palette.text,
+    fontSize: 13,
     fontWeight: '600',
   },
   notice: {

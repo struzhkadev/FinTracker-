@@ -12,6 +12,8 @@ type PaymentsCalendarProps = {
   payments: CalendarPayment[];
   currency: string;
   now: Date;
+  /** Подпись под списком: итог месяца и пояснение про расчётные даты. */
+  note?: string;
 };
 
 /**
@@ -21,7 +23,7 @@ type PaymentsCalendarProps = {
  * Неделя начинается с понедельника: так к нему привыкли, а `getDay()` в JS
  * считает воскресенье первым — отсюда сдвиг `(day + 6) % 7`.
  */
-export function PaymentsCalendar({ month, payments, currency, now }: PaymentsCalendarProps) {
+export function PaymentsCalendar({ month, payments, currency, now, note }: PaymentsCalendarProps) {
   const first = startOfMonth(month);
   const leading = (first.getDay() + 6) % 7;
   const daysInMonth = endOfMonth(month).getDate();
@@ -85,6 +87,8 @@ export function PaymentsCalendar({ month, payments, currency, now }: PaymentsCal
       ) : (
         <Text style={styles.empty}>В этом месяце списаний нет.</Text>
       )}
+
+      {note ? <Text style={styles.note}>{note}</Text> : null}
     </View>
   );
 }
@@ -160,5 +164,10 @@ const styles = StyleSheet.create({
   empty: {
     color: palette.textMuted,
     fontSize: 13,
+  },
+  note: {
+    color: palette.textMuted,
+    fontSize: 12,
+    lineHeight: 16,
   },
 });

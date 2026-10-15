@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react';
+import type { PropsWithChildren, ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { palette, radii, softShadow } from '@/theme/palette';
@@ -7,15 +7,17 @@ type SectionCardProps = PropsWithChildren<{
   title: string;
   /** Подпись справа от заголовка: сумма, период, пояснение. */
   hint?: string;
+  /** Управляющий элемент вместо подписи — например, перелистывание месяца. */
+  action?: ReactNode;
 }>;
 
 /** Карточка раздела отчёта: заголовок и содержимое на белой подложке. */
-export function SectionCard({ title, hint, children }: SectionCardProps) {
+export function SectionCard({ title, hint, action, children }: SectionCardProps) {
   return (
     <View style={styles.card}>
       <View style={styles.header}>
         <Text style={styles.title}>{title}</Text>
-        {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+        {action ?? (hint ? <Text style={styles.hint}>{hint}</Text> : null)}
       </View>
       {children}
     </View>
