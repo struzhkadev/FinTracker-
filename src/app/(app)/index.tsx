@@ -1,24 +1,34 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-import { Button } from '@/components/button';
-import { EmptyState } from '@/components/empty-state';
 import { ProgressBar } from '@/components/progress-bar';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
-import { StatTile } from '@/components/stat-tile';
-import { signOut } from '@/features/auth/google-sign-in';
 import { liveBalance, toOperations } from '@/features/balance/logic';
 import { buildMonthSummary } from '@/features/money/logic';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
-import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
-import { daysUntil, formatIsoDate, type Category, type Goal } from '@/features/finance/model';
+import { subscribeToGoals } from '@/features/finance/collections';
+import { daysUntil, formatIsoDate, type Goal } from '@/features/finance/model';
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
 import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
-import { cardLabels, sortSubscriptions } from '@/features/subscriptions/logic';
+import {
+  SOON_THRESHOLD_DAYS,
+  cardLabels,
+  daysBetween,
+  sortSubscriptions,
+} from '@/features/subscriptions/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import {
@@ -26,18 +36,28 @@ import {
   subscribeToUserProfile,
   type UserProfile,
 } from '@/features/user/user-document';
-import { formatAmount, formatDayAndMonth, formatMoney, formatSignedMoney } from '@/lib/format';
+import { formatAmount, formatDayAndMonth, formatDays, formatMoney, formatSignedMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { radius, spacing, useTheme } from '@/theme';
 
 type SyncState = 'loading' | 'synced' | 'offline';
 
+/** Пункт блока «Требует внимания»: текст, иконка и куда ведёт. */
+type AttentionItem = {
+  key: string;
+  icon: string;
+  text: string;
+  action: string;
+  onPress: () => void;
+};
+
 /**
- * Главный экран после авторизации.
+ * Главный экран — «что сейчас с деньгами и что требует внимания».
  *
- * Показывает то, что пользователь ввёл в онбординге: доход, баланс, категории,
- * цель с прогрессом и ближайшие списания. Баланс и «доступно в этом месяце»
- * считаются по реальным операциям — см. src/features/balance/logic.ts.
+ * Это лента приоритетов, а не копия других вкладок: одна главная цифра, блок
+ * внимания, ближайшие списания, последние операции и цель. Все суммы считает
+ * общий модуль `@/features/money`, поэтому цифры совпадают с Балансом и
+ * аналитикой. Заглушек здесь нет: если показывать нечего, блок скрывается.
  */
 export default function HomeScreen() {
   const theme = useTheme();
@@ -48,9 +68,7 @@ export default function HomeScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [syncState, setSyncState] = useState<SyncState>('loading');
-  const [isSigningOut, setIsSigningOut] = useState(false);
 
-  const [categories, setCategories] = useState<Category[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -84,11 +102,6 @@ export default function HomeScreen() {
     // Всё это живёт, пока открыт экран. Firestore отдаёт данные из локального
     // кэша, поэтому офлайн они тоже появятся — и онбординг допишет их сам.
     const unsubscribers = [
-      // В коллекции лежат и категории расходов, и источники дохода: в плитке
-      // «Категории расходов» нужны только первые.
-      subscribeToCategories(uid, (items) =>
-        setCategories(items.filter((item) => item.kind === 'expense')),
-      ),
       subscribeToGoals(uid, setGoals),
       subscribeToSubscriptions(uid, setSubscriptions),
       subscribeToExpenses(uid, setExpenses),
@@ -135,7 +148,98 @@ export default function HomeScreen() {
   );
 
   // Последние операции для дашборда — те же записи, что в ленте Баланса.
-  const recentOperations = useMemo(() => toOperations(expenses, incomes).slice(0, 3), [expenses, incomes]);
+  const recentOperations = useMemo(
+    () => toOperations(expenses, incomes).slice(0, 3),
+    [expenses, incomes],
+  );
+
+  // Отложенное в целях — деньги уже распределённые, поэтому из «свободных» их
+  // вычитаем. Считаем только цели в валюте профиля: разные валюты не сложить.
+  const goalsSaved = useMemo(
+    () => goals.reduce((sum, item) => sum + (item.currency === currency ? item.savedAmount : 0), 0),
+    [goals, currency],
+  );
+
+  // Сколько ещё спишут до конца месяца: это тоже занятые деньги.
+  const upcomingThisMonth = useMemo(() => {
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+
+    return subscriptions
+      .filter((item) => !item.isCancelled && !item.isPaused)
+      .filter((item) => item.nextPaymentAt > now && item.nextPaymentAt <= monthEnd)
+      .reduce((sum, item) => sum + (item.isTrial ? 0 : item.price), 0);
+  }, [subscriptions, now]);
+
+  // «Свободно» — сколько можно тратить, не трогая отложенное и помня о том,
+  // что ещё спишут до конца месяца.
+  const freeNow = currentBalance - goalsSaved - upcomingThisMonth;
+
+  // Блок внимания: только то, что требует решения или срока. Пусто — блока нет.
+  const attention = useMemo<AttentionItem[]>(() => {
+    const items: AttentionItem[] = [];
+
+    const soon = subscriptions
+      .filter((item) => !item.isCancelled && !item.isPaused && !item.isTrial)
+      .map((item) => ({ item, days: daysBetween(now, item.nextPaymentAt) }))
+      .filter((entry) => entry.days >= 0 && entry.days <= SOON_THRESHOLD_DAYS)
+      .sort((left, right) => left.days - right.days)[0];
+
+    if (soon) {
+      const when =
+        soon.days === 0 ? 'Сегодня' : soon.days === 1 ? 'Завтра' : `Через ${formatDays(soon.days)}`;
+
+      items.push({
+        key: 'charge',
+        icon: '💳',
+        text: `${when} спишут ${formatMoney(soon.item.price, currency)} — ${soon.item.name}`,
+        action: 'Подписки',
+        onPress: () => router.push('/subscriptions'),
+      });
+    }
+
+    if (summary.left < 0) {
+      items.push({
+        key: 'deficit',
+        icon: '⚠️',
+        text: `В этом месяце перерасход ${formatMoney(Math.abs(summary.left), currency)}`,
+        action: 'Аналитика',
+        onPress: () => router.push('/analytics'),
+      });
+    }
+
+    if (monthlyIncome === null) {
+      items.push({
+        key: 'plan',
+        icon: '🎯',
+        text: 'Доход в месяц не указан — прогноз считается без плана',
+        action: 'Указать',
+        onPress: () => router.push('/balance'),
+      });
+    }
+
+    const reached = goals.find(
+      (item) => item.targetAmount > 0 && item.savedAmount >= item.targetAmount,
+    );
+    if (reached) {
+      items.push({
+        key: 'goal',
+        icon: '🎉',
+        text: `Цель «${reached.title}» накоплена`,
+        action: 'Цели',
+        onPress: () => router.push('/goals'),
+      });
+    }
+
+    return items.slice(0, 3);
+  }, [subscriptions, goals, summary.left, monthlyIncome, currency, now, router]);
+
+  function askWhatToRecord() {
+    Alert.alert('Что записать?', 'Откроется форма ввода с выбором даты.', [
+      { text: 'Расход', onPress: () => router.push('/add-expense') },
+      { text: 'Доход', onPress: () => router.push('/add-income') },
+      { text: 'Отмена', style: 'cancel' },
+    ]);
+  }
 
   const goal = goals[0] ?? null;
 
@@ -146,7 +250,7 @@ export default function HomeScreen() {
       sortSubscriptions(
         subscriptions.filter((item) => !item.isCancelled && !item.isPaused),
         'paymentDate',
-      ).slice(0, 3),
+      ).slice(0, 2),
     [subscriptions],
   );
 
@@ -201,40 +305,65 @@ export default function HomeScreen() {
           </View>
 
           <View style={[styles.hero, { backgroundColor: theme.primary }]}>
-            <Text style={styles.heroLabel}>Осталось в этом месяце</Text>
-            <Text style={styles.heroValue}>{formatMoney(summary.left, currency)}</Text>
+            <Text style={styles.heroLabel}>Свободно сейчас</Text>
+            <Text style={styles.heroValue}>{formatMoney(freeNow, currency)}</Text>
 
-            {/* Расшифровка: из чего сложилась цифра выше. */}
-            {summary.subscriptions > 0 ? (
-              <Text style={styles.heroMetaLabel}>
-                Траты {formatAmount(summary.spent)} · подписки {formatAmount(summary.subscriptions)}
-              </Text>
-            ) : null}
+            {/* Контекст: из чего сложилась цифра выше. */}
+            <Text style={styles.heroMetaLabel}>
+              Баланс {formatAmount(currentBalance)}
+              {goalsSaved > 0 ? ` · в целях ${formatAmount(goalsSaved)}` : ''}
+              {upcomingThisMonth > 0 ? ` · спишут ${formatAmount(upcomingThisMonth)}` : ''}
+            </Text>
 
-            <View style={styles.heroMeta}>
-              <View style={styles.heroMetaItem}>
-                <Text style={styles.heroMetaLabel}>Доход в месяц</Text>
-                <Text style={styles.heroMetaValue}>
-                  {monthlyIncome === null ? 'не указан' : formatMoney(monthlyIncome, currency)}
-                </Text>
-              </View>
-              <View style={styles.heroMetaItem}>
-                <Text style={styles.heroMetaLabel}>Текущий баланс</Text>
-                <Text style={styles.heroMetaValue}>
-                  {formatMoney(currentBalance, currency)}
-                </Text>
-              </View>
-            </View>
+            <Text style={styles.heroMetaLabel}>
+              В этом месяце: +{formatAmount(summary.income)} − {formatAmount(summary.outcome)}
+            </Text>
           </View>
 
-          <View style={styles.tiles}>
-            <StatTile value={String(subscriptions.length)} label="Подписки" hint="активных" />
-            <StatTile value={String(goals.length)} label="Цели" hint="в работе" />
-            <StatTile value={String(categories.length)} label="Категории" hint="расходов" />
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Записать расход или доход"
+            onPress={askWhatToRecord}
+            style={({ pressed }) => [
+              styles.quickAdd,
+              { backgroundColor: theme.primary },
+              pressed && styles.quickAddPressed,
+            ]}>
+            <Text style={[styles.quickAddText, { color: theme.onPrimary }]}>
+              + Записать расход или доход
+            </Text>
+          </Pressable>
 
-          <Section title="Ближайшие платежи">
-            {upcomingPayments.length > 0 ? (
+          {/* Блок появляется только тогда, когда есть на что обратить внимание. */}
+          {attention.length > 0 ? (
+            <Section title="Требует внимания">
+              <View style={styles.list}>
+                {attention.map((item) => (
+                  <Pressable
+                    key={item.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.text}
+                    onPress={item.onPress}
+                    style={[
+                      styles.row,
+                      { backgroundColor: theme.surface, borderColor: theme.border },
+                    ]}>
+                    <Text style={styles.rowIcon}>{item.icon}</Text>
+
+                    <View style={styles.rowText}>
+                      <Text style={[styles.rowTitle, { color: theme.text }]}>{item.text}</Text>
+                    </View>
+
+                    <Text style={[styles.rowMeta, { color: theme.primary }]}>{item.action} ›</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Section>
+          ) : null}
+
+          {/* Скоро списания: две ближайшие строки и переход в раздел. */}
+          {upcomingPayments.length > 0 ? (
+            <Section title="Скоро списания">
               <View style={styles.list}>
                 {upcomingPayments.map((subscription) => {
                   const labels = cardLabels(subscription, now);
@@ -263,13 +392,17 @@ export default function HomeScreen() {
                   );
                 })}
               </View>
-            ) : (
-              <EmptyState
-                title="Списаний пока нет"
-                description="Здесь появятся ваши подписки и даты ближайших списаний."
-              />
-            )}
-          </Section>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/subscriptions')}
+                style={styles.sectionLink}>
+                <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
+                  Все подписки →
+                </Text>
+              </Pressable>
+            </Section>
+          ) : null}
 
           <Section title="Цели">
             {goal ? (
@@ -300,17 +433,14 @@ export default function HomeScreen() {
                 </Text>
               </Pressable>
             ) : (
-              <View style={styles.goalEmpty}>
-                <EmptyState
-                  title="Целей пока нет"
-                  description="Поставьте цель — на главном экране появится прогресс накоплений."
-                />
-                <Button
-                  label="Добавить цель"
-                  variant="outline"
-                  onPress={() => router.push('/goals')}
-                />
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/goals')}
+                style={styles.sectionLink}>
+                <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
+                  Поставить цель →
+                </Text>
+              </Pressable>
             )}
           </Section>
 
@@ -352,28 +482,23 @@ export default function HomeScreen() {
                   </Pressable>
                 ))}
               </View>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/balance')}
+                style={styles.sectionLink}>
+                <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
+                  Все операции →
+                </Text>
+              </Pressable>
             </Section>
           ) : null}
 
-          <View style={styles.footer}>
-            <View style={styles.syncRow}>
-              <View style={[styles.syncDot, { backgroundColor: syncColor }]} />
-              <Text style={[styles.syncText, { color: theme.textMuted }]}>{syncLabel}</Text>
-            </View>
-
-            <Button
-              label="Выйти"
-              variant="outline"
-              loading={isSigningOut}
-              onPress={async () => {
-                setIsSigningOut(true);
-                try {
-                  await signOut();
-                } finally {
-                  setIsSigningOut(false);
-                }
-              }}
-            />
+          {/* Состояние синхронизации — служебная деталь, одной строкой. Выход из
+              аккаунта живёт в Профиле. */}
+          <View style={styles.syncRow}>
+            <View style={[styles.syncDot, { backgroundColor: syncColor }]} />
+            <Text style={[styles.syncText, { color: theme.textMuted }]}>{syncLabel}</Text>
           </View>
         </ScrollView>
       </Screen>
@@ -446,31 +571,34 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: '700',
   },
-  heroMeta: {
-    flexDirection: 'row',
-    marginTop: spacing.md,
-    gap: spacing.lg,
-  },
-  heroMetaItem: {
-    flex: 1,
-    gap: 2,
-  },
   heroMetaLabel: {
     color: 'rgba(255, 255, 255, 0.82)',
     fontSize: 12,
   },
+  quickAdd: {
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.md,
+  },
+  quickAddPressed: {
+    opacity: 0.85,
+  },
+  quickAddText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  sectionLink: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+  },
+  sectionLinkText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
   rowIcon: {
     fontSize: 20,
     marginRight: 4,
-  },
-  heroMetaValue: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  tiles: {
-    flexDirection: 'row',
-    gap: spacing.sm,
   },
   list: {
     gap: spacing.sm,
@@ -504,18 +632,11 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     gap: spacing.sm,
   },
-  goalEmpty: {
-    gap: spacing.md,
-  },
   goalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-  },
-  footer: {
-    gap: spacing.md,
-    paddingTop: spacing.sm,
   },
   syncRow: {
     flexDirection: 'row',
