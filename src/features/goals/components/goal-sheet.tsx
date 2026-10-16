@@ -6,7 +6,7 @@ import { Button } from '@/components/button';
 import { ProgressBar } from '@/components/progress-bar';
 import { addMonths, formatIsoDate, toIsoDate } from '@/features/finance/model';
 import type { Goal } from '@/features/finance/model';
-import { formatAmount, formatMoney, parseMoney } from '@/lib/format';
+import { formatAmount, formatMoney, parseAmount, parseMoney } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 type GoalFormInput = {
@@ -56,9 +56,16 @@ export function GoalSheet({
   const share = goal && goal.targetAmount > 0 ? goal.savedAmount / goal.targetAmount : 0;
 
   function handleDeposit() {
-    const value = parseMoney(deposit);
-    if (value === null) {
-      setError('Введите сумму пополнения.');
+    // Минус означает снятие. Уйти в минус по накоплениям нельзя — это же
+    // требование проверяют правила Firestore.
+    const value = parseAmount(deposit);
+    if (value === null || value === 0) {
+      setError('Введите сумму: можно с минусом, чтобы снять.');
+      return;
+    }
+
+    if (goal && goal.savedAmount + value < 0) {
+      setError(`Снять можно не больше накопленного: ${formatMoney(goal.savedAmount, currency)}.`);
       return;
     }
 
@@ -105,7 +112,11 @@ export function GoalSheet({
               </Text>
               <ProgressBar value={share} />
 
-              <Text style={styles.label}>Пополнить</Text>
+              {goal.targetAmount > 0 && goal.savedAmount >= goal.targetAmount ? (
+                <Text style={styles.reached}>🎉 Цель накоплена</Text>
+              ) : null}
+
+              <Text style={styles.label}>Пополнить или снять</Text>
               <View style={styles.depositRow}>
                 <TextInput
                   value={deposit}
@@ -120,6 +131,10 @@ export function GoalSheet({
                 />
                 <Button label="Пополнить" onPress={handleDeposit} style={styles.depositButton} />
               </View>
+
+              <Text style={styles.hint}>
+                Сумма пополнения; с минусом — чтобы снять накопленное.
+              </Text>
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -240,7 +255,12 @@ const styles = StyleSheet.create({
   },
   hint: {
     color: palette.textMuted,
+    fontSize: 13,
+  },
+  reached: {
+    color: palette.success,
     fontSize: 14,
+    fontWeight: '600',
   },
   label: {
     color: palette.textMuted,

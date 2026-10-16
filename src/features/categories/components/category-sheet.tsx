@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 
 import { Button } from '@/components/button';
 import type { Category, CategoryKind } from '@/features/finance/model';
+import { formatAmount, parseAmount } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /**
@@ -43,6 +44,8 @@ export type CategoryInput = {
   icon: string;
   isCustom: boolean;
   kind: CategoryKind;
+  /** Лимит трат в месяц; null — без лимита. */
+  limit: number | null;
 };
 
 type CategorySheetProps = {
@@ -65,6 +68,7 @@ export function CategorySheet({
 }: CategorySheetProps) {
   const [name, setName] = useState(category?.name ?? '');
   const [icon, setIcon] = useState(category?.icon ?? CATEGORY_ICONS[0]);
+  const [limit, setLimit] = useState(() => (category?.limit ? formatAmount(category.limit) : ''));
   const [error, setError] = useState<string | null>(null);
 
   function handleSubmit() {
@@ -74,7 +78,16 @@ export function CategorySheet({
       return;
     }
 
-    onSubmit({ name: trimmed, icon, isCustom: category?.isCustom ?? true, kind: category?.kind ?? kind });
+    const parsedLimit = parseAmount(limit);
+
+    onSubmit({
+      name: trimmed,
+      icon,
+      isCustom: category?.isCustom ?? true,
+      kind: category?.kind ?? kind,
+      // Пусто, ноль или мусор — значит лимита нет.
+      limit: parsedLimit !== null && parsedLimit > 0 ? parsedLimit : null,
+    });
   }
 
   return (
@@ -106,6 +119,21 @@ export function CategorySheet({
             maxLength={40}
             autoFocus={!category}
           />
+
+          {/* Лимит нужен только расходным категориям: у источников дохода его нет. */}
+          {kind === 'expense' ? (
+            <>
+              <Text style={styles.label}>Лимит в месяц</Text>
+              <TextInput
+                value={limit}
+                onChangeText={setLimit}
+                placeholder="Необязательно"
+                placeholderTextColor={palette.textMuted}
+                keyboardType="decimal-pad"
+                style={styles.input}
+              />
+            </>
+          ) : null}
 
           <Text style={styles.label}>Иконка</Text>
           <View style={styles.icons}>

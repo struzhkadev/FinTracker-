@@ -12,9 +12,11 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
+  updateDoc,
   type DocumentData,
 } from '@react-native-firebase/firestore';
 
@@ -33,6 +35,8 @@ type ExpenseDocument = {
   comment?: string;
   spentAt?: Timestamp;
   createdAt?: Timestamp;
+  source?: string;
+  subscriptionId?: string;
 };
 
 function expensesCollection(uid: string) {
@@ -59,6 +63,8 @@ function toExpense(id: string, data: DocumentData): Expense {
     comment: raw.comment ?? '',
     spentAt: toDate(raw.spentAt, fallback),
     createdAt: raw.createdAt ? toDate(raw.createdAt, fallback) : null,
+    source: raw.source === 'subscription' ? 'subscription' : 'manual',
+    subscriptionId: raw.subscriptionId ?? null,
   };
 }
 
@@ -103,4 +109,77 @@ export async function createExpense(uid: string, input: NewExpense): Promise<voi
 
 export async function deleteExpense(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(db, 'users', uid, COLLECTION, id));
+}
+
+/** Чтение одной траты: нужно экрану правки, который открывается по id. */
+export async function getExpense(uid: string, id: string): Promise<Expense | null> {
+  const snapshot = await getDoc(doc(db, 'users', uid, COLLECTION, id));
+  return snapshot.exists() ? toExpense(id, snapshot.data() ?? {}) : null;
+}
+
+/**
+ * Правка траты.
+ *
+ * `createdAt` не трогаем: он про то, когда запись завели, а не когда потратили.
+ * Проверки те же, что при создании: положительная сумма и непустая категория —
+ * их требует правило Firestore, иначе запись отобьётся.
+ */
+export async function updateExpense(uid: string, id: string, input: NewExpense): Promise<void> {
+  await updateDoc(doc(db, 'users', uid, COLLECTION, id), {
+    amount: input.amount,
+    categoryId: input.categoryId,
+    categoryName: input.categoryName.trim(),
+    categoryIcon: input.categoryIcon,
+    comment: input.comment.trim(),
+    spentAt: input.spentAt,
+  });
+}
+
+/** Категория, под которой в отчётах видны списания подписок. */
+export const SUBSCRIPTION_CATEGORY_ID = 'subscriptions';
+const SUBSCRIPTION_CATEGORY_NAME = 'Подписки';
+const SUBSCRIPTION_CATEGORY_ICON = '🔁';
+
+export type SubscriptionCharge = {
+  subscriptionId: string;
+  /** Название подписки — уходит в комментарий записи. */
+  subscriptionName: string;
+  amount: number;
+  chargedAt: Date;
+};
+
+/**
+ * Идентификатор записи о списании: одна подписка плюс одна дата.
+ *
+ * Идентификатор детерминированный, поэтому повторная синхронизация не создаёт
+ * дублей: тот же платёж — тот же документ.
+ */
+export function chargeDocumentId(subscriptionId: string, chargedAt: Date): string {
+  const month = `${chargedAt.getMonth() + 1}`.padStart(2, '0');
+  const day = `${chargedAt.getDate()}`.padStart(2, '0');
+  return `sub_${subscriptionId}_${chargedAt.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Запись о списании подписки — обычный расход.
+ *
+ * Именно поэтому в аналитике больше не нужна отдельная «псевдокатегория
+ * подписок»: они попадают в отчёты наравне с остальными тратами, а баланс
+ * становится честным без ручного ввода.
+ */
+export async function createSubscriptionCharge(
+  uid: string,
+  charge: SubscriptionCharge,
+): Promise<void> {
+  await setDoc(doc(db, 'users', uid, COLLECTION, chargeDocumentId(charge.subscriptionId, charge.chargedAt)), {
+    amount: charge.amount,
+    categoryId: SUBSCRIPTION_CATEGORY_ID,
+    categoryName: SUBSCRIPTION_CATEGORY_NAME,
+    categoryIcon: SUBSCRIPTION_CATEGORY_ICON,
+    comment: charge.subscriptionName,
+    spentAt: charge.chargedAt,
+    source: 'subscription',
+    subscriptionId: charge.subscriptionId,
+    createdAt: serverTimestamp(),
+  });
 }

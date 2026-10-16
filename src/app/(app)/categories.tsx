@@ -84,8 +84,8 @@ export default function CategoriesScreen() {
 
     // Подтверждения сервера не ждём: офлайн запись уходит в локальную очередь,
     // а категория появляется в списке сразу — по локальному кэшу.
-    void createCategory(uid, { ...item, isCustom: false, kind }).catch((cause: unknown) =>
-      reportFailure(cause, 'добавить категорию'),
+    void createCategory(uid, { ...item, isCustom: false, kind, limit: null }).catch(
+      (cause: unknown) => reportFailure(cause, 'добавить категорию'),
     );
   }
 
@@ -98,7 +98,11 @@ export default function CategoriesScreen() {
     if (!uid) return;
 
     const request = editing
-      ? updateCategory(uid, editing.id, { name: input.name, icon: input.icon })
+      ? updateCategory(uid, editing.id, {
+          name: input.name,
+          icon: input.icon,
+          limit: input.limit,
+        })
       : createCategory(uid, input);
 
     void request.catch((cause: unknown) => reportFailure(cause, 'сохранить категорию'));

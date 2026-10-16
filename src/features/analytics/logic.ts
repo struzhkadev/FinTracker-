@@ -59,7 +59,7 @@ const MONTHS_PREPOSITIONAL = [
 ] as const;
 
 /** Ключ слайса подписок в разбивке по категориям. */
-const SUBSCRIPTIONS_SLICE = '__subscriptions__';
+/** Ключ слайса подписок больше не нужен: списания приходят обычными расходами. */
 
 // ─── Даты ────────────────────────────────────────────────────────────────────
 
@@ -170,13 +170,11 @@ export type CategorySlice = {
 /**
  * Разбивка месяца по категориям.
  *
- * Подписки добавляются отдельным слайсом: в требованиях они названы наравне
- * с едой и транспортом, и это тот же отток денег, только регулярный.
+ * Списания подписок приходят сюда обычными расходами: их дописывает планировщик
+ * (см. `features/subscriptions/charges.ts`), поэтому отдельный слайс «Подписки»
+ * больше не нужен — он бы удвоил сумму.
  */
-export function categoryBreakdown(
-  monthExpenses: Expense[],
-  subscriptions: Subscription[],
-): CategorySlice[] {
+export function categoryBreakdown(monthExpenses: Expense[]): CategorySlice[] {
   const buckets = new Map<string, { name: string; icon: string; amount: number }>();
 
   for (const expense of monthExpenses) {
@@ -188,11 +186,6 @@ export function categoryBreakdown(
     };
     bucket.amount += expense.amount;
     buckets.set(key, bucket);
-  }
-
-  const subscriptionsTotal = subscriptionMonthlyTotal(subscriptions);
-  if (subscriptionsTotal > 0) {
-    buckets.set(SUBSCRIPTIONS_SLICE, { name: 'Подписки', icon: '🔁', amount: subscriptionsTotal });
   }
 
   const total = [...buckets.values()].reduce((sum, bucket) => sum + bucket.amount, 0);
@@ -523,8 +516,9 @@ export function buildMonthCsv(
   const total = sumExpenses(monthExpenses);
   lines.push('');
   lines.push(['Итого расходов', '', '', csvMoney(total)].join(';'));
-  lines.push(['Подписки в месяц', '', '', csvMoney(subscriptionsMonthly)].join(';'));
-  lines.push(['Всего с подписками', '', '', csvMoney(total + subscriptionsMonthly)].join(';'));
+  lines.push(
+    ['Подписки по графику (справочно)', '', '', csvMoney(subscriptionsMonthly)].join(';'),
+  );
 
   return lines.join('\n');
 }

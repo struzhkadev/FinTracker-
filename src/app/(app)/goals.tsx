@@ -165,7 +165,11 @@ export default function GoalsScreen() {
                   <Text style={styles.cardMeta}>
                     {formatMoney(goal.savedAmount, goal.currency)} из{' '}
                     {formatMoney(goal.targetAmount, goal.currency)}
-                    {left > 0 ? ` · осталось ${formatDays(left)}` : ' · срок прошёл'}
+                    {goal.targetAmount > 0 && goal.savedAmount >= goal.targetAmount
+                      ? ' · 🎉 цель накоплена'
+                      : left > 0
+                        ? ` · осталось ${formatDays(left)}`
+                        : ' · срок прошёл'}
                   </Text>
                 </Pressable>
               );

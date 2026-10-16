@@ -244,7 +244,17 @@ export default function BalanceScreen() {
         />
 
         {groups.length > 0 ? (
-          <OperationsList groups={groups} onDelete={confirmDelete} />
+          <OperationsList
+            groups={groups}
+            onDelete={confirmDelete}
+            onPress={(operation) =>
+              router.push(
+                operation.kind === 'income'
+                  ? { pathname: '/edit-income', params: { id: operation.id } }
+                  : { pathname: '/edit-expense', params: { id: operation.id } },
+              )
+            }
+          />
         ) : (
           <EmptyState
             title={hasAnyOperations ? 'За этот месяц пусто' : 'Операций пока нет'}

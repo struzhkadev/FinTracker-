@@ -11,9 +11,11 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
+  updateDoc,
   type DocumentData,
 } from '@react-native-firebase/firestore';
 
@@ -96,4 +98,28 @@ export async function createIncome(uid: string, input: NewIncome): Promise<void>
 
 export async function deleteIncome(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(db, 'users', uid, COLLECTION, id));
+}
+
+/** Чтение одного дохода: нужно экрану правки, который открывается по id. */
+export async function getIncome(uid: string, id: string): Promise<Income | null> {
+  const snapshot = await getDoc(doc(db, 'users', uid, COLLECTION, id));
+  return snapshot.exists() ? toIncome(id, snapshot.data() ?? {}) : null;
+}
+
+/**
+ * Правка дохода.
+ *
+ * `createdAt` не трогаем: он про то, когда запись завели, а не когда получили
+ * деньги. Ограничения те же, что при создании: положительная сумма и непустое
+ * название источника.
+ */
+export async function updateIncome(uid: string, id: string, input: NewIncome): Promise<void> {
+  await updateDoc(doc(db, 'users', uid, COLLECTION, id), {
+    amount: input.amount,
+    categoryKey: input.categoryKey,
+    categoryName: input.categoryName.trim(),
+    categoryIcon: input.categoryIcon,
+    comment: input.comment.trim(),
+    receivedAt: input.receivedAt,
+  });
 }

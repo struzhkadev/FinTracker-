@@ -29,6 +29,14 @@ export type Category = {
   icon: string;
   isCustom: boolean;
   kind: CategoryKind;
+  /**
+   * Лимит трат в месяц; null — лимита нет.
+   *
+   * Лежит в самом документе категории, а не в отдельной коллекции: правила
+   * Firestore проверяют только название и иконку, поэтому новое поле не требует
+   * ни новой коллекции, ни деплоя правил.
+   */
+  limit: number | null;
 };
 
 export type Goal = {

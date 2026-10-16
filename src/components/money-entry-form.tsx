@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSheet } from '@/components/calendar-sheet';
-import { formatDayAndMonth, parseMoney } from '@/lib/format';
+import { formatAmount, formatDayAndMonth, parseMoney } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /**
@@ -62,6 +62,11 @@ type MoneyEntryFormProps = {
    * можно внести, даже если в онбординге категории пропустили.
    */
   allowCategorySetup?: boolean;
+  /**
+   * Заполнить форму существующей записью — это режим правки. Экраны правки
+   * открываются по id и передают сюда то, что прочитали из базы.
+   */
+  initialValue?: MoneyEntryValue;
   /** Что сделать с заполненной формой. Ошибку форма покажет сама. */
   onSubmit: (value: MoneyEntryValue) => Promise<void>;
 };
@@ -101,18 +106,21 @@ export function MoneyEntryForm({
   onAccentColor,
   allowCustomCategory = false,
   allowCategorySetup = false,
+  initialValue,
   onSubmit,
 }: MoneyEntryFormProps) {
   const router = useRouter();
 
-  const [amount, setAmount] = useState('');
-  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [amount, setAmount] = useState(() =>
+    initialValue ? formatAmount(initialValue.amount) : '',
+  );
+  const [categoryId, setCategoryId] = useState<string | null>(initialValue?.categoryId ?? null);
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [customCategoryName, setCustomCategoryName] = useState('');
-  const [comment, setComment] = useState('');
+  const [comment, setComment] = useState(initialValue?.comment ?? '');
   const [dateKey, setDateKey] = useState<DateOptionKey>('today');
   /** Дата из календаря: если выбрана, она важнее быстрых вариантов. */
-  const [customDate, setCustomDate] = useState<Date | null>(null);
+  const [customDate, setCustomDate] = useState<Date | null>(initialValue?.date ?? null);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

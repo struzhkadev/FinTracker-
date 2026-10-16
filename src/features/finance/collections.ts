@@ -101,6 +101,8 @@ function toCategory(id: string, data: Record<string, unknown>): Category {
     isCustom: data.isCustom === true,
     // Поля нет у категорий из онбординга — они про расходы.
     kind: data.kind === 'income' ? 'income' : 'expense',
+    // Ноль и мусор в лимите смысла не имеют — считаем это «лимита нет».
+    limit: typeof data.limit === 'number' && data.limit > 0 ? data.limit : null,
   };
 }
 
@@ -153,6 +155,8 @@ export type CategoryInput = {
   icon: string;
   isCustom: boolean;
   kind: CategoryKind;
+  /** Лимит трат в месяц; null — без лимита. */
+  limit: number | null;
 };
 
 export async function createCategory(uid: string, input: CategoryInput): Promise<void> {
@@ -161,6 +165,7 @@ export async function createCategory(uid: string, input: CategoryInput): Promise
     icon: input.icon,
     isCustom: input.isCustom,
     kind: input.kind,
+    limit: input.limit,
     createdAt: serverTimestamp(),
   });
 }
@@ -168,7 +173,7 @@ export async function createCategory(uid: string, input: CategoryInput): Promise
 export async function updateCategory(
   uid: string,
   id: string,
-  changes: { name: string; icon: string },
+  changes: { name: string; icon: string; limit: number | null },
 ): Promise<void> {
   await setDoc(doc(db, USERS, uid, CATEGORIES, id), changes, { merge: true });
 }

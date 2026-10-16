@@ -59,10 +59,9 @@ export function BalanceCard({
       </View>
 
       {/* Расшифровка «Расходов»: без неё непонятно, откуда взялась сумма. */}
-      {summary.subscriptions > 0 ? (
+      {summary.subscriptionsCharged > 0 ? (
         <Text style={styles.breakdown}>
-          В том числе траты {formatAmount(summary.spent)} · подписки{' '}
-          {formatAmount(summary.subscriptions)}
+          В том числе списания подписок {formatAmount(summary.subscriptionsCharged)}
         </Text>
       ) : null}
 
@@ -71,10 +70,20 @@ export function BalanceCard({
         accessibilityLabel="Уточнить остаток и доход"
         onPress={onEditMoney}
         style={({ pressed }) => [styles.metaRow, pressed && styles.metaRowPressed]}>
-        <Text style={styles.meta}>
-          Доход в месяц:{' '}
-          {monthlyIncome === null ? 'не указан' : formatMoney(monthlyIncome, currency)}
-        </Text>
+        <View style={styles.metaText}>
+          <Text style={styles.meta}>
+            Доход в месяц:{' '}
+            {monthlyIncome === null ? 'не указан' : formatMoney(monthlyIncome, currency)}
+          </Text>
+
+          {/* Сверка плана с фактом: без неё план и реальность живут врозь. */}
+          {summary.planDiff !== null ? (
+            <Text style={styles.breakdown}>
+              Факт {formatAmount(summary.income)} · {summary.planDiff >= 0 ? '+' : '−'}
+              {formatAmount(Math.abs(summary.planDiff))} к плану
+            </Text>
+          ) : null}
+        </View>
         <Text style={styles.metaChevron}>›</Text>
       </Pressable>
 
@@ -179,6 +188,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  metaText: {
+    flex: 1,
+    gap: 2,
   },
   metaRowPressed: {
     opacity: 0.7,

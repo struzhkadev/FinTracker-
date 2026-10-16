@@ -12,15 +12,17 @@ const ACTION_WIDTH = 96;
 type OperationsListProps = {
   groups: DayGroup[];
   onDelete: (operation: Operation) => void;
+  /** Тап по строке — правка записи: экран правки открывается по id. */
+  onPress: (operation: Operation) => void;
 };
 
 /**
  * Лента операций: дни от свежих к старым, внутри дня — свежие выше.
  *
- * Свайп влево открывает удаление: ошибочную запись нужно уметь убрать, иначе
- * она навсегда испортит и баланс, и отчёты.
+ * Тап открывает правку, свайп влево — удаление: ошибочную запись нужно уметь и
+ * исправить, и убрать, иначе она навсегда испортит и баланс, и отчёты.
  */
-export function OperationsList({ groups, onDelete }: OperationsListProps) {
+export function OperationsList({ groups, onDelete, onPress }: OperationsListProps) {
   return (
     <View style={styles.list}>
       {groups.map((group) => (
@@ -43,7 +45,11 @@ export function OperationsList({ groups, onDelete }: OperationsListProps) {
               rightThreshold={ACTION_WIDTH / 2}
               overshootRight={false}
               renderRightActions={() => <DeleteAction onPress={() => onDelete(operation)} />}>
-              <View style={styles.row}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Изменить запись ${operation.title}`}
+                onPress={() => onPress(operation)}
+                style={styles.row}>
                 <View style={styles.icon}>
                   <Text style={styles.iconText}>{operation.icon}</Text>
                 </View>
@@ -68,7 +74,7 @@ export function OperationsList({ groups, onDelete }: OperationsListProps) {
                     operation.kind === 'income' ? operation.amount : -operation.amount,
                   )}
                 </Text>
-              </View>
+              </Pressable>
             </Swipeable>
           ))}
         </View>

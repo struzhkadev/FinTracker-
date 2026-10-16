@@ -10,6 +10,9 @@
  * соединения коллекций. Плата — старая трата сохраняет прежнее название.
  */
 
+/** Откуда взялась запись: ввели руками или её создал график подписки. */
+export type ExpenseSource = 'manual' | 'subscription';
+
 export type Expense = {
   /** Идентификатор документа в Firestore. */
   id: string;
@@ -21,6 +24,9 @@ export type Expense = {
   /** Когда потрачено. */
   spentAt: Date;
   createdAt: Date | null;
+  source: ExpenseSource;
+  /** Подписка-источник; null у ручных трат. */
+  subscriptionId: string | null;
 };
 
 /** Данные из формы добавления. */

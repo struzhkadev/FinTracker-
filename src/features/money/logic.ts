@@ -27,11 +27,13 @@ import type { Subscription } from '@/features/subscriptions/types';
 export type MonthSummary = {
   /** Фактические поступления за месяц. */
   income: number;
-  /** Записанные траты. */
+  /** Записанные траты — включая списания подписок: это обычные записи. */
   spent: number;
-  /** Списания подписок по графику. */
-  subscriptions: number;
-  /** `spent + subscriptions` — всё, что ушло за месяц. */
+  /** Сколько из трат месяца — списания подписок. */
+  subscriptionsCharged: number;
+  /** Подписки по графику: справочная цифра, в расходы не входит. */
+  subscriptionsPlanned: number;
+  /** `spent` — всё, что ушло за месяц. */
   outcome: number;
   /** `income − outcome`; отрицательное значение — перерасход. */
   left: number;
@@ -55,19 +57,25 @@ export function buildMonthSummary({
   plannedIncome,
   month,
 }: MonthSummaryInput): MonthSummary {
+  const monthExpenses = expensesOfMonth(expenses, month);
   const income = sumIncomes(incomesOfMonth(incomes, month));
-  const spent = sumExpenses(expensesOfMonth(expenses, month));
-  // Подписки берём только те, что действовали в этом месяце: иначе их стоимость
-  // попадала и в прошлые месяцы, где подписок ещё не было.
-  const subscriptionsTotal = subscriptionMonthlyTotal(activeInMonth(subscriptions, month));
-  const outcome = spent + subscriptionsTotal;
+  const spent = sumExpenses(monthExpenses);
+
+  // Списания подписок лежат в журнале обычными расходами (см. planCharges),
+  // поэтому в «ушло за месяц» они входят через spent, а не отдельным слагаемым.
+  const subscriptionsCharged = monthExpenses
+    .filter((item) => item.source === 'subscription')
+    .reduce((sum, item) => sum + item.amount, 0);
+  // А по графику считаем справочно: это план, а не факт.
+  const subscriptionsPlanned = subscriptionMonthlyTotal(activeInMonth(subscriptions, month));
 
   return {
     income,
     spent,
-    subscriptions: subscriptionsTotal,
-    outcome,
-    left: income - outcome,
+    subscriptionsCharged,
+    subscriptionsPlanned,
+    outcome: spent,
+    left: income - spent,
     planDiff: plannedIncome === null ? null : income - plannedIncome,
   };
 }

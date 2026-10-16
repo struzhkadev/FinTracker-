@@ -33,6 +33,8 @@ import {
   subscriptionMonthlyTotal,
   sumExpenses,
 } from '@/features/analytics/logic';
+import { subscribeToCategories } from '@/features/finance/collections';
+import type { Category } from '@/features/finance/model';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToIncomes } from '@/features/incomes/repository';
@@ -42,7 +44,7 @@ import { activeInMonth } from '@/features/subscriptions/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile } from '@/features/user/user-document';
-import { formatMoney } from '@/lib/format';
+import { formatAmount, formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -55,6 +57,7 @@ export default function AnalyticsScreen() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [currency, setCurrency] = useState('BYN');
   const [income, setIncome] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
@@ -73,6 +76,8 @@ export default function AnalyticsScreen() {
       subscribeToExpenses(uid, setExpenses),
       subscribeToIncomes(uid, setIncomes),
       subscribeToSubscriptions(uid, setSubscriptions),
+      // Категории нужны ради лимитов: они лежат в самих категориях.
+      subscribeToCategories(uid, setCategories),
       subscribeToUserProfile(uid, (snapshot) => {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
         setIncome(snapshot.profile?.monthlyIncome ?? null);
@@ -108,15 +113,26 @@ export default function AnalyticsScreen() {
     [monthSubscriptions],
   );
   const breakdown = useMemo(
-    // Подписки попадают в разбивку как отдельная категория: это тот же отток денег.
-    () => categoryBreakdown(monthExpenses, monthSubscriptions),
-    [monthExpenses, monthSubscriptions],
+    // Списания подписок приходят сюда обычными расходами: их дописывает журнал.
+    () => categoryBreakdown(monthExpenses),
+    [monthExpenses],
   );
   // Ряд считается той же формулой, что и «Расходы» ниже — вместе с подписками,
   // иначе столбик месяца не сходился бы с цифрой над графиком.
   const series = useMemo(
     () => monthlyOutcomeSeries(expenses, subscriptions, DYNAMIC_MONTHS, selectedMonth),
     [expenses, subscriptions, selectedMonth],
+  );
+
+  // Лимиты расходных категорий: id → сумма. Нужны, чтобы показать «55 из 60».
+  const limitsByCategory = useMemo(
+    () =>
+      new Map(
+        categories
+          .filter((item) => item.kind === 'expense' && item.limit !== null)
+          .map((item) => [item.id, item.limit ?? 0]),
+      ),
+    [categories],
   );
   const forecast = useMemo(
     () => buildForecast(monthExpenses, monthSubscriptions, income, selectedMonth, now),
@@ -168,14 +184,23 @@ export default function AnalyticsScreen() {
     }
   }, [monthExpenses, selectedMonth, currency, subscriptionsMonthly]);
 
-  const barItems = breakdown.map((slice, index) => ({
-    key: slice.key,
-    label: slice.name,
-    icon: slice.icon,
-    value: `${formatMoney(slice.amount, currency)} · ${Math.round(slice.share * 100)}%`,
-    share: slice.share,
-    color: BAR_COLORS[index % BAR_COLORS.length],
-  }));
+  const barItems = breakdown.map((slice, index) => {
+    // Лимит лежит в самой категории — находим её по id из слайса.
+    const limit = limitsByCategory.get(slice.key) ?? null;
+    const overLimit = limit !== null && slice.amount > limit;
+
+    return {
+      key: slice.key,
+      label: slice.name,
+      icon: slice.icon,
+      value: limit
+        ? `${formatMoney(slice.amount, currency)} из ${formatAmount(limit)} · ${Math.round((slice.amount / limit) * 100)}% лимита`
+        : `${formatMoney(slice.amount, currency)} · ${Math.round(slice.share * 100)}%`,
+      share: slice.share,
+      // Перерасход лимита видно сразу: строка становится красной.
+      color: overLimit ? palette.danger : BAR_COLORS[index % BAR_COLORS.length],
+    };
+  });
 
   // Доходы и расходы сравниваем на общей шкале: длина полоски — доля от
   // большего из двух, иначе соотношение не читалось бы.
@@ -262,7 +287,7 @@ export default function AnalyticsScreen() {
           value={formatMoney(subscriptionsMonthly, currency)}
           hint={
             subscriptionsMonthly > 0
-              ? 'Годовые подписки приведены к месяцу.'
+              ? 'По графику: годовые приведены к месяцу. Фактические списания видны в расходах.'
               : 'Активных подписок нет — добавьте их в разделе «Подписки».'
           }
         />
@@ -279,7 +304,7 @@ export default function AnalyticsScreen() {
           <StatCard
             label="Расходы за месяц"
             value={formatMoney(monthTotal, currency)}
-            hint={`Плюс подписки: ${formatMoney(subscriptionsMonthly, currency)}.`}
+            hint={`По графику подписок: ${formatMoney(subscriptionsMonthly, currency)} — в итог не входит.`}
           />
         )}
 

@@ -16,10 +16,11 @@ import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { liveBalance, toOperations } from '@/features/balance/logic';
 import { buildMonthSummary } from '@/features/money/logic';
+import { isSameMonth } from '@/features/analytics/logic';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
-import { subscribeToGoals } from '@/features/finance/collections';
-import { daysUntil, formatIsoDate, type Goal } from '@/features/finance/model';
+import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
+import { daysUntil, formatIsoDate, type Category, type Goal } from '@/features/finance/model';
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
 import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
@@ -69,6 +70,7 @@ export default function HomeScreen() {
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [syncState, setSyncState] = useState<SyncState>('loading');
 
+  const [categories, setCategories] = useState<Category[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -102,6 +104,8 @@ export default function HomeScreen() {
     // Всё это живёт, пока открыт экран. Firestore отдаёт данные из локального
     // кэша, поэтому офлайн они тоже появятся — и онбординг допишет их сам.
     const unsubscribers = [
+      // Категории нужны ради лимитов: они лежат в самих категориях.
+      subscribeToCategories(uid, setCategories),
       subscribeToGoals(uid, setGoals),
       subscribeToSubscriptions(uid, setSubscriptions),
       subscribeToExpenses(uid, setExpenses),
@@ -178,6 +182,40 @@ export default function HomeScreen() {
   const attention = useMemo<AttentionItem[]>(() => {
     const items: AttentionItem[] = [];
 
+    // Категория, которая подошла к лимиту: считаем факт месяца по категориям.
+    const spentByCategory = new Map<string, number>();
+    for (const expense of expenses) {
+      if (!isSameMonth(expense.spentAt, now)) continue;
+      spentByCategory.set(
+        expense.categoryId,
+        (spentByCategory.get(expense.categoryId) ?? 0) + expense.amount,
+      );
+    }
+
+    const overLimit = categories
+      .filter((item) => item.kind === 'expense' && item.limit !== null && item.limit > 0)
+      .map((item) => ({ item, spent: spentByCategory.get(item.id) ?? 0 }))
+      .filter((entry) => entry.spent >= (entry.item.limit ?? 0) * 0.8)
+      .sort(
+        (left, right) =>
+          right.spent / (right.item.limit ?? 1) - left.spent / (left.item.limit ?? 1),
+      )[0];
+
+    if (overLimit) {
+      const limit = overLimit.item.limit ?? 0;
+      const isOver = overLimit.spent > limit;
+
+      items.push({
+        key: 'limit',
+        icon: isOver ? '🚫' : '📊',
+        text: `${overLimit.item.name}: ${formatAmount(overLimit.spent)} из ${formatAmount(limit)}${
+          isOver ? ' — лимит превышен' : ' — лимит почти исчерпан'
+        }`,
+        action: 'Аналитика',
+        onPress: () => router.push('/analytics'),
+      });
+    }
+
     const soon = subscriptions
       .filter((item) => !item.isCancelled && !item.isPaused && !item.isTrial)
       .map((item) => ({ item, days: daysBetween(now, item.nextPaymentAt) }))
@@ -231,7 +269,7 @@ export default function HomeScreen() {
     }
 
     return items.slice(0, 3);
-  }, [subscriptions, goals, summary.left, monthlyIncome, currency, now, router]);
+  }, [subscriptions, goals, categories, expenses, summary.left, monthlyIncome, currency, now, router]);
 
   function askWhatToRecord() {
     Alert.alert('Что записать?', 'Откроется форма ввода с выбором даты.', [
