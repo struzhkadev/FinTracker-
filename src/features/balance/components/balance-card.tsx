@@ -1,14 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatAmount, formatMoney } from '@/lib/format';
+import type { MonthSummary } from '@/features/money/logic';
 import { palette, radii, softShadow } from '@/theme/palette';
-
-import type { Summary } from '../logic';
 
 type BalanceCardProps = {
   balance: number;
   currency: string;
-  summary: Summary;
+  summary: MonthSummary;
   /** Сколько уже отложено по целям — чтобы было видно, что из баланса свободно. */
   goalsSaved: number;
   /** Месячный доход из профиля; null — не указан. */
@@ -54,10 +53,18 @@ export function BalanceCard({
       <View style={styles.metrics}>
         <Metric label="Доходы" value={formatAmount(summary.income)} />
         <View style={styles.divider} />
-        <Metric label="Расходы" value={formatAmount(summary.expense)} />
+        <Metric label="Расходы" value={formatAmount(summary.outcome)} />
         <View style={styles.divider} />
         <Metric label="Осталось" value={formatAmount(summary.left)} />
       </View>
+
+      {/* Расшифровка «Расходов»: без неё непонятно, откуда взялась сумма. */}
+      {summary.subscriptions > 0 ? (
+        <Text style={styles.breakdown}>
+          В том числе траты {formatAmount(summary.spent)} · подписки{' '}
+          {formatAmount(summary.subscriptions)}
+        </Text>
+      ) : null}
 
       <Pressable
         accessibilityRole="button"
@@ -163,6 +170,10 @@ const styles = StyleSheet.create({
   meta: {
     color: palette.onAccentMuted,
     fontSize: 13,
+  },
+  breakdown: {
+    color: palette.onAccentMuted,
+    fontSize: 12,
   },
   metaRow: {
     flexDirection: 'row',

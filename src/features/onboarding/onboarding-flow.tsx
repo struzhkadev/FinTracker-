@@ -23,7 +23,7 @@ import {
   type OnboardingState,
   type StepKey,
 } from '@/features/onboarding/types';
-import { parseMoney } from '@/lib/format';
+import { parseAmount, parseMoney } from '@/lib/format';
 import { spacing, useTheme } from '@/theme';
 
 /** Собирает черновик онбординга в то, что уйдёт в Firestore. */
@@ -34,7 +34,8 @@ function buildDraft(state: OnboardingState): OnboardingDraft {
   return {
     currency: state.currency,
     monthlyIncome: parseMoney(state.monthlyIncome),
-    currentBalance: parseMoney(state.currentBalance),
+    // Остаток разбираем мягче: «0» — это «начинаю с нуля», а не пропущенный шаг.
+    currentBalance: parseAmount(state.currentBalance),
     categories: state.categories,
     goal:
       goalTitle && goalAmount

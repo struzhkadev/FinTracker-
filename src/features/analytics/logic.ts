@@ -6,7 +6,7 @@
  * Данные приходят аргументами, поэтому каждую функцию можно проверить отдельно,
  * а страница остаётся тонкой.
  */
-import { isBillable, monthlyCost } from '@/features/subscriptions/logic';
+import { activeInMonth, isBillable, monthlyCost } from '@/features/subscriptions/logic';
 import type { Subscription } from '@/features/subscriptions/types';
 import type { Expense } from '@/features/expenses/types';
 import type { Income } from '@/features/incomes/types';
@@ -156,31 +156,6 @@ export function incomeBreakdown(monthIncomes: Income[]): IncomeSlice[] {
     .sort((left, right) => right.amount - left.amount);
 }
 
-export type IncomeExpenseSummary = {
-  income: number;
-  /** Расходы месяца вместе с подписками: они такой же отток денег. */
-  expenses: number;
-  /** income − expenses; отрицательное значение — перерасход. */
-  difference: number;
-  isDeficit: boolean;
-};
-
-export function incomeExpenseSummary(
-  monthIncomes: Income[],
-  monthExpenses: Expense[],
-  subscriptions: Subscription[],
-): IncomeExpenseSummary {
-  const income = sumIncomes(monthIncomes);
-  const expenses = sumExpenses(monthExpenses) + subscriptionMonthlyTotal(subscriptions);
-
-  return {
-    income,
-    expenses,
-    difference: income - expenses,
-    isDeficit: income - expenses < 0,
-  };
-}
-
 // ─── 1. Расходы по категориям ────────────────────────────────────────────────
 
 export type CategorySlice = {
@@ -242,9 +217,15 @@ export type MonthPoint = {
   isSelected: boolean;
 };
 
-/** Последние `months` месяцев, заканчивая выбранным. */
+/**
+ * Последние `months` месяцев, заканчивая выбранным.
+ *
+ * Сумма — траты вместе с подписками, действовавшими в том месяце: иначе столбик
+ * графика не сходился бы с «Расходами» в сводке над ним.
+ */
 export function monthlySeries(
   expenses: Expense[],
+  subscriptions: Subscription[],
   months: number,
   selectedMonth: Date,
 ): MonthPoint[] {
@@ -255,7 +236,9 @@ export function monthlySeries(
     points.push({
       monthStart,
       label: MONTHS_SHORT[monthStart.getMonth()],
-      amount: sumExpenses(expensesOfMonth(expenses, monthStart)),
+      amount:
+        sumExpenses(expensesOfMonth(expenses, monthStart)) +
+        subscriptionMonthlyTotal(activeInMonth(subscriptions, monthStart)),
       isSelected: step === 0,
     });
   }

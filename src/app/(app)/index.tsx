@@ -8,9 +8,9 @@ import { ProgressBar } from '@/components/progress-bar';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { StatTile } from '@/components/stat-tile';
-import { expensesOfMonth, sumExpenses } from '@/features/analytics/logic';
 import { signOut } from '@/features/auth/google-sign-in';
-import { liveBalance } from '@/features/balance/logic';
+import { liveBalance, toOperations } from '@/features/balance/logic';
+import { buildMonthSummary } from '@/features/money/logic';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
@@ -26,7 +26,7 @@ import {
   subscribeToUserProfile,
   type UserProfile,
 } from '@/features/user/user-document';
-import { formatMoney } from '@/lib/format';
+import { formatAmount, formatDayAndMonth, formatMoney, formatSignedMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { radius, spacing, useTheme } from '@/theme';
 
@@ -113,12 +113,19 @@ export default function HomeScreen() {
 
   const monthlyIncome = profile?.monthlyIncome ?? null;
 
-  // «Доступно в этом месяце» — доход минус то, что уже потрачено за этот месяц.
-  const monthExpenses = useMemo(
-    () => sumExpenses(expensesOfMonth(expenses, now)),
-    [expenses, now],
+  // Единый расчёт месяца — тот же модуль, что на Балансе и в аналитике, поэтому
+  // «осталось» на всех трёх экранах совпадает.
+  const summary = useMemo(
+    () =>
+      buildMonthSummary({
+        incomes,
+        expenses,
+        subscriptions,
+        plannedIncome: monthlyIncome,
+        month: now,
+      }),
+    [incomes, expenses, subscriptions, monthlyIncome, now],
   );
-  const availableThisMonth = monthlyIncome === null ? null : monthlyIncome - monthExpenses;
 
   // Текущий остаток считаем, а не берём из профиля: там лежит только начальная
   // сумма из онбординга, и её никто не пересчитывает при добавлении трат.
@@ -126,6 +133,9 @@ export default function HomeScreen() {
     () => liveBalance(profile?.currentBalance ?? null, expenses, incomes),
     [profile, expenses, incomes],
   );
+
+  // Последние операции для дашборда — те же записи, что в ленте Баланса.
+  const recentOperations = useMemo(() => toOperations(expenses, incomes).slice(0, 3), [expenses, incomes]);
 
   const goal = goals[0] ?? null;
 
@@ -191,10 +201,15 @@ export default function HomeScreen() {
           </View>
 
           <View style={[styles.hero, { backgroundColor: theme.primary }]}>
-            <Text style={styles.heroLabel}>Доступно в этом месяце</Text>
-            <Text style={styles.heroValue}>
-              {availableThisMonth === null ? '—' : formatMoney(availableThisMonth, currency)}
-            </Text>
+            <Text style={styles.heroLabel}>Осталось в этом месяце</Text>
+            <Text style={styles.heroValue}>{formatMoney(summary.left, currency)}</Text>
+
+            {/* Расшифровка: из чего сложилась цифра выше. */}
+            {summary.subscriptions > 0 ? (
+              <Text style={styles.heroMetaLabel}>
+                Траты {formatAmount(summary.spent)} · подписки {formatAmount(summary.subscriptions)}
+              </Text>
+            ) : null}
 
             <View style={styles.heroMeta}>
               <View style={styles.heroMetaItem}>
@@ -299,12 +314,46 @@ export default function HomeScreen() {
             )}
           </Section>
 
-          <Section title="Последние операции">
-            <EmptyState
-              title="Операций пока нет"
-              description="Здесь появятся расходы с разбивкой по категориям."
-            />
-          </Section>
+          {/* Последние операции: короткая лента и переход на Баланс. Заглушек
+              на дашборде нет — если записей не было, блок не показывается. */}
+          {recentOperations.length > 0 ? (
+            <Section title="Последние операции">
+              <View style={styles.list}>
+                {recentOperations.map((operation) => (
+                  <Pressable
+                    key={operation.key}
+                    accessibilityRole="button"
+                    accessibilityLabel="Открыть все операции"
+                    onPress={() => router.push('/balance')}
+                    style={[
+                      styles.row,
+                      { backgroundColor: theme.surface, borderColor: theme.border },
+                    ]}>
+                    <Text style={styles.rowIcon}>{operation.icon}</Text>
+
+                    <View style={styles.rowText}>
+                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                        {operation.title}
+                      </Text>
+                      <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
+                        {formatDayAndMonth(operation.date)}
+                      </Text>
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.rowAmount,
+                        { color: operation.kind === 'income' ? theme.success : theme.text },
+                      ]}>
+                      {formatSignedMoney(
+                        operation.kind === 'income' ? operation.amount : -operation.amount,
+                      )}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Section>
+          ) : null}
 
           <View style={styles.footer}>
             <View style={styles.syncRow}>
@@ -409,6 +458,10 @@ const styles = StyleSheet.create({
   heroMetaLabel: {
     color: 'rgba(255, 255, 255, 0.82)',
     fontSize: 12,
+  },
+  rowIcon: {
+    fontSize: 20,
+    marginRight: 4,
   },
   heroMetaValue: {
     color: '#FFFFFF',

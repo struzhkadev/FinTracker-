@@ -18,15 +18,26 @@ type TabDefinition = {
   icon: TabIconName;
   /** Маршрут вкладки. null — вкладка ещё не готова и не нажимается. */
   href: '/' | '/balance' | '/analytics' | '/subscriptions' | '/profile' | null;
+  /**
+   * Второстепенные экраны, которые открываются «из» этой вкладки: на них панель
+   * подсвечивает её, а не Главную. Без этого круг уезжал на середину.
+   */
+  owns?: readonly string[];
 };
 
 /** Порядок как в макете: «Баланс» слева от «Главной». */
 const TABS: readonly TabDefinition[] = [
-  { key: 'balance', label: 'Баланс', icon: 'wallet', href: '/balance' },
+  {
+    key: 'balance',
+    label: 'Баланс',
+    icon: 'wallet',
+    href: '/balance',
+    owns: ['/goals', '/add-expense', '/add-income'],
+  },
   { key: 'analytics', label: 'Аналитика', icon: 'analytics', href: '/analytics' },
   { key: 'home', label: 'Главная', icon: 'home', href: '/' },
   { key: 'subscriptions', label: 'Подписки', icon: 'subscriptions', href: '/subscriptions' },
-  { key: 'profile', label: 'Профиль', icon: 'profile', href: '/profile' },
+  { key: 'profile', label: 'Профиль', icon: 'profile', href: '/profile', owns: ['/categories'] },
 ];
 
 const DEFAULT_ACTIVE = 2;
@@ -51,7 +62,13 @@ export function AppTabBar() {
   const [barWidth, setBarWidth] = useState(0);
   const [translateX] = useState(() => new Animated.Value(0));
 
-  const foundIndex = TABS.findIndex((tab) => tab.href !== null && tab.href === pathname);
+  // Активная вкладка — та, чей маршрут открыт. Второстепенные экраны (цели,
+  // формы, категории) принадлежат своей вкладке и подсвечивают её.
+  const foundIndex = TABS.findIndex(
+    (tab) =>
+      tab.href === pathname ||
+      (tab.owns?.some((route) => pathname === route || pathname.startsWith(`${route}/`)) ?? false),
+  );
   const activeIndex = foundIndex === -1 ? DEFAULT_ACTIVE : foundIndex;
   const activeTab = TABS[activeIndex];
   const slotWidth = barWidth > 0 ? (barWidth - SLOTS_PADDING * 2) / TABS.length : 0;

@@ -37,13 +37,6 @@ export type DayGroup = {
   expense: number;
 };
 
-export type Summary = {
-  income: number;
-  expense: number;
-  /** Доходы минус расходы за период. */
-  left: number;
-};
-
 export type FilterKind = 'all' | OperationKind;
 
 export type CategoryOption = {
@@ -113,19 +106,6 @@ export function groupByDay(operations: Operation[]): DayGroup[] {
   }
 
   return [...groups.values()];
-}
-
-/** Итоги периода: сколько пришло, сколько ушло и что осталось. */
-export function summarize(operations: Operation[]): Summary {
-  let income = 0;
-  let expense = 0;
-
-  for (const operation of operations) {
-    if (operation.kind === 'income') income += operation.amount;
-    else expense += operation.amount;
-  }
-
-  return { income, expense, left: income - expense };
 }
 
 /**

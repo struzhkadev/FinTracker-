@@ -40,6 +40,22 @@ export function parseMoney(input: string): number | null {
   return value;
 }
 
+/**
+ * Разбирает «опорную» сумму: начальный остаток, доход в месяц.
+ *
+ * Отличается от `parseMoney` двумя вещами: ноль — допустимое значение (человек
+ * может начинать с нуля), и отрицательное тоже (овердрафт). А вот пустая строка
+ * значит «не указано», то есть null, — это не то же самое, что введённый ноль.
+ */
+export function parseAmount(input: string): number | null {
+  // Типографский минус «−» приходит при вставке из готовой строки суммы.
+  const normalized = input.replace(/\s/g, '').replace(',', '.').replace('−', '-');
+  if (!normalized) return null;
+
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : null;
+}
+
 /** Названия месяцев в родительном падеже — для «25 апреля». */
 const MONTHS_GENITIVE = [
   'января',

@@ -23,11 +23,9 @@ import {
   compareMonths,
   expensesOfMonth,
   incomeBreakdown,
-  incomeExpenseSummary,
   incomesOfMonth,
   isSameMonth,
   monthTitle,
-  monthlySeries,
   paymentsForMonth,
   paymentsTotal,
   shiftMonth,
@@ -39,6 +37,7 @@ import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
+import { buildMonthSummary, monthlyOutcomeSeries } from '@/features/money/logic';
 import { activeInMonth } from '@/features/subscriptions/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
@@ -113,17 +112,27 @@ export default function AnalyticsScreen() {
     () => categoryBreakdown(monthExpenses, monthSubscriptions),
     [monthExpenses, monthSubscriptions],
   );
+  // Ряд считается той же формулой, что и «Расходы» ниже — вместе с подписками,
+  // иначе столбик месяца не сходился бы с цифрой над графиком.
   const series = useMemo(
-    () => monthlySeries(expenses, DYNAMIC_MONTHS, selectedMonth),
-    [expenses, selectedMonth],
+    () => monthlyOutcomeSeries(expenses, subscriptions, DYNAMIC_MONTHS, selectedMonth),
+    [expenses, subscriptions, selectedMonth],
   );
   const forecast = useMemo(
     () => buildForecast(monthExpenses, monthSubscriptions, income, selectedMonth, now),
     [monthExpenses, monthSubscriptions, income, selectedMonth, now],
   );
+  // Единый расчёт месяца — тот же модуль, что на Главной и на Балансе.
   const summary = useMemo(
-    () => incomeExpenseSummary(monthIncomes, monthExpenses, monthSubscriptions),
-    [monthIncomes, monthExpenses, monthSubscriptions],
+    () =>
+      buildMonthSummary({
+        incomes,
+        expenses,
+        subscriptions,
+        plannedIncome: income,
+        month: selectedMonth,
+      }),
+    [incomes, expenses, subscriptions, income, selectedMonth],
   );
   const comparison = useMemo(
     () => compareMonths(expenses, selectedMonth),
@@ -170,7 +179,7 @@ export default function AnalyticsScreen() {
 
   // Доходы и расходы сравниваем на общей шкале: длина полоски — доля от
   // большего из двух, иначе соотношение не читалось бы.
-  const comparisonMax = Math.max(summary.income, summary.expenses);
+  const comparisonMax = Math.max(summary.income, summary.outcome);
   const comparisonItems = [
     {
       key: 'income',
@@ -184,8 +193,8 @@ export default function AnalyticsScreen() {
       key: 'expenses',
       label: 'Расходы',
       icon: '📉',
-      value: formatMoney(summary.expenses, currency),
-      share: comparisonMax > 0 ? summary.expenses / comparisonMax : 0,
+      value: formatMoney(summary.outcome, currency),
+      share: comparisonMax > 0 ? summary.outcome / comparisonMax : 0,
       color: palette.danger,
     },
   ];
@@ -276,17 +285,17 @@ export default function AnalyticsScreen() {
 
         {/* 1. Доходы и расходы по категориям */}
         <SectionCard title="Доходы и расходы" hint={monthTitle(selectedMonth)}>
-          {summary.income > 0 || summary.expenses > 0 ? (
+          {summary.income > 0 || summary.outcome > 0 ? (
             <View style={styles.summaryBlock}>
               <BarList items={comparisonItems} />
               <Text
                 style={[
                   styles.summaryText,
-                  { color: summary.isDeficit ? palette.danger : palette.success },
+                  { color: summary.left < 0 ? palette.danger : palette.success },
                 ]}>
-                {summary.isDeficit
-                  ? `Перерасход ${formatMoney(Math.abs(summary.difference), currency)}: траты и подписки больше доходов.`
-                  : `Осталось ${formatMoney(summary.difference, currency)} после трат и подписок.`}
+                {summary.left < 0
+                  ? `Перерасход ${formatMoney(Math.abs(summary.left), currency)}: траты и подписки больше доходов.`
+                  : `Осталось ${formatMoney(summary.left, currency)} после трат и подписок.`}
               </Text>
             </View>
           ) : (

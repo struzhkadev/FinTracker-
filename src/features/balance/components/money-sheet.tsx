@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import { formatAmount } from '@/lib/format';
+import { formatAmount, parseAmount } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 type MoneySheetProps = {
@@ -128,19 +128,9 @@ export function MoneySheet({
 }
 
 /**
- * Разбор суммы для остатка и дохода.
- *
- * `parseMoney` здесь не подходит: он отвергает ноль и отрицательные значения, а
- * остаток бывает нулевым, а иногда и минусовым (овердрафт). Плюс нормализуем
- * типографский минус «−», который приходит при вставке из готовой строки.
+ * Разбор суммы живёт в `@/lib/format`: там же им пользуется онбординг, чтобы
+ * ноль в «Текущем балансе» не считался пропущенным шагом.
  */
-function parseAmount(input: string): number | null {
-  const normalized = input.replace(/\s/g, '').replace(',', '.').replace('−', '-');
-  if (!normalized) return null;
-
-  const value = Number(normalized);
-  return Number.isFinite(value) ? value : null;
-}
 
 const styles = StyleSheet.create({
   backdrop: {

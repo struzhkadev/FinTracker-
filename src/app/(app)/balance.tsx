@@ -21,7 +21,6 @@ import {
   filterOperations,
   groupByDay,
   liveBalance,
-  summarize,
   toOperations,
   type FilterKind,
   type Operation,
@@ -32,6 +31,9 @@ import { subscribeToGoals } from '@/features/finance/collections';
 import type { Goal } from '@/features/finance/model';
 import { deleteIncome, subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
+import { buildMonthSummary } from '@/features/money/logic';
+import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
+import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
@@ -51,6 +53,7 @@ export default function BalanceScreen() {
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [currency, setCurrency] = useState('BYN');
   const [startingBalance, setStartingBalance] = useState<number | null>(null);
@@ -70,6 +73,8 @@ export default function BalanceScreen() {
     const unsubscribers = [
       subscribeToExpenses(uid, setExpenses),
       subscribeToIncomes(uid, setIncomes),
+      // Подписки нужны для итога месяца: это такой же отток денег, как траты.
+      subscribeToSubscriptions(uid, setSubscriptions),
       subscribeToGoals(uid, setGoals),
       subscribeToUserProfile(uid, (snapshot) => {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
@@ -105,8 +110,19 @@ export default function BalanceScreen() {
   );
 
   // Итоги в шапке всегда за месяц целиком: фильтр сужает список, но не цифры —
-  // иначе «Осталось» переставало бы означать «осталось за месяц».
-  const summary = useMemo(() => summarize(operations), [operations]);
+  // иначе «Осталось» переставало бы означать «осталось за месяц». Считаются они
+  // тем же модулем, что на Главной и в аналитике, поэтому цифры совпадают.
+  const summary = useMemo(
+    () =>
+      buildMonthSummary({
+        incomes,
+        expenses,
+        subscriptions,
+        plannedIncome: monthlyIncome,
+        month: selectedMonth,
+      }),
+    [incomes, expenses, subscriptions, monthlyIncome, selectedMonth],
+  );
 
   // Фильтр направления влияет и на список категорий: при выборе «Доходы»
   // показывать расходные категории бессмысленно.
