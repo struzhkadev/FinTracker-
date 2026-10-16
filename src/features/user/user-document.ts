@@ -107,13 +107,21 @@ export function subscribeToUserProfile(
 }
 
 /**
- * Обновляет начальный остаток (`currentBalance`) — его правят на экране
- * «Баланс» кнопкой «Уточнить».
+ * Обновляет начальный остаток и месячный доход — их правят на экране «Баланс».
  *
- * Пишем только это поле: `merge` не затирает остальные настройки профиля, а
- * правила Firestore требуют неизменности `uid` и `createdAt` — при частичной
- * записи они как раз не меняются.
+ * Пишем оба поля одной записью: `merge` не затирает остальные настройки
+ * профиля, а правила Firestore требуют неизменности `uid` и `createdAt` — при
+ * частичной записи они как раз не меняются.
+ *
+ * `monthlyIncome: null` — это «не указан»: так значение можно и очистить.
  */
-export async function updateStartingBalance(uid: string, value: number): Promise<void> {
-  await setDoc(doc(db, USERS_COLLECTION, uid), { currentBalance: value }, { merge: true });
+export async function updateMoneySettings(
+  uid: string,
+  values: { currentBalance: number; monthlyIncome: number | null },
+): Promise<void> {
+  await setDoc(
+    doc(db, USERS_COLLECTION, uid),
+    { currentBalance: values.currentBalance, monthlyIncome: values.monthlyIncome },
+    { merge: true },
+  );
 }

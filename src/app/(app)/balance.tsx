@@ -14,8 +14,8 @@ import {
 } from '@/features/analytics/logic';
 import { BalanceCard } from '@/features/balance/components/balance-card';
 import { BalanceFilter } from '@/features/balance/components/balance-filter';
+import { MoneySheet } from '@/features/balance/components/money-sheet';
 import { OperationsList } from '@/features/balance/components/operations-list';
-import { StartingBalanceSheet } from '@/features/balance/components/starting-balance-sheet';
 import {
   categoryOptions,
   filterOperations,
@@ -32,7 +32,7 @@ import { subscribeToGoals } from '@/features/finance/collections';
 import type { Goal } from '@/features/finance/model';
 import { deleteIncome, subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
-import { subscribeToUserProfile, updateStartingBalance } from '@/features/user/user-document';
+import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
@@ -54,6 +54,7 @@ export default function BalanceScreen() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [currency, setCurrency] = useState('BYN');
   const [startingBalance, setStartingBalance] = useState<number | null>(null);
+  const [monthlyIncome, setMonthlyIncome] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
   const [kind, setKind] = useState<FilterKind>('all');
   const [category, setCategory] = useState<string | null>(null);
@@ -73,6 +74,7 @@ export default function BalanceScreen() {
       subscribeToUserProfile(uid, (snapshot) => {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
         setStartingBalance(snapshot.profile?.currentBalance ?? null);
+        setMonthlyIncome(snapshot.profile?.monthlyIncome ?? null);
       }),
     ];
 
@@ -172,13 +174,14 @@ export default function BalanceScreen() {
     );
   }
 
-  function handleSaveBalance(value: number) {
+  function handleSaveMoney(value: { startingBalance: number; monthlyIncome: number | null }) {
     if (!uid) return;
 
     // Подтверждения сервера тоже не ждём — по той же причине, что и при удалении.
-    void updateStartingBalance(uid, value).catch((cause: unknown) =>
-      reportFailure(cause, 'сохранить остаток'),
-    );
+    void updateMoneySettings(uid, {
+      currentBalance: value.startingBalance,
+      monthlyIncome: value.monthlyIncome,
+    }).catch((cause: unknown) => reportFailure(cause, 'сохранить суммы'));
     setIsEditingBalance(false);
   }
 
@@ -190,7 +193,9 @@ export default function BalanceScreen() {
           currency={currency}
           summary={summary}
           goalsSaved={goalsSaved}
-          onEditStarting={() => setIsEditingBalance(true)}
+          monthlyIncome={monthlyIncome}
+          onEditMoney={() => setIsEditingBalance(true)}
+          onOpenGoals={() => router.push('/goals')}
         />
 
         <View style={styles.monthSwitcher}>
@@ -263,11 +268,12 @@ export default function BalanceScreen() {
       </View>
 
       {isEditingBalance ? (
-        <StartingBalanceSheet
-          value={startingBalance}
+        <MoneySheet
+          startingBalance={startingBalance}
+          monthlyIncome={monthlyIncome}
           currency={currency}
           onClose={() => setIsEditingBalance(false)}
-          onSubmit={handleSaveBalance}
+          onSubmit={handleSaveMoney}
         />
       ) : null}
     </SafeAreaView>

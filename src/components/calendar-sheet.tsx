@@ -1,0 +1,313 @@
+import { useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { formatFullDate } from '@/lib/format';
+import { palette, radii, softShadow } from '@/theme/palette';
+
+const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
+
+const MONTHS = [
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь',
+] as const;
+
+type CalendarSheetProps = {
+  /** Выбранная дата: по ней открывается нужный месяц. */
+  value: Date;
+  /** Границы выбора. Дни за ними не нажимаются. */
+  minDate?: Date;
+  maxDate?: Date;
+  onClose: () => void;
+  onSelect: (date: Date) => void;
+};
+
+/**
+ * Шторка с календарём для выбора даты.
+ *
+ * Свой календарь, а не библиотека: любой готовый сборщик дат — нативный модуль,
+ * а приложение собирается с dev-client, поэтому его установка потребовала бы
+ * пересборки. Здесь обычная сетка месяца на JS, как в «Календаре списаний»
+ * в аналитике.
+ *
+ * Неделя начинается с понедельника, поэтому сдвиг `(day + 6) % 7`:
+ * `getDay()` в JS считает воскресенье первым днём.
+ */
+export function CalendarSheet({ value, minDate, maxDate, onClose, onSelect }: CalendarSheetProps) {
+  const [month, setMonth] = useState(() => new Date(value.getFullYear(), value.getMonth(), 1));
+  const today = new Date();
+
+  const year = month.getFullYear();
+  const monthIndex = month.getMonth();
+  const first = new Date(year, monthIndex, 1);
+  const leading = (first.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+
+  const cells: (number | null)[] = [
+    ...Array.from({ length: leading }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+  ];
+
+  function canGo(delta: number): boolean {
+    const target = new Date(year, monthIndex + delta, 1);
+    if (minDate && target < new Date(minDate.getFullYear(), minDate.getMonth(), 1)) return false;
+    if (maxDate && target > new Date(maxDate.getFullYear(), maxDate.getMonth(), 1)) return false;
+    return true;
+  }
+
+  function isDisabled(day: number): boolean {
+    const date = new Date(year, monthIndex, day);
+    if (minDate && date < startOfDay(minDate)) return true;
+    if (maxDate && date > startOfDay(maxDate)) return true;
+    return false;
+  }
+
+  function pick(day: number) {
+    // Полдень вместо полуночи: при переводе в UTC дата не «уедет» на сутки назад.
+    onSelect(new Date(year, monthIndex, day, 12));
+  }
+
+  return (
+    <Modal transparent visible animationType="slide" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          accessibilityRole="button"
+          accessibilityLabel="Закрыть календарь"
+          onPress={onClose}
+        />
+
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+
+          <View style={styles.header}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Предыдущий месяц"
+              accessibilityState={{ disabled: !canGo(-1) }}
+              disabled={!canGo(-1)}
+              onPress={() => setMonth(new Date(year, monthIndex - 1, 1))}
+              style={[styles.navButton, !canGo(-1) && styles.navButtonDisabled]}>
+              <Text style={styles.navText}>‹</Text>
+            </Pressable>
+
+            <Text style={styles.monthLabel}>
+              {MONTHS[monthIndex]} {year}
+            </Text>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Следующий месяц"
+              accessibilityState={{ disabled: !canGo(1) }}
+              disabled={!canGo(1)}
+              onPress={() => setMonth(new Date(year, monthIndex + 1, 1))}
+              style={[styles.navButton, !canGo(1) && styles.navButtonDisabled]}>
+              <Text style={styles.navText}>›</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.weekdays}>
+            {WEEKDAYS.map((weekday) => (
+              <Text key={weekday} style={styles.weekday}>
+                {weekday}
+              </Text>
+            ))}
+          </View>
+
+          <View style={styles.grid}>
+            {cells.map((day, index) => {
+              const selected = day !== null && isSameDay(new Date(year, monthIndex, day), value);
+              const isToday = day !== null && isSameDay(new Date(year, monthIndex, day), today);
+              const disabled = day === null || isDisabled(day);
+
+              return (
+                <View key={index} style={styles.cell}>
+                  {day === null ? null : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={formatFullDate(new Date(year, monthIndex, day))}
+                      accessibilityState={{ selected, disabled }}
+                      disabled={disabled}
+                      onPress={() => pick(day)}
+                      style={[
+                        styles.day,
+                        isToday && !selected && styles.dayToday,
+                        selected && styles.daySelected,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.dayText,
+                          disabled && styles.dayTextDisabled,
+                          selected && styles.dayTextSelected,
+                        ]}>
+                        {day}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+
+          <View style={styles.footer}>
+            <Text style={styles.hint}>Выбрано: {formatFullDate(value)}</Text>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+                pick(today.getDate());
+              }}
+              style={({ pressed }) => [styles.todayButton, pressed && styles.todayButtonPressed]}>
+              <Text style={styles.todayLabel}>Сегодня</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function isSameDay(left: Date, right: Date): boolean {
+  return (
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() &&
+    left.getDate() === right.getDate()
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+  },
+  sheet: {
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    backgroundColor: palette.background,
+    ...softShadow,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    marginTop: 10,
+    borderRadius: 2,
+    backgroundColor: palette.border,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  navButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.button,
+    backgroundColor: palette.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+  },
+  navButtonDisabled: {
+    opacity: 0.4,
+  },
+  navText: {
+    color: palette.text,
+    fontSize: 20,
+    fontWeight: '600',
+  },
+  monthLabel: {
+    color: palette.text,
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  weekdays: {
+    flexDirection: 'row',
+  },
+  weekday: {
+    flex: 1,
+    textAlign: 'center',
+    color: palette.textMuted,
+    fontSize: 12,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  cell: {
+    width: `${100 / 7}%`,
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  day: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 19,
+  },
+  dayToday: {
+    borderWidth: 1,
+    borderColor: palette.accent,
+  },
+  daySelected: {
+    backgroundColor: palette.accent,
+  },
+  dayText: {
+    color: palette.text,
+    fontSize: 15,
+  },
+  dayTextDisabled: {
+    color: palette.border,
+  },
+  dayTextSelected: {
+    color: palette.card,
+    fontWeight: '700',
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  hint: {
+    flex: 1,
+    color: palette.textMuted,
+    fontSize: 13,
+  },
+  todayButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: radii.button,
+    backgroundColor: palette.accentSoft,
+  },
+  todayButtonPressed: {
+    opacity: 0.8,
+  },
+  todayLabel: {
+    color: palette.accent,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+});

@@ -11,7 +11,10 @@ type BalanceCardProps = {
   summary: Summary;
   /** Сколько уже отложено по целям — чтобы было видно, что из баланса свободно. */
   goalsSaved: number;
-  onEditStarting: () => void;
+  /** Месячный доход из профиля; null — не указан. */
+  monthlyIncome: number | null;
+  onEditMoney: () => void;
+  onOpenGoals: () => void;
 };
 
 /**
@@ -25,7 +28,9 @@ export function BalanceCard({
   currency,
   summary,
   goalsSaved,
-  onEditStarting,
+  monthlyIncome,
+  onEditMoney,
+  onOpenGoals,
 }: BalanceCardProps) {
   return (
     <View style={styles.card}>
@@ -39,8 +44,8 @@ export function BalanceCard({
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Уточнить начальный остаток"
-          onPress={onEditStarting}
+          accessibilityLabel="Уточнить остаток и доход"
+          onPress={onEditMoney}
           style={({ pressed }) => [styles.edit, pressed && styles.editPressed]}>
           <Text style={styles.editLabel}>уточнить</Text>
         </Pressable>
@@ -54,7 +59,26 @@ export function BalanceCard({
         <Metric label="Осталось" value={formatAmount(summary.left)} />
       </View>
 
-      <Text style={styles.goals}>Отложено в целях: {formatMoney(goalsSaved, currency)}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Уточнить остаток и доход"
+        onPress={onEditMoney}
+        style={({ pressed }) => [styles.metaRow, pressed && styles.metaRowPressed]}>
+        <Text style={styles.meta}>
+          Доход в месяц:{' '}
+          {monthlyIncome === null ? 'не указан' : formatMoney(monthlyIncome, currency)}
+        </Text>
+        <Text style={styles.metaChevron}>›</Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Открыть цели и пополнить накопления"
+        onPress={onOpenGoals}
+        style={({ pressed }) => [styles.metaRow, pressed && styles.metaRowPressed]}>
+        <Text style={styles.meta}>Отложено в целях: {formatMoney(goalsSaved, currency)}</Text>
+        <Text style={styles.metaChevron}>›</Text>
+      </Pressable>
     </View>
   );
 }
@@ -136,8 +160,21 @@ const styles = StyleSheet.create({
     marginHorizontal: 10,
     backgroundColor: palette.onAccentFaint,
   },
-  goals: {
+  meta: {
     color: palette.onAccentMuted,
     fontSize: 13,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  metaRowPressed: {
+    opacity: 0.7,
+  },
+  metaChevron: {
+    color: palette.onAccentMuted,
+    fontSize: 18,
+    fontWeight: '600',
   },
 });

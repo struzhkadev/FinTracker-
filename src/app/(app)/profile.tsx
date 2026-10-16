@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -109,6 +110,7 @@ function Section({
  * пункты неактивны, у второй переключатели работают, но никуда не отправляются.
  */
 export default function ProfileScreen() {
+  const router = useRouter();
   const user = useAuthStore((state) => state.user);
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -199,9 +201,21 @@ export default function ProfileScreen() {
           iconColor={palette.accent}
           iconBackground={palette.accentSofter}
           title="Настройки"
-          subtitle="Валюта, тема, данные"
+          subtitle="Категории, валюта, данные"
           isOpen={isSettingsOpen}
           onToggle={() => setIsSettingsOpen((value) => !value)}>
+          {/* Первый пункт активен: за ним стоит экран управления категориями. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Категории расходов и доходов"
+            onPress={() => router.push('/categories')}
+            style={styles.row}>
+            <Text style={styles.rowLabel}>Категории расходов и доходов</Text>
+            <Text style={styles.rowChevron}>›</Text>
+          </Pressable>
+
+          <View style={styles.divider} />
+
           {SETTINGS_ITEMS.map((item, index) => (
             <View key={item.key}>
               {index > 0 ? <View style={styles.divider} /> : null}
@@ -421,6 +435,11 @@ const styles = StyleSheet.create({
     flex: 1,
     color: palette.text,
     fontSize: 14,
+  },
+  rowChevron: {
+    color: palette.textMuted,
+    fontSize: 20,
+    fontWeight: '600',
   },
   rowLabelMuted: {
     flex: 1,

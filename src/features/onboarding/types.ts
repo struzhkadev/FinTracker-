@@ -6,7 +6,7 @@
  * в числа только при отправке.
  */
 import { DEFAULT_CURRENCY } from '@/features/finance/currencies';
-import { DEFAULT_CATEGORIES } from '@/features/finance/model';
+import { DEFAULT_CATEGORIES, addMonths, toIsoDate } from '@/features/finance/model';
 
 export type CategoryDraft = {
   name: string;
@@ -17,7 +17,13 @@ export type CategoryDraft = {
 export type GoalDraft = {
   title: string;
   targetAmount: string;
-  deadlineMonths: number;
+  /**
+   * Срок в формате YYYY-MM-DD.
+   *
+   * Держим дату, а не «через сколько месяцев»: срок можно и выбрать из готовых
+   * вариантов, и задать вручную в календаре — а хранить всё равно нужно дату.
+   */
+  deadline: string;
 };
 
 export type OnboardingState = {
@@ -28,12 +34,15 @@ export type OnboardingState = {
   goal: GoalDraft;
 };
 
+/** Срок первой цели по умолчанию — полгода, как в варианте «полгода». */
+const DEFAULT_GOAL_DEADLINE = toIsoDate(addMonths(new Date(), 6));
+
 export const INITIAL_ONBOARDING_STATE: OnboardingState = {
   currency: DEFAULT_CURRENCY,
   monthlyIncome: '',
   currentBalance: '',
   categories: DEFAULT_CATEGORIES.map((category) => ({ ...category, isCustom: false })),
-  goal: { title: '', targetAmount: '', deadlineMonths: 6 },
+  goal: { title: '', targetAmount: '', deadline: DEFAULT_GOAL_DEADLINE },
 };
 
 export const GOAL_DEADLINE_OPTIONS = [

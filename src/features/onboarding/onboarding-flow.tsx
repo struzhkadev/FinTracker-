@@ -13,7 +13,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/button';
 import { ProgressBar } from '@/components/progress-bar';
 import { completeOnboarding, type OnboardingDraft } from '@/features/finance/collections';
-import { addMonths, toIsoDate } from '@/features/finance/model';
 import { StepAmount } from '@/features/onboarding/steps/step-amount';
 import { StepCategories } from '@/features/onboarding/steps/step-categories';
 import { StepCurrency } from '@/features/onboarding/steps/step-currency';
@@ -22,6 +21,7 @@ import {
   INITIAL_ONBOARDING_STATE,
   ONBOARDING_STEPS,
   type OnboardingState,
+  type StepKey,
 } from '@/features/onboarding/types';
 import { parseMoney } from '@/lib/format';
 import { spacing, useTheme } from '@/theme';
@@ -38,13 +38,23 @@ function buildDraft(state: OnboardingState): OnboardingDraft {
     categories: state.categories,
     goal:
       goalTitle && goalAmount
-        ? {
-            title: goalTitle,
-            targetAmount: goalAmount,
-            deadline: toIsoDate(addMonths(new Date(), state.goal.deadlineMonths)),
-          }
+        ? { title: goalTitle, targetAmount: goalAmount, deadline: state.goal.deadline }
         : null,
   };
+}
+
+/** Пропуск очищает поля шага, чтобы пустые данные не попали в базу. */
+function clearedState(current: OnboardingState, stepKey: StepKey): OnboardingState {
+  switch (stepKey) {
+    case 'income':
+      return { ...current, monthlyIncome: '' };
+    case 'balance':
+      return { ...current, currentBalance: '' };
+    case 'goal':
+      return { ...current, goal: { ...current.goal, title: '', targetAmount: '' } };
+    default:
+      return current;
+  }
 }
 
 type OnboardingFlowProps = {
@@ -88,28 +98,26 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
 
   /** Пропуск очищает поля шага, чтобы пустые данные не попали в базу. */
   function skipStep() {
-    setState((current) => {
-      switch (step.key) {
-        case 'income':
-          return { ...current, monthlyIncome: '' };
-        case 'balance':
-          return { ...current, currentBalance: '' };
-        case 'goal':
-          return { ...current, goal: { ...current.goal, title: '', targetAmount: '' } };
-        default:
-          return current;
-      }
-    });
+    const cleared = clearedState(state, step.key);
+    setState(cleared);
+
+    // На последнем шаге «Пропустить» — это «пропустить цель и закончить»: иначе
+    // кнопка не делала бы ничего, и пользователь оставался бы на шаге.
+    if (isLastStep) {
+      void handleFinish(cleared);
+      return;
+    }
+
     goNext();
   }
 
-  async function handleFinish() {
+  async function handleFinish(nextState: OnboardingState = state) {
     if (isSubmitting) return;
 
     setIsSubmitting(true);
     setError(null);
     try {
-      await completeOnboarding(uid, buildDraft(state));
+      await completeOnboarding(uid, buildDraft(nextState));
       // Закрывать онбординг вручную не нужно: подписка на users/{uid} увидит
       // onboardingCompleted: true, и главный экран уберёт этот оверлей.
     } catch (cause) {
@@ -208,7 +216,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
                 disabled={isSubmitting}
                 onPress={skipStep}
                 style={styles.skip}>
-                <Text style={[styles.skipText, { color: theme.primary }]}>Пропустить шаг</Text>
+                <Text style={[styles.skipText, { color: theme.primary }]}>Пропустить</Text>
               </Pressable>
             ) : null}
 
@@ -226,7 +234,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
               <Button
                 label={isLastStep ? 'Готово' : 'Далее'}
                 loading={isSubmitting}
-                onPress={isLastStep ? handleFinish : goNext}
+                onPress={isLastStep ? () => void handleFinish() : goNext}
                 style={styles.button}
               />
             </View>

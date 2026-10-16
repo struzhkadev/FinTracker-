@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { parseMoney } from '@/lib/format';
+import { CalendarSheet } from '@/components/calendar-sheet';
+import { formatDayAndMonth, parseMoney } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /**
@@ -51,13 +52,34 @@ type MoneyEntryFormProps = {
   accentColor: string;
   /** Цвет текста поверх акцента: подпись кнопки и выбранной категории. */
   onAccentColor: string;
+  /**
+   * Разрешить ввести свой источник, которого нет в списке. Нужно доходам:
+   * у них список фиксированный, а поводы бывают самые разные.
+   */
+  allowCustomCategory?: boolean;
+  /**
+   * Показать ссылку на экран категорий, когда выбирать не из чего. Так расход
+   * можно внести, даже если в онбординге категории пропустили.
+   */
+  allowCategorySetup?: boolean;
   /** Что сделать с заполненной формой. Ошибку форма покажет сама. */
   onSubmit: (value: MoneyEntryValue) => Promise<void>;
 };
 
+/** Иконка для своего источника: правила Firestore пускают эмодзи до восьми байт. */
+const CUSTOM_CATEGORY_ICON = '➕';
 /**
- * Варианты даты без календаря: сборщик дат — нативный модуль, а для быстрого
- * ввода обычно нужны именно эти три варианта.
+ * Ключ для своего источника — пустой.
+ *
+ * Так отчёты группируют такие записи по названию, а не сваливают все свои
+ * источники в одну строку «custom».
+ */
+const CUSTOM_CATEGORY_ID = '';
+
+/**
+ * Быстрые варианты даты: обычно запись вносят в тот же день, и лишний шаг
+ * с календарём только мешает. Для всего остального рядом есть календарь —
+ * свой, на JS (см. CalendarSheet).
  */
 const DATE_OPTIONS = [
   { key: 'today', label: 'Сегодня', daysAgo: 0 },
@@ -77,39 +99,48 @@ export function MoneyEntryForm({
   saveLabel,
   accentColor,
   onAccentColor,
+  allowCustomCategory = false,
+  allowCategorySetup = false,
   onSubmit,
 }: MoneyEntryFormProps) {
   const router = useRouter();
 
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [isCustomCategory, setIsCustomCategory] = useState(false);
+  const [customCategoryName, setCustomCategoryName] = useState('');
   const [comment, setComment] = useState('');
   const [dateKey, setDateKey] = useState<DateOptionKey>('today');
+  /** Дата из календаря: если выбрана, она важнее быстрых вариантов. */
+  const [customDate, setCustomDate] = useState<Date | null>(null);
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const parsedAmount = parseMoney(amount);
+  const customCategory = useMemo(() => {
+    const name = customCategoryName.trim();
+    if (!isCustomCategory || !name) return null;
+
+    return { id: CUSTOM_CATEGORY_ID, name, icon: CUSTOM_CATEGORY_ICON };
+  }, [isCustomCategory, customCategoryName]);
   const selectedCategory = useMemo(
-    () => categories.find((category) => category.id === categoryId) ?? null,
-    [categories, categoryId],
+    () => customCategory ?? categories.find((category) => category.id === categoryId) ?? null,
+    [categories, categoryId, customCategory],
   );
   const canSave = parsedAmount !== null && selectedCategory !== null && !isSaving;
 
-  async function handleSave() {
-    if (!canSave || parsedAmount === null || !selectedCategory) return;
+  const selectedDate = useMemo(() => {
+    if (customDate) return customDate;
 
-    const daysAgo = DATE_OPTIONS.find((option) => option.key === dateKey)?.daysAgo ?? 0;
+    const option = DATE_OPTIONS.find((item) => item.key === dateKey) ?? DATE_OPTIONS[0];
     const today = new Date();
     // Полдень вместо полуночи: при переводе в UTC дата не «уедет» на сутки назад.
-    const date = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate() - daysAgo,
-      12,
-      0,
-      0,
-      0,
-    );
+    return new Date(today.getFullYear(), today.getMonth(), today.getDate() - option.daysAgo, 12);
+  }, [customDate, dateKey]);
+
+  async function handleSave() {
+    if (!canSave || parsedAmount === null || !selectedCategory) return;
 
     setIsSaving(true);
     setError(null);
@@ -120,7 +151,7 @@ export function MoneyEntryForm({
         categoryName: selectedCategory.name,
         categoryIcon: selectedCategory.icon,
         comment,
-        date,
+        date: selectedDate,
       });
     } catch (cause) {
       // Firestore применяет запись локально, поэтому ошибку доступа видно
@@ -167,13 +198,16 @@ export function MoneyEntryForm({
             {categories.length > 0 ? (
               <View style={styles.chips}>
                 {categories.map((category) => {
-                  const selected = category.id === categoryId;
+                  const selected = !isCustomCategory && category.id === categoryId;
                   return (
                     <Pressable
                       key={category.id}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
-                      onPress={() => setCategoryId(category.id)}
+                      onPress={() => {
+                        setIsCustomCategory(false);
+                        setCategoryId(category.id);
+                      }}
                       style={[
                         styles.chip,
                         { borderColor: palette.border },
@@ -189,10 +223,52 @@ export function MoneyEntryForm({
                     </Pressable>
                   );
                 })}
+
+                {allowCustomCategory ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Свой источник"
+                    accessibilityState={{ selected: isCustomCategory }}
+                    onPress={() => setIsCustomCategory(true)}
+                    style={[
+                      styles.chip,
+                      { borderColor: palette.border },
+                      isCustomCategory && { backgroundColor: accentColor, borderColor: accentColor },
+                    ]}>
+                    <Text style={[styles.chipText, isCustomCategory && { color: onAccentColor }]}>
+                      {CUSTOM_CATEGORY_ICON} Свой
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : (
-              <Text style={styles.hint}>{emptyCategoriesHint}</Text>
+              <View style={styles.emptyCategories}>
+                <Text style={styles.hint}>{emptyCategoriesHint}</Text>
+
+                {allowCategorySetup ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => router.push('/categories')}
+                    style={styles.emptyCategoriesLink}>
+                    <Text style={[styles.emptyCategoriesLinkText, { color: accentColor }]}>
+                      Открыть категории
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             )}
+
+            {allowCustomCategory && isCustomCategory ? (
+              <TextInput
+                value={customCategoryName}
+                onChangeText={setCustomCategoryName}
+                placeholder="Название источника"
+                placeholderTextColor={palette.textMuted}
+                style={styles.input}
+                maxLength={40}
+                autoFocus
+              />
+            ) : null}
           </View>
 
           <View style={styles.card}>
@@ -211,13 +287,16 @@ export function MoneyEntryForm({
             <Text style={styles.label}>Когда</Text>
             <View style={styles.chips}>
               {DATE_OPTIONS.map((option) => {
-                const selected = option.key === dateKey;
+                const selected = customDate === null && option.key === dateKey;
                 return (
                   <Pressable
                     key={option.key}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
-                    onPress={() => setDateKey(option.key)}
+                    onPress={() => {
+                      setCustomDate(null);
+                      setDateKey(option.key);
+                    }}
                     style={[
                       styles.chip,
                       { borderColor: palette.border },
@@ -229,6 +308,22 @@ export function MoneyEntryForm({
                   </Pressable>
                 );
               })}
+
+              {/* Свой день: нужен, когда запись вспомнили внести позже. */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Выбрать дату в календаре"
+                accessibilityState={{ selected: customDate !== null }}
+                onPress={() => setIsCalendarOpen(true)}
+                style={[
+                  styles.chip,
+                  { borderColor: palette.border },
+                  customDate !== null && { backgroundColor: accentColor, borderColor: accentColor },
+                ]}>
+                <Text style={[styles.chipText, customDate !== null && { color: onAccentColor }]}>
+                  {customDate ? `📅 ${formatDayAndMonth(customDate)}` : '📅 Другая дата'}
+                </Text>
+              </Pressable>
             </View>
           </View>
 
@@ -253,6 +348,19 @@ export function MoneyEntryForm({
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      {isCalendarOpen ? (
+        <CalendarSheet
+          value={selectedDate}
+          // Будущие даты не предлагаем: запись фиксирует уже случившееся.
+          maxDate={new Date()}
+          onClose={() => setIsCalendarOpen(false)}
+          onSelect={(date) => {
+            setCustomDate(date);
+            setIsCalendarOpen(false);
+          }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -331,6 +439,17 @@ const styles = StyleSheet.create({
     color: palette.textMuted,
     fontSize: 13,
     lineHeight: 18,
+  },
+  emptyCategories: {
+    gap: 8,
+  },
+  emptyCategoriesLink: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+  },
+  emptyCategoriesLinkText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   error: {
     color: palette.danger,

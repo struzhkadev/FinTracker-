@@ -1,7 +1,10 @@
 import { Slot } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppTabBar } from '@/components/tab-bar';
+import { subscribeToUserProfile } from '@/features/user/user-document';
+import { useAuthStore } from '@/store/auth-store';
 import { palette } from '@/theme/palette';
 
 /**
@@ -10,14 +13,32 @@ import { palette } from '@/theme/palette';
  * Нижняя навигация живёт здесь, а `Slot` рендерит текущий маршрут. Этот вариант
  * вместо стека даёт мгновенное переключение вкладок без анимации перехода и без
  * истории: по вкладкам ходят через `replace`, поэтому «назад» их не листает.
+ *
+ * Пока онбординг не пройден, панель скрыта: иначе с середины онбординга можно
+ * было бы уйти на другую вкладку и оставить профиль недонастроенным.
  */
 export default function AppLayout() {
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
+  /**
+   * null — профиль ещё не пришёл. Панель в этот момент тоже скрыта, иначе она
+   * мелькала бы у тех, кто онбординг ещё не проходил.
+   */
+  const [isOnboardingDone, setIsOnboardingDone] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!uid) return;
+
+    return subscribeToUserProfile(uid, (snapshot) => {
+      setIsOnboardingDone(snapshot.profile?.onboardingCompleted === true);
+    });
+  }, [uid]);
+
   return (
     <View style={styles.root}>
       <View style={styles.content}>
         <Slot />
       </View>
-      <AppTabBar />
+      {isOnboardingDone ? <AppTabBar /> : null}
     </View>
   );
 }

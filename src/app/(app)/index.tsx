@@ -1,5 +1,6 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
@@ -40,6 +41,7 @@ type SyncState = 'loading' | 'synced' | 'offline';
  */
 export default function HomeScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const uid = user?.uid ?? null;
 
@@ -82,7 +84,11 @@ export default function HomeScreen() {
     // Всё это живёт, пока открыт экран. Firestore отдаёт данные из локального
     // кэша, поэтому офлайн они тоже появятся — и онбординг допишет их сам.
     const unsubscribers = [
-      subscribeToCategories(uid, setCategories),
+      // В коллекции лежат и категории расходов, и источники дохода: в плитке
+      // «Категории расходов» нужны только первые.
+      subscribeToCategories(uid, (items) =>
+        setCategories(items.filter((item) => item.kind === 'expense')),
+      ),
       subscribeToGoals(uid, setGoals),
       subscribeToSubscriptions(uid, setSubscriptions),
       subscribeToExpenses(uid, setExpenses),
@@ -252,7 +258,10 @@ export default function HomeScreen() {
 
           <Section title="Цели">
             {goal ? (
-              <View
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Открыть цели и пополнить накопления"
+                onPress={() => router.push('/goals')}
                 style={[styles.goal, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                 <View style={styles.goalHeader}>
                   <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
@@ -274,12 +283,19 @@ export default function HomeScreen() {
                     ? ` · осталось ${daysUntil(goal.deadline)} дн.`
                     : ''}
                 </Text>
-              </View>
+              </Pressable>
             ) : (
-              <EmptyState
-                title="Целей пока нет"
-                description="Поставьте цель — на главном экране появится прогресс накоплений."
-              />
+              <View style={styles.goalEmpty}>
+                <EmptyState
+                  title="Целей пока нет"
+                  description="Поставьте цель — на главном экране появится прогресс накоплений."
+                />
+                <Button
+                  label="Добавить цель"
+                  variant="outline"
+                  onPress={() => router.push('/goals')}
+                />
+              </View>
             )}
           </Section>
 
@@ -434,6 +450,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing.md,
     gap: spacing.sm,
+  },
+  goalEmpty: {
+    gap: spacing.md,
   },
   goalHeader: {
     flexDirection: 'row',

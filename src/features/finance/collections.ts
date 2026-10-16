@@ -6,14 +6,16 @@
  */
 import {
   collection,
+  deleteDoc,
   doc,
   onSnapshot,
   serverTimestamp,
   setDoc,
+  updateDoc,
   writeBatch,
 } from '@react-native-firebase/firestore';
 
-import type { Category, Goal } from '@/features/finance/model';
+import type { Category, CategoryKind, Goal } from '@/features/finance/model';
 import { db } from '@/lib/firebase';
 
 const USERS = 'users';
@@ -97,6 +99,8 @@ function toCategory(id: string, data: Record<string, unknown>): Category {
     name: typeof data.name === 'string' ? data.name : 'Без названия',
     icon: typeof data.icon === 'string' ? data.icon : '📦',
     isCustom: data.isCustom === true,
+    // Поля нет у категорий из онбординга — они про расходы.
+    kind: data.kind === 'income' ? 'income' : 'expense',
   };
 }
 
@@ -135,4 +139,87 @@ export function subscribeToGoals(uid: string, listener: (goals: Goal[]) => void)
 /** Ручное обновление профиля (например, смена валюты в настройках). */
 export async function updateCurrency(uid: string, currency: string): Promise<void> {
   await setDoc(doc(db, USERS, uid), { currency }, { merge: true });
+}
+
+// ─── Категории ───────────────────────────────────────────────────────────────
+//
+// Набор из онбординга — только стартовая подсказка. Дальше пользователь ведёт
+// списки сам: и расходные категории, и источники дохода. Расход и доход хранят
+// название и иконку у себя, поэтому переименование и удаление не ломают уже
+// внесённые записи.
+
+export type CategoryInput = {
+  name: string;
+  icon: string;
+  isCustom: boolean;
+  kind: CategoryKind;
+};
+
+export async function createCategory(uid: string, input: CategoryInput): Promise<void> {
+  await setDoc(doc(db, USERS, uid, CATEGORIES, createDocumentId('cat')), {
+    name: input.name,
+    icon: input.icon,
+    isCustom: input.isCustom,
+    kind: input.kind,
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function updateCategory(
+  uid: string,
+  id: string,
+  changes: { name: string; icon: string },
+): Promise<void> {
+  await setDoc(doc(db, USERS, uid, CATEGORIES, id), changes, { merge: true });
+}
+
+export async function deleteCategory(uid: string, id: string): Promise<void> {
+  await deleteDoc(doc(db, USERS, uid, CATEGORIES, id));
+}
+
+// ─── Цели накоплений ─────────────────────────────────────────────────────────
+
+export type GoalInput = {
+  title: string;
+  targetAmount: number;
+  /** Срок в формате YYYY-MM-DD — так его хранит и онбординг. */
+  deadline: string;
+  currency: string;
+};
+
+export async function createGoal(uid: string, input: GoalInput): Promise<void> {
+  await setDoc(doc(db, USERS, uid, GOALS, createDocumentId('goal')), {
+    title: input.title,
+    targetAmount: input.targetAmount,
+    // Новую цель начинают с нуля: правила требуют savedAmount >= 0.
+    savedAmount: 0,
+    deadline: input.deadline,
+    currency: input.currency,
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function updateGoal(
+  uid: string,
+  id: string,
+  changes: Partial<GoalInput>,
+): Promise<void> {
+  await setDoc(doc(db, USERS, uid, GOALS, id), changes, { merge: true });
+}
+
+export async function deleteGoal(uid: string, id: string): Promise<void> {
+  await deleteDoc(doc(db, USERS, uid, GOALS, id));
+}
+
+/**
+ * Пополнение цели.
+ *
+ * Пишем итоговую сумму, а не `FieldValue.increment`: правила Firestore
+ * проверяют `savedAmount` как число, а у increment в правилах не число, а
+ * служебное значение — такая запись отбилась бы с permission-denied.
+ * Размен понятный: две одновременные правки одной цели могли бы перезаписать
+ * друг друга, но цель пополняет один человек вручную.
+ */
+export async function depositToGoal(uid: string, id: string, savedAmount: number): Promise<void> {
+  await updateDoc(doc(db, USERS, uid, GOALS, id), { savedAmount });
 }

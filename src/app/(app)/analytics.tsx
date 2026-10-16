@@ -39,6 +39,7 @@ import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
+import { activeInMonth } from '@/features/subscriptions/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile } from '@/features/user/user-document';
@@ -96,26 +97,33 @@ export default function AnalyticsScreen() {
   );
   const monthTotal = useMemo(() => sumExpenses(monthExpenses), [monthExpenses]);
   const incomeSlices = useMemo(() => incomeBreakdown(monthIncomes), [monthIncomes]);
+  // Подписки именно выбранного месяца. Без этого среза их стоимость попадала
+  // в любой месяц — в том числе в прошлый, когда подписок ещё не было, и в
+  // месяц до регистрации, где данных нет вообще.
+  const monthSubscriptions = useMemo(
+    () => activeInMonth(subscriptions, selectedMonth),
+    [subscriptions, selectedMonth],
+  );
   const subscriptionsMonthly = useMemo(
-    () => subscriptionMonthlyTotal(subscriptions),
-    [subscriptions],
+    () => subscriptionMonthlyTotal(monthSubscriptions),
+    [monthSubscriptions],
   );
   const breakdown = useMemo(
     // Подписки попадают в разбивку как отдельная категория: это тот же отток денег.
-    () => categoryBreakdown(monthExpenses, subscriptions),
-    [monthExpenses, subscriptions],
+    () => categoryBreakdown(monthExpenses, monthSubscriptions),
+    [monthExpenses, monthSubscriptions],
   );
   const series = useMemo(
     () => monthlySeries(expenses, DYNAMIC_MONTHS, selectedMonth),
     [expenses, selectedMonth],
   );
   const forecast = useMemo(
-    () => buildForecast(monthExpenses, subscriptions, income, selectedMonth, now),
-    [monthExpenses, subscriptions, income, selectedMonth, now],
+    () => buildForecast(monthExpenses, monthSubscriptions, income, selectedMonth, now),
+    [monthExpenses, monthSubscriptions, income, selectedMonth, now],
   );
   const summary = useMemo(
-    () => incomeExpenseSummary(monthIncomes, monthExpenses, subscriptions),
-    [monthIncomes, monthExpenses, subscriptions],
+    () => incomeExpenseSummary(monthIncomes, monthExpenses, monthSubscriptions),
+    [monthIncomes, monthExpenses, monthSubscriptions],
   );
   const comparison = useMemo(
     () => compareMonths(expenses, selectedMonth),

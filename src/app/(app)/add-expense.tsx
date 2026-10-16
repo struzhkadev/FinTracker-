@@ -22,7 +22,12 @@ export default function AddExpenseScreen() {
 
   useEffect(() => {
     if (!uid) return;
-    return subscribeToCategories(uid, setCategories);
+
+    // Источники дохода лежат в той же коллекции, что и категории расходов —
+    // здесь нужны только расходные.
+    return subscribeToCategories(uid, (items) =>
+      setCategories(items.filter((item) => item.kind === 'expense')),
+    );
   }, [uid]);
 
   const handleSubmit = useCallback(
@@ -54,11 +59,12 @@ export default function AddExpenseScreen() {
         name: category.name,
         icon: category.icon,
       }))}
-      emptyCategoriesHint="Категорий нет. Их можно добавить в онбординге — без категории расход сохранить нельзя."
+      emptyCategoriesHint="Категорий нет. Без категории расход не сохранить — добавьте её на экране категорий."
       commentPlaceholder="Например, обед с коллегами"
       saveLabel="Сохранить расход"
       accentColor={palette.accent}
       onAccentColor={palette.card}
+      allowCategorySetup
       onSubmit={handleSubmit}
     />
   );

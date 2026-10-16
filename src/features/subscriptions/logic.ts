@@ -77,6 +77,29 @@ export function summarize(list: Subscription[]): { activeCount: number; monthlyT
   };
 }
 
+/**
+ * Подписки, которые действовали в выбранном месяце.
+ *
+ * Отчётам нужен именно этот срез. Без него стоимость подписок попадала в любой
+ * месяц: и в прошлый, когда их ещё не завели, и в месяцы до регистрации, где
+ * данных нет вообще — из-за этого «Расходы за месяц» показывали 0, а блок
+ * «Доходы и расходы» выводил расходы, равные сумме подписок.
+ *
+ * Подписка попадает в месяц, если её завели не позже его конца и оплаченный
+ * период не закончился до его начала.
+ */
+export function activeInMonth(list: Subscription[], month: Date): Subscription[] {
+  const start = new Date(month.getFullYear(), month.getMonth(), 1).getTime();
+  const end = new Date(month.getFullYear(), month.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
+
+  return list.filter((subscription) => {
+    // createdAt у старых записей может отсутствовать: тогда считаем, что
+    // подписка была всегда, — лучше показать её, чем потерять в отчёте.
+    if (subscription.createdAt && subscription.createdAt.getTime() > end) return false;
+    return subscription.endsAt.getTime() >= start;
+  });
+}
+
 /** Статус для цветной полоски: отменённая → серая, списание скоро → жёлтая, иначе зелёная. */
 export function statusOf(subscription: Subscription, now: Date): SubscriptionStatus {
   if (subscription.isCancelled) return 'cancelled';

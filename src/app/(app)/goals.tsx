@@ -1,0 +1,289 @@
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { EmptyState } from '@/components/empty-state';
+import { ProgressBar } from '@/components/progress-bar';
+import {
+  createGoal,
+  deleteGoal,
+  depositToGoal,
+  subscribeToGoals,
+  updateGoal,
+} from '@/features/finance/collections';
+import { daysUntil, formatIsoDate, type Goal } from '@/features/finance/model';
+import { GoalSheet } from '@/features/goals/components/goal-sheet';
+import { subscribeToUserProfile } from '@/features/user/user-document';
+import { formatDays, formatMoney } from '@/lib/format';
+import { useAuthStore } from '@/store/auth-store';
+import { palette, radii, softShadow } from '@/theme/palette';
+
+type GoalFormInput = {
+  title: string;
+  targetAmount: number;
+  deadline: string;
+};
+
+/**
+ * Цели накоплений: список, создание, пополнение и удаление.
+ *
+ * До этого цели можно было завести только в онбординге — одну и без
+ * возможности пополнять. Здесь ими управляют в любой момент, а «Отложено
+ * в целях» на Балансе считается по этим же документам.
+ */
+export default function GoalsScreen() {
+  const router = useRouter();
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
+
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [currency, setCurrency] = useState('BYN');
+  /** null в паре с открытой шторкой — создание новой цели. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+
+  useEffect(() => {
+    if (!uid) return;
+
+    const unsubscribers = [
+      subscribeToGoals(uid, setGoals),
+      subscribeToUserProfile(uid, (snapshot) => setCurrency(snapshot.profile?.currency ?? 'BYN')),
+    ];
+
+    return () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [uid]);
+
+  // Цель ищем в списке, а не храним копию: после пополнения шторка и карточка
+  // должны показывать уже новую сумму.
+  const selected = goals.find((goal) => goal.id === selectedId) ?? null;
+
+  const savedTotal = goals.reduce(
+    (sum, goal) => sum + (goal.currency === currency ? goal.savedAmount : 0),
+    0,
+  );
+
+  function reportFailure(cause: unknown, action: string) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    Alert.alert(`Не удалось ${action}`, message);
+  }
+
+  function closeSheet() {
+    setIsSheetOpen(false);
+    setSelectedId(null);
+  }
+
+  function handleCreate(input: GoalFormInput) {
+    if (!uid) return;
+
+    // Подтверждения сервера не ждём: офлайн запись уходит в локальную очередь,
+    // а цель появляется в списке сразу — по локальному кэшу.
+    void createGoal(uid, { ...input, currency }).catch((cause: unknown) =>
+      reportFailure(cause, 'сохранить цель'),
+    );
+    closeSheet();
+  }
+
+  function handleUpdate(input: GoalFormInput) {
+    if (!uid || !selected) return;
+
+    void updateGoal(uid, selected.id, input).catch((cause: unknown) =>
+      reportFailure(cause, 'изменить цель'),
+    );
+    closeSheet();
+  }
+
+  function handleDeposit(amount: number) {
+    if (!uid || !selected) return;
+
+    // Итоговую сумму считаем здесь: правила Firestore требуют, чтобы
+    // savedAmount был числом, поэтому increment не подходит.
+    void depositToGoal(uid, selected.id, selected.savedAmount + amount).catch((cause: unknown) =>
+      reportFailure(cause, 'пополнить цель'),
+    );
+    closeSheet();
+  }
+
+  function handleDelete() {
+    if (!uid || !selected) return;
+
+    const target = selected;
+    Alert.alert('Удалить цель?', `«${target.title}» и её накопления исчезнут.`, [
+      { text: 'Оставить', style: 'cancel' },
+      {
+        text: 'Удалить',
+        style: 'destructive',
+        onPress: () => {
+          void deleteGoal(uid, target.id).catch((cause: unknown) =>
+            reportFailure(cause, 'удалить цель'),
+          );
+          closeSheet();
+        },
+      },
+    ]);
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+          <Text style={styles.backText}>← Назад</Text>
+        </Pressable>
+        <Text style={styles.title}>Цели</Text>
+        {goals.length > 0 ? (
+          <Text style={styles.subtitle}>Отложено: {formatMoney(savedTotal, currency)}</Text>
+        ) : null}
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {goals.length > 0 ? (
+          <View style={styles.list}>
+            {goals.map((goal) => {
+              const share = goal.targetAmount > 0 ? goal.savedAmount / goal.targetAmount : 0;
+              const left = daysUntil(goal.deadline);
+
+              return (
+                <Pressable
+                  key={goal.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Открыть цель ${goal.title}`}
+                  onPress={() => {
+                    setSelectedId(goal.id);
+                    setIsSheetOpen(true);
+                  }}
+                  style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.cardTitle} numberOfLines={1}>
+                      {goal.title}
+                    </Text>
+                    <Text style={styles.cardDeadline}>к {formatIsoDate(goal.deadline)}</Text>
+                  </View>
+
+                  <ProgressBar value={share} />
+
+                  <Text style={styles.cardMeta}>
+                    {formatMoney(goal.savedAmount, goal.currency)} из{' '}
+                    {formatMoney(goal.targetAmount, goal.currency)}
+                    {left > 0 ? ` · осталось ${formatDays(left)}` : ' · срок прошёл'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : (
+          <EmptyState
+            title="Целей пока нет"
+            description="Заведите цель — прогресс появится и здесь, и на главном экране."
+          />
+        )}
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setSelectedId(null);
+            setIsSheetOpen(true);
+          }}
+          style={({ pressed }) => [styles.addButton, pressed && styles.addButtonPressed]}>
+          <Text style={styles.addLabel}>+ Добавить цель</Text>
+        </Pressable>
+      </ScrollView>
+
+      {isSheetOpen ? (
+        <GoalSheet
+          goal={selected}
+          currency={currency}
+          onClose={closeSheet}
+          onCreate={handleCreate}
+          onUpdate={handleUpdate}
+          onDeposit={handleDeposit}
+          onDelete={handleDelete}
+        />
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: palette.background,
+  },
+  header: {
+    gap: 4,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
+  back: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+  },
+  backText: {
+    color: palette.accent,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  title: {
+    color: palette.text,
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  subtitle: {
+    color: palette.textMuted,
+    fontSize: 14,
+  },
+  content: {
+    gap: 20,
+    padding: 16,
+    paddingBottom: 32,
+  },
+  list: {
+    gap: 12,
+  },
+  card: {
+    gap: 10,
+    padding: 16,
+    borderRadius: radii.card,
+    backgroundColor: palette.card,
+    ...softShadow,
+  },
+  cardPressed: {
+    opacity: 0.85,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  cardTitle: {
+    flex: 1,
+    color: palette.text,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  cardDeadline: {
+    color: palette.textMuted,
+    fontSize: 13,
+  },
+  cardMeta: {
+    color: palette.textMuted,
+    fontSize: 13,
+  },
+  addButton: {
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.button,
+    backgroundColor: palette.accent,
+    ...softShadow,
+  },
+  addButtonPressed: {
+    opacity: 0.85,
+  },
+  addLabel: {
+    color: palette.card,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+});

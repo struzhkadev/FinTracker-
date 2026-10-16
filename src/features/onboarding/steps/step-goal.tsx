@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { CalendarSheet } from '@/components/calendar-sheet';
 import { Chip } from '@/components/chip';
 import { TextField } from '@/components/text-field';
 import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
@@ -18,7 +20,17 @@ type StepGoalProps = {
 export function StepGoal({ value, onChange, currency }: StepGoalProps) {
   const theme = useTheme();
   const symbol = findCurrency(currency)?.symbol ?? currency;
-  const deadline = toIsoDate(addMonths(new Date(), value.deadlineMonths));
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+
+  // «Сегодня» фиксируем на момент открытия шага: варианты срока не должны
+  // пересчитываться на каждый рендер.
+  const [today] = useState(() => new Date());
+
+  const options = GOAL_DEADLINE_OPTIONS.map((option) => ({
+    ...option,
+    deadline: toIsoDate(addMonths(today, option.months)),
+  }));
+  const isPreset = options.some((option) => option.deadline === value.deadline);
 
   return (
     <StepShell
@@ -44,21 +56,51 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
       <View style={styles.group}>
         <StepLabel>Срок</StepLabel>
         <View style={styles.chips}>
-          {GOAL_DEADLINE_OPTIONS.map((option) => (
+          {options.map((option) => (
             <Chip
               key={option.months}
               label={option.label}
-              selected={value.deadlineMonths === option.months}
-              onPress={() => onChange({ ...value, deadlineMonths: option.months })}
+              selected={value.deadline === option.deadline}
+              onPress={() => onChange({ ...value, deadline: option.deadline })}
             />
           ))}
+
+          {/* Свой срок: календарь на JS, чтобы не тянуть нативный модуль. */}
+          <Chip
+            label={isPreset ? '📅 Другая дата' : `📅 ${formatIsoDate(value.deadline)}`}
+            selected={!isPreset}
+            onPress={() => setIsCalendarOpen(true)}
+          />
         </View>
+
         <Text style={[styles.hint, { color: theme.textMuted }]}>
-          Накопить к {formatIsoDate(deadline)}
+          Накопить к {formatIsoDate(value.deadline)}
         </Text>
       </View>
+
+      {isCalendarOpen ? (
+        <CalendarSheet
+          value={fromIsoDate(value.deadline, today)}
+          // Цель ставят на будущее, поэтому прошлые дни не предлагаем.
+          minDate={today}
+          onClose={() => setIsCalendarOpen(false)}
+          onSelect={(date) => {
+            onChange({ ...value, deadline: toIsoDate(date) });
+            setIsCalendarOpen(false);
+          }}
+        />
+      ) : null}
     </StepShell>
   );
+}
+
+/** «2026-11-11» → Date, чтобы календарь открылся на уже выбранном сроке. */
+function fromIsoDate(iso: string, fallback: Date): Date {
+  const [year, month, day] = iso.split('-').map(Number);
+  if (!year || !month || !day) return fallback;
+
+  // Полдень вместо полуночи: при переводе в UTC дата не «уедет» на сутки назад.
+  return new Date(year, month - 1, day, 12);
 }
 
 const styles = StyleSheet.create({
