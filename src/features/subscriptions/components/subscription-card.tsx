@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 
@@ -15,6 +15,7 @@ const STATUS_COLORS: Record<SubscriptionStatus, string> = {
   active: palette.success,
   soon: palette.warning,
   cancelled: palette.textMuted,
+  expired: palette.danger,
 };
 
 /** Ширина открывающегося действия при свайпе. */
@@ -88,6 +89,8 @@ export function SubscriptionCard({
   // а useState гарантирует, что экземпляр создастся ровно один раз.
   const [scale] = useState(() => new Animated.Value(1));
   const [appear] = useState(() => new Animated.Value(0));
+  /** Ссылка на свайп: после действия карточку нужно вернуть на место. */
+  const swipeRef = useRef<Swipeable | null>(null);
 
   // Появление при смене фильтра или сортировки: карточка выезжает на 10 точек
   // вверх и проявляется. Задержка по индексу даёт эффект последовательного списка.
@@ -108,11 +111,13 @@ export function SubscriptionCard({
   // дальше по статусу: скоро списание — жёлтая, иначе зелёная.
   const stripColor = subscription.isCancelled
     ? STATUS_COLORS.cancelled
-    : subscription.isPaused
-      ? palette.textMuted
-      : subscription.isTrial
-        ? palette.accent
-        : STATUS_COLORS[status];
+    : status === 'expired'
+      ? STATUS_COLORS.expired
+      : subscription.isPaused
+        ? palette.textMuted
+        : subscription.isTrial
+          ? palette.accent
+          : STATUS_COLORS[status];
 
   const share = remainingShare(subscription, now);
   const labels = cardLabels(subscription, now);
@@ -128,33 +133,44 @@ export function SubscriptionCard({
 
   return (
     <Swipeable
+      ref={swipeRef}
       friction={2}
       leftThreshold={ACTION_WIDTH / 2}
       rightThreshold={ACTION_WIDTH / 2}
       overshootLeft={false}
       overshootRight={false}
+      // Один жест — одно действие: свайп вправо продлевает, влево отменяет.
+      // Кнопки остаются подсказкой, но нажимать их не нужно, а карточка сразу
+      // возвращается на место.
+      //
+      // `direction` у Swipeable называет сторону открывшихся действий, а не
+      // направление пальца: 'right' — открылись правые («Отменить»).
+      onSwipeableWillOpen={(direction) => {
+        if (direction === 'right') onCancel(subscription);
+        else onRenew(subscription);
+
+        swipeRef.current?.close();
+      }}
       renderLeftActions={() => (
-        <View style={styles.leftActions}>
-          <SwipeAction
-            label="Продлить"
-            color={palette.success}
-            side="left"
-            onPress={() => onRenew(subscription)}
-          />
-          <SwipeAction
-            label="Дата"
-            color={palette.accent}
-            side="left"
-            onPress={() => onChangeDate(subscription)}
-          />
-        </View>
+        <SwipeAction
+          label="Продлить"
+          color={palette.success}
+          side="left"
+          onPress={() => {
+            onRenew(subscription);
+            swipeRef.current?.close();
+          }}
+        />
       )}
       renderRightActions={() => (
         <SwipeAction
           label="Отменить"
           color={palette.danger}
           side="right"
-          onPress={() => onCancel(subscription)}
+          onPress={() => {
+            onCancel(subscription);
+            swipeRef.current?.close();
+          }}
         />
       )}>
       <Animated.View

@@ -40,9 +40,13 @@ export function planCharges(
     // завели: так это и происходит в жизни. Значит, первое списание — в
     // `nextPaymentAt` (он же конец текущего периода), а дальше вглубь на шаг.
     let date = atNoon(subscription.nextPaymentAt);
+    // Сравниваем по календарным дням, а не по времени: подписка, оплаченная
+    // сегодня, должна дать списание за сегодня. Иначе дата оплаты с полуднем
+    // оказывалась «раньше» момента создания и оплата терялась.
+    const startDay = atNoon(subscription.createdAt);
 
     for (let index = 0; index < MAX_CHARGES_PER_SUBSCRIPTION; index += 1) {
-      if (date.getTime() < subscription.createdAt.getTime()) break;
+      if (date.getTime() < startDay.getTime()) break;
 
       const isDue = date.getTime() <= now.getTime();
       // Отменённая: платим только до конца оплаченного периода.

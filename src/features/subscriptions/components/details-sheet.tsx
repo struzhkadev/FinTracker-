@@ -12,6 +12,7 @@ const STATUS_LABELS: Record<SubscriptionStatus, string> = {
   active: 'Активна',
   soon: 'Скоро списание',
   cancelled: 'Отменена',
+  expired: 'Истекла — продлите или отмените',
 };
 
 const NOTE_OPTIONS: readonly { value: SubscriptionNote; label: string }[] = [

@@ -138,21 +138,10 @@ export default function SubscriptionsScreen() {
     }
   }
 
-  function confirmCancel(subscription: Subscription) {
-    Alert.alert(
-      'Отменить подписку?',
-      `${subscription.name} останется доступна до ${formatDayAndMonth(subscription.endsAt)}.`,
-      [
-        { text: 'Оставить', style: 'cancel' },
-        {
-          text: 'Отменить',
-          style: 'destructive',
-          onPress: () => {
-            void patch(subscription.id, { isCancelled: true, isPaused: false }, 'отменить подписку');
-          },
-        },
-      ],
-    );
+  function handleCancel(subscription: Subscription) {
+    // Отмена обратима: продление снимет её. Поэтому подтверждение не нужно —
+    // один свайп влево, и подписка отменена.
+    void patch(subscription.id, { isCancelled: true, isPaused: false }, 'отменить подписку');
   }
 
   function promptChangeDate(subscription: Subscription) {    Alert.alert(
@@ -269,7 +258,7 @@ export default function SubscriptionsScreen() {
             appearKey={appearKey}
             index={index}
             onPress={(subscription) => setSelectedId(subscription.id)}
-            onCancel={confirmCancel}
+            onCancel={handleCancel}
             onChangeDate={promptChangeDate}
             onRenew={handleRenew}
           />

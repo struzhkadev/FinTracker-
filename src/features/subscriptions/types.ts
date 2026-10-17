@@ -19,11 +19,12 @@ export type ReminderDays = 1 | 3;
 
 /**
  * Статус для цветной полоски слева от иконки:
- * `active` — зелёная, `soon` — жёлтая, `cancelled` — серая.
+ * `active` — зелёная, `soon` — жёлтая, `cancelled` — серая,
+ * `expired` — красная: период кончился, а продления не было.
  * Пробный период не отдельный статус: он получает `active` или `soon`
  * в зависимости от даты окончания, а помечается бейджем Trial.
  */
-export type SubscriptionStatus = 'active' | 'soon' | 'cancelled';
+export type SubscriptionStatus = 'active' | 'soon' | 'cancelled' | 'expired';
 
 export type Subscription = {
   /** Идентификатор документа в Firestore. */

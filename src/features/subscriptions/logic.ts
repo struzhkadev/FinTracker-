@@ -119,9 +119,14 @@ export function activeInMonth(list: Subscription[], month: Date): Subscription[]
   });
 }
 
-/** Статус для цветной полоски: отменённая → серая, списание скоро → жёлтая, иначе зелёная. */
+/**
+ * Статус для цветной полоски: отменённая → серая, истёкшая → красная,
+ * списание скоро → жёлтая, иначе зелёная.
+ */
 export function statusOf(subscription: Subscription, now: Date): SubscriptionStatus {
   if (subscription.isCancelled) return 'cancelled';
+  // Период закончился, а продления не было — это отдельное состояние.
+  if (daysBetween(now, subscription.endsAt) < 0) return 'expired';
   return daysBetween(now, subscription.nextPaymentAt) <= SOON_THRESHOLD_DAYS ? 'soon' : 'active';
 }
 
@@ -162,7 +167,12 @@ export function cardLabels(
   }
 
   const left = daysBetween(now, subscription.endsAt);
-  if (left <= 0) return { primary: 'Истекает сегодня', secondary: null };
+  // Период кончился, а продления не было: подписка не работает, но и не
+  // отменена. Это тупик, и человек должен видеть сразу два выхода.
+  if (left < 0) {
+    return { primary: '⚠️ Подписка истекла — продлите или отмените', secondary: null };
+  }
+  if (left === 0) return { primary: 'Истекает сегодня', secondary: null };
 
   if (left <= 14) {
     return { primary: `Осталось ${formatDays(left)}`, secondary: formatFullDate(subscription.endsAt) };
