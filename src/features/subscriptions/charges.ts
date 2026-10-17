@@ -36,14 +36,20 @@ export function planCharges(
     if (subscription.isTrial || subscription.isPaused || !subscription.createdAt) continue;
 
     const stepMonths = subscription.period === 'month' ? 1 : 12;
-    let date = atNoon(subscription.createdAt);
+    // Деньги уходят в день окончания периода, а не в день, когда подписку
+    // завели: так это и происходит в жизни. Значит, первое списание — в
+    // `nextPaymentAt` (он же конец текущего периода), а дальше вглубь на шаг.
+    let date = atNoon(subscription.nextPaymentAt);
 
     for (let index = 0; index < MAX_CHARGES_PER_SUBSCRIPTION; index += 1) {
-      if (date.getTime() > now.getTime()) break;
-      // Отменённая: платим только до конца оплаченного периода.
-      if (subscription.isCancelled && date.getTime() > subscription.endsAt.getTime()) break;
+      if (date.getTime() < subscription.createdAt.getTime()) break;
 
-      if (!existingIds.has(documentId(subscription.id, date))) {
+      const isDue = date.getTime() <= now.getTime();
+      // Отменённая: платим только до конца оплаченного периода.
+      const isWithinPaidPeriod =
+        !subscription.isCancelled || date.getTime() <= subscription.endsAt.getTime();
+
+      if (isDue && isWithinPaidPeriod && !existingIds.has(documentId(subscription.id, date))) {
         planned.push({
           subscriptionId: subscription.id,
           subscriptionName: subscription.name,
@@ -52,7 +58,7 @@ export function planCharges(
         });
       }
 
-      date = atNoon(addMonths(date, stepMonths));
+      date = atNoon(addMonths(date, -stepMonths));
     }
   }
 

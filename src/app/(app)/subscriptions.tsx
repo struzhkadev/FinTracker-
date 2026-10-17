@@ -25,6 +25,7 @@ import {
   DEFAULT_SORT,
   buildTip,
   filterByCategory,
+  renewalDates,
   sortSubscriptions,
   summarize,
   type CategoryFilter,
@@ -154,8 +155,7 @@ export default function SubscriptionsScreen() {
     );
   }
 
-  function promptChangeDate(subscription: Subscription) {
-    Alert.alert(
+  function promptChangeDate(subscription: Subscription) {    Alert.alert(
       'Изменить дату списания',
       `${subscription.name}: сейчас списание ${formatDayAndMonth(subscription.nextPaymentAt)}. Перенести?`,
       [
@@ -172,6 +172,12 @@ export default function SubscriptionsScreen() {
         })),
       ],
     );
+  }
+
+  function handleRenew(subscription: Subscription) {
+    // Продление — это «оплатил ещё один период»: период сдвигается вперёд,
+    // отмена снимается. Списание за прошедший период журнал запишет сам.
+    void patch(subscription.id, renewalDates(subscription), 'продлить подписку');
   }
 
   const isAdding = addSession > 0;
@@ -265,6 +271,7 @@ export default function SubscriptionsScreen() {
             onPress={(subscription) => setSelectedId(subscription.id)}
             onCancel={confirmCancel}
             onChangeDate={promptChangeDate}
+            onRenew={handleRenew}
           />
         )}
         ListEmptyComponent={

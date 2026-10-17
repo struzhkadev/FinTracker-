@@ -34,6 +34,8 @@ type SubscriptionCardProps = {
   onPress: (subscription: Subscription) => void;
   onCancel: (subscription: Subscription) => void;
   onChangeDate: (subscription: Subscription) => void;
+  /** Свайп вправо — «я оплатил ещё один период». */
+  onRenew: (subscription: Subscription) => void;
 };
 
 /** Действие, которое открывается свайпом. */
@@ -66,9 +68,9 @@ function SwipeAction({
 /**
  * Карточка подписки.
  *
- * Свайп влево открывает «Отменить», свайп вправо — «Изменить дату». Свайп выбран
- * вместо кнопок на карточке: макет требует, чтобы на поверхности карточки не было
- * лишних элементов, а действия оставались доступны в один жест.
+ * Свайп влево открывает «Отменить», свайп вправо — «Продлить» и «Дата». Свайп
+ * выбран вместо кнопок на карточке: макет требует, чтобы на поверхности карточки
+ * не было лишних элементов, а действия оставались доступны в один жест.
  */
 export function SubscriptionCard({
   subscription,
@@ -79,6 +81,7 @@ export function SubscriptionCard({
   onPress,
   onCancel,
   onChangeDate,
+  onRenew,
 }: SubscriptionCardProps) {
   // Значения анимации создаём ленивым инициализатором useState, а не через
   // useRef(...).current: читать ref во время рендера запрещено (react-hooks/refs),
@@ -131,12 +134,20 @@ export function SubscriptionCard({
       overshootLeft={false}
       overshootRight={false}
       renderLeftActions={() => (
-        <SwipeAction
-          label="Изменить дату"
-          color={palette.accent}
-          side="left"
-          onPress={() => onChangeDate(subscription)}
-        />
+        <View style={styles.leftActions}>
+          <SwipeAction
+            label="Продлить"
+            color={palette.success}
+            side="left"
+            onPress={() => onRenew(subscription)}
+          />
+          <SwipeAction
+            label="Дата"
+            color={palette.accent}
+            side="left"
+            onPress={() => onChangeDate(subscription)}
+          />
+        </View>
       )}
       renderRightActions={() => (
         <SwipeAction
@@ -334,6 +345,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.card,
+  },
+  leftActions: {
+    flexDirection: 'row',
   },
   actionLeft: {
     marginRight: 8,

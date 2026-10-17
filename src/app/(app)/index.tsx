@@ -23,6 +23,7 @@ import { subscribeToCategories, subscribeToGoals } from '@/features/finance/coll
 import { daysUntil, formatIsoDate, type Category, type Goal } from '@/features/finance/model';
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
+import { FreeMoneySheet } from '@/features/home/components/free-money-sheet';
 import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
 import {
   SOON_THRESHOLD_DAYS,
@@ -69,6 +70,7 @@ export default function HomeScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [syncState, setSyncState] = useState<SyncState>('loading');
+  const [isFreeSheetOpen, setIsFreeSheetOpen] = useState(false);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -281,6 +283,14 @@ export default function HomeScreen() {
 
   const goal = goals[0] ?? null;
 
+  // Человеческая строка вместо ряда цифр: подробности — в шторке по тапу.
+  const freeHint = [
+    goalsSaved > 0 ? `${formatAmount(goalsSaved)} уже в целях` : null,
+    upcomingThisMonth > 0 ? `${formatAmount(upcomingThisMonth)} спишут до конца месяца` : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
+
   // Ближайшие платежи: сортируем по дате списания и убираем отменённые и
   // приостановленные — по ним платить уже нечего. Показываем первые три.
   const upcomingPayments = useMemo(
@@ -342,21 +352,23 @@ export default function HomeScreen() {
             )}
           </View>
 
-          <View style={[styles.hero, { backgroundColor: theme.primary }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Расшифровать свободную сумму"
+            onPress={() => setIsFreeSheetOpen(true)}
+            style={({ pressed }) => [
+              styles.hero,
+              { backgroundColor: theme.primary },
+              pressed && styles.heroPressed,
+            ]}>
             <Text style={styles.heroLabel}>Свободно сейчас</Text>
             <Text style={styles.heroValue}>{formatMoney(freeNow, currency)}</Text>
 
-            {/* Контекст: из чего сложилась цифра выше. */}
-            <Text style={styles.heroMetaLabel}>
-              Баланс {formatAmount(currentBalance)}
-              {goalsSaved > 0 ? ` · в целях ${formatAmount(goalsSaved)}` : ''}
-              {upcomingThisMonth > 0 ? ` · спишут ${formatAmount(upcomingThisMonth)}` : ''}
-            </Text>
+            {/* Одна человеческая строка вместо двух рядов цифр. */}
+            {freeHint ? <Text style={styles.heroMetaLabel}>{freeHint}</Text> : null}
 
-            <Text style={styles.heroMetaLabel}>
-              В этом месяце: +{formatAmount(summary.income)} − {formatAmount(summary.outcome)}
-            </Text>
-          </View>
+            <Text style={styles.heroMore}>Подробнее ›</Text>
+          </Pressable>
 
           <Pressable
             accessibilityRole="button"
@@ -541,6 +553,17 @@ export default function HomeScreen() {
         </ScrollView>
       </Screen>
 
+      <FreeMoneySheet
+        visible={isFreeSheetOpen}
+        currency={currency}
+        balance={currentBalance}
+        goalsSaved={goalsSaved}
+        upcoming={upcomingThisMonth}
+        free={freeNow}
+        summary={summary}
+        onClose={() => setIsFreeSheetOpen(false)}
+      />
+
       {/* Онбординг показывается поверх дашборда, пока в профиле не отмечено,
           что пользователь его прошёл. */}
       {needsOnboarding && uid ? <OnboardingFlow uid={uid} /> : null}
@@ -611,7 +634,16 @@ const styles = StyleSheet.create({
   },
   heroMetaLabel: {
     color: 'rgba(255, 255, 255, 0.82)',
-    fontSize: 12,
+    fontSize: 13,
+  },
+  heroPressed: {
+    opacity: 0.92,
+  },
+  heroMore: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 4,
   },
   quickAdd: {
     height: 52,
