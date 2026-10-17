@@ -265,7 +265,9 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 19,
+    // Круг: большой радиус обрезается до половины стороны в любом случае.
+    borderRadius: 999,
+    overflow: 'hidden',
   },
   dayToday: {
     borderWidth: 1,

@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { addMonths } from '@/features/finance/model';
 import { formatFullDate, formatMoney } from '@/lib/format';
 
 import { CATEGORY_LABELS, CATEGORY_OPTIONS } from '../logic';
@@ -34,8 +35,24 @@ const PERIOD_OPTIONS: readonly { value: BillingPeriod; label: string }[] = [
 ];
 
 const MIN_DAYS = 1;
-const MAX_DAYS = 365;
+// Год в 366 дней (высокосный) не должен упираться в предел.
+const MAX_DAYS = 400;
 const DAYS_STEP = 1;
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Дней до следующего платежа по календарю.
+ *
+ * «Через 30 дней» — неверно: в месяце бывает 28, 29, 30 или 31 день. Поэтому
+ * целимся в ту же дату следующего месяца (16 октября → 16 ноября) и уже потом
+ * считаем, сколько это дней.
+ */
+function daysUntilNextPayment(period: BillingPeriod): number {
+  const today = new Date();
+  const target = addMonths(today, period === 'month' ? 1 : 12);
+
+  return Math.max(MIN_DAYS, Math.round((target.getTime() - today.getTime()) / DAY_IN_MS));
+}
 
 type AddSubscriptionSheetProps = {
   onClose: () => void;
@@ -67,7 +84,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
   const [category, setCategory] = useState<SubscriptionCategory>('entertainment');
   const [priceText, setPriceText] = useState('');
   const [period, setPeriod] = useState<BillingPeriod>('month');
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useState(() => daysUntilNextPayment('month'));
   const [isTrial, setIsTrial] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +96,8 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
     setCategory(picked.category);
     setPriceText(String(picked.price).replace('.', ','));
     setPeriod(picked.period);
-    setDays(30);
+    // Следующее списание — через календарный месяц от сегодня, а не через 30 дней.
+    setDays(daysUntilNextPayment(picked.period));
     setIsTrial(false);
     setError(null);
     setStep('form');
@@ -92,7 +110,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
     setCategory('entertainment');
     setPriceText('');
     setPeriod('month');
-    setDays(30);
+    setDays(daysUntilNextPayment('month'));
     setIsTrial(false);
     setError(null);
     setStep('form');
@@ -329,7 +347,11 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                           <Pressable
                             key={option.value}
                             accessibilityRole="button"
-                            onPress={() => setPeriod(option.value)}
+                            onPress={() => {
+                              setPeriod(option.value);
+                              // Смена периода меняет и ожидаемую дату платежа.
+                              setDays(daysUntilNextPayment(option.value));
+                            }}
                             style={[styles.segment, isActive && styles.segmentActive]}>
                             <Text
                               style={[styles.segmentLabel, isActive && styles.segmentLabelActive]}>

@@ -90,9 +90,24 @@ export function formatIsoDate(iso: string): string {
   return `${day} ${MONTHS_GENITIVE[month - 1]} ${year}`;
 }
 
+/**
+ * Прибавляет месяцы, не выходя за пределы месяца.
+ *
+ * Наивный `setMonth` переносит переполнение: 31 января + 1 месяц = 3 марта.
+ * Для подписок это неверно — платёж должен оставаться в пределах следующего
+ * месяца, то есть 28 (или 29) февраля.
+ */
 export function addMonths(date: Date, months: number): Date {
   const next = new Date(date);
+  const day = next.getDate();
+
+  next.setDate(1);
   next.setMonth(next.getMonth() + months);
+
+  // День ограничиваем длиной получившегося месяца.
+  const daysInMonth = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+  next.setDate(Math.min(day, daysInMonth));
+
   return next;
 }
 

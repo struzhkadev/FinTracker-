@@ -456,32 +456,48 @@ export default function HomeScreen() {
 
           <Section title="Цели">
             {goal ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Открыть цели и пополнить накопления"
-                onPress={() => router.push('/goals')}
-                style={[styles.goal, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <View style={styles.goalHeader}>
-                  <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                    {goal.title}
-                  </Text>
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Открыть цели и пополнить накопления"
+                  onPress={() => router.push('/goals')}
+                  style={[
+                    styles.goal,
+                    { backgroundColor: theme.surface, borderColor: theme.border },
+                  ]}>
+                  <View style={styles.goalHeader}>
+                    <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
+                      {goal.title}
+                    </Text>
+                    <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
+                      {goal.deadline ? formatIsoDate(goal.deadline) : 'без срока'}
+                    </Text>
+                  </View>
+
+                  <ProgressBar
+                    value={goal.targetAmount > 0 ? goal.savedAmount / goal.targetAmount : 0}
+                  />
+
                   <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                    {goal.deadline ? formatIsoDate(goal.deadline) : 'без срока'}
+                    {formatMoney(goal.savedAmount, goal.currency)} из{' '}
+                    {formatMoney(goal.targetAmount, goal.currency)}
+                    {goal.deadline && daysUntil(goal.deadline) > 0
+                      ? ` · осталось ${daysUntil(goal.deadline)} дн.`
+                      : ''}
                   </Text>
-                </View>
+                </Pressable>
 
-                <ProgressBar
-                  value={goal.targetAmount > 0 ? goal.savedAmount / goal.targetAmount : 0}
-                />
-
-                <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                  {formatMoney(goal.savedAmount, goal.currency)} из{' '}
-                  {formatMoney(goal.targetAmount, goal.currency)}
-                  {goal.deadline && daysUntil(goal.deadline) > 0
-                    ? ` · осталось ${daysUntil(goal.deadline)} дн.`
-                    : ''}
-                </Text>
-              </Pressable>
+                {/* На Главной одна цель, остальные — за этой ссылкой. */}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Открыть все цели"
+                  onPress={() => router.push('/goals')}
+                  style={styles.sectionLink}>
+                  <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
+                    {goals.length > 1 ? `Все цели (${goals.length}) →` : 'Все цели →'}
+                  </Text>
+                </Pressable>
+              </>
             ) : (
               <Pressable
                 accessibilityRole="button"

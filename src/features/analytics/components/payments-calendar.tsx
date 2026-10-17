@@ -119,7 +119,10 @@ const styles = StyleSheet.create({
   day: {
     width: 30,
     height: 30,
-    borderRadius: 15,
+    // Круг, а не квадрат. Большой радиус обрезается до половины стороны, поэтому
+    // форма останется круглой даже если размер когда-нибудь поменяется.
+    borderRadius: 999,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
