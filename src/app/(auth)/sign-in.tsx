@@ -16,6 +16,7 @@ import { TextField } from '@/components/text-field';
 import { sendPasswordReset, signInWithEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
 import { signInWithGoogle } from '@/features/auth/google-sign-in';
+import { useTranslation } from '@/i18n';
 import { env } from '@/lib/env';
 import { radius, spacing, useTheme } from '@/theme';
 
@@ -23,6 +24,7 @@ type PendingAction = 'email' | 'google' | 'reset' | null;
 
 export default function SignInScreen() {
   const theme = useTheme();
+  const { t, language } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState<PendingAction>(null);
@@ -35,7 +37,7 @@ export default function SignInScreen() {
   async function handleEmailSignIn() {
     if (isBusy) return;
     if (!email.trim() || !password) {
-      setError('Введите email и пароль.');
+      setError(t('signIn.error.emptyFields'));
       return;
     }
 
@@ -47,7 +49,7 @@ export default function SignInScreen() {
       // подтверждённый пользователь уйдёт в (app), неподтверждённый — на verify-email.
       await signInWithEmail(email, password);
     } catch (cause) {
-      setError(toAuthErrorMessage(cause));
+      setError(toAuthErrorMessage(cause, language));
     } finally {
       setPending(null);
     }
@@ -61,7 +63,7 @@ export default function SignInScreen() {
     try {
       await signInWithGoogle();
     } catch (cause) {
-      setError(toAuthErrorMessage(cause));
+      setError(toAuthErrorMessage(cause, language));
     } finally {
       setPending(null);
     }
@@ -70,7 +72,7 @@ export default function SignInScreen() {
   async function handlePasswordReset() {
     if (isBusy) return;
     if (!email.trim()) {
-      setError('Введите email — на него придёт письмо для сброса пароля.');
+      setError(t('signIn.error.emailRequired'));
       return;
     }
 
@@ -79,9 +81,9 @@ export default function SignInScreen() {
     setNotice(null);
     try {
       await sendPasswordReset(email);
-      setNotice(`Письмо для сброса пароля отправлено на ${email.trim()}.`);
+      setNotice(t('signIn.resetSent', { email: email.trim() }));
     } catch (cause) {
-      setError(toAuthErrorMessage(cause));
+      setError(toAuthErrorMessage(cause, language));
     } finally {
       setPending(null);
     }
@@ -102,7 +104,7 @@ export default function SignInScreen() {
             </View>
             <Text style={[styles.title, { color: theme.text }]}>FinTracker</Text>
             <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-              Подписки, расходы и цели — в одном месте
+              {t('signIn.tagline')}
             </Text>
           </View>
 
@@ -111,17 +113,16 @@ export default function SignInScreen() {
               <View
                 style={[styles.notice, { backgroundColor: theme.surface, borderColor: theme.danger }]}>
                 <Text style={[styles.noticeTitle, { color: theme.danger }]}>
-                  Проект ещё не подключён к Firebase
+                  {t('signIn.firebaseMissing.title')}
                 </Text>
                 <Text style={[styles.noticeText, { color: theme.textMuted }]}>
-                  Заполните `.env` по образцу `.env.example` и добавьте `google-services.json` —
-                  пошаговая инструкция в docs/00-setup-windows.md.
+                  {t('signIn.firebaseMissing.text')}
                 </Text>
               </View>
             ) : null}
 
             <TextField
-              label="Email"
+              label={t('signIn.emailLabel')}
               value={email}
               onChangeText={setEmail}
               placeholder="you@example.com"
@@ -135,10 +136,10 @@ export default function SignInScreen() {
             />
 
             <TextField
-              label="Пароль"
+              label={t('signIn.passwordLabel')}
               value={password}
               onChangeText={setPassword}
-              placeholder="Минимум 6 символов"
+              placeholder={t('signIn.passwordPlaceholder')}
               secureTextEntry
               autoCapitalize="none"
               autoComplete="current-password"
@@ -154,7 +155,7 @@ export default function SignInScreen() {
               onPress={handlePasswordReset}
               style={styles.linkRight}>
               <Text style={[styles.link, { color: theme.primary }]}>
-                {pending === 'reset' ? 'Отправляем…' : 'Забыли пароль?'}
+                {pending === 'reset' ? t('signIn.forgotPending') : t('signIn.forgot')}
               </Text>
             </Pressable>
 
@@ -173,7 +174,7 @@ export default function SignInScreen() {
             ) : null}
 
             <Button
-              label="Войти"
+              label={t('signIn.submit')}
               loading={pending === 'email'}
               disabled={isBusy}
               onPress={handleEmailSignIn}
@@ -181,12 +182,14 @@ export default function SignInScreen() {
 
             <View style={styles.divider}>
               <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
-              <Text style={[styles.dividerText, { color: theme.textMuted }]}>или</Text>
+              <Text style={[styles.dividerText, { color: theme.textMuted }]}>
+                {t('signIn.divider')}
+              </Text>
               <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
             </View>
 
             <Button
-              label="Войти через Google"
+              label={t('signIn.google')}
               variant="outline"
               loading={pending === 'google'}
               disabled={isBusy || isConfigMissing}
@@ -194,19 +197,21 @@ export default function SignInScreen() {
             />
 
             <View style={styles.footer}>
-              <Text style={[styles.footerText, { color: theme.textMuted }]}>Нет аккаунта?</Text>
+              <Text style={[styles.footerText, { color: theme.textMuted }]}>
+                {t('signIn.noAccount')}
+              </Text>
               <Pressable
                 accessibilityRole="button"
                 disabled={isBusy}
                 onPress={() => router.push('/sign-up')}>
-                <Text style={[styles.link, { color: theme.primary }]}>Создать аккаунт</Text>
+                <Text style={[styles.link, { color: theme.primary }]}>
+                  {t('signIn.createAccount')}
+                </Text>
               </Pressable>
             </View>
           </View>
 
-          <Text style={[styles.legal, { color: theme.textMuted }]}>
-            Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.
-          </Text>
+          <Text style={[styles.legal, { color: theme.textMuted }]}>{t('signIn.legal')}</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
