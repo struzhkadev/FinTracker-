@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import {
   expensesOfMonth,
   incomesOfMonth,
@@ -35,6 +36,7 @@ import { buildMonthSummary } from '@/features/money/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
+import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -60,6 +62,8 @@ export default function BalanceScreen() {
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
   const [kind, setKind] = useState<FilterKind>('all');
   const [category, setCategory] = useState<string | null>(null);
+  /** Операция, о удалении которой спрашиваем подтверждение. */
+  const [pendingDelete, setPendingDelete] = useState<Operation | null>(null);
   const [isEditingBalance, setIsEditingBalance] = useState(false);
 
   // «Сегодня» фиксируем на момент открытия: граница текущего месяца не должна
@@ -162,13 +166,18 @@ export default function BalanceScreen() {
   }
 
   /**
-   * Удаление операции по свайпу — без диалога подтверждения.
+   * Удаление операции — с подтверждением в оформлении приложения.
    *
-   * Свайп влево это уже осознанный жест, а нативное окно выбивалось из
-   * оформления приложения. Серверного ответа не ждём: офлайн запись уходит в
-   * локальную очередь, а строка исчезает из списка сразу — по локальному кэшу.
+   * Свайп просит подтверждение, а не удаляет сразу: случайное касание не должно
+   * стирать запись, которую уже нельзя вернуть. Серверного ответа не ждём:
+   * офлайн запись уходит в локальную очередь, а строка исчезает сразу.
    */
   function handleDelete(operation: Operation) {
+    setPendingDelete(operation);
+  }
+
+  function performDelete(operation: Operation) {
+    setPendingDelete(null);
     if (!uid) return;
 
     const removal =
@@ -291,6 +300,23 @@ export default function BalanceScreen() {
           onSubmit={handleSaveMoney}
         />
       ) : null}
+
+      <ConfirmDialog
+        visible={pendingDelete !== null}
+        title={pendingDelete?.kind === 'income' ? 'Удалить доход?' : 'Удалить расход?'}
+        message={
+          pendingDelete
+            ? `${pendingDelete.title} на ${formatMoney(pendingDelete.amount, currency)}. Запись исчезнет из баланса и из отчётов.`
+            : ''
+        }
+        confirmLabel="Удалить"
+        cancelLabel="Оставить"
+        destructive
+        onConfirm={() => {
+          if (pendingDelete) performDelete(pendingDelete);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </SafeAreaView>
   );
 }

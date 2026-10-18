@@ -32,7 +32,7 @@ const TABS: readonly TabDefinition[] = [
     label: 'Баланс',
     icon: 'wallet',
     href: '/balance',
-    owns: ['/goals', '/add-expense', '/add-income'],
+    owns: ['/goals', '/add-expense', '/add-income', '/edit-expense', '/edit-income'],
   },
   { key: 'analytics', label: 'Аналитика', icon: 'analytics', href: '/analytics' },
   { key: 'home', label: 'Главная', icon: 'home', href: '/' },

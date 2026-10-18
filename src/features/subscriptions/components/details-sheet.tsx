@@ -1,5 +1,7 @@
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { formatFullDate, formatMoney } from '@/lib/format';
 import type { Expense } from '@/features/expenses/types';
 
@@ -107,6 +109,8 @@ export function DetailsSheet({
   onReminderChange,
 }: DetailsSheetProps) {
   const { height: windowHeight } = useWindowDimensions();
+  /** Какой диалог подтверждения открыт: отмена или удаление. */
+  const [pending, setPending] = useState<'cancel' | 'delete' | null>(null);
 
   if (!subscription) return null;
 
@@ -117,32 +121,11 @@ export function DetailsSheet({
   const priceLabel = subscription.period === 'month' ? '/ мес' : '/ год';
 
   function confirmCancel() {
-    const target = subscription;
-    if (!target) return;
-
-    Alert.alert(
-      'Отменить подписку?',
-      `${target.name} останется доступна до ${formatFullDate(target.endsAt)}. ` +
-        'Возврат за текущий оплаченный период сервис обычно не делает.',
-      [
-        { text: 'Оставить', style: 'cancel' },
-        { text: 'Отменить', style: 'destructive', onPress: () => onCancelSubscription(target.id) },
-      ],
-    );
+    setPending('cancel');
   }
 
   function confirmDelete() {
-    const target = subscription;
-    if (!target) return;
-
-    Alert.alert(
-      'Удалить подписку?',
-      `${target.name} исчезнет из списка вместе с историей по ней. Это действие нельзя отменить.`,
-      [
-        { text: 'Оставить', style: 'cancel' },
-        { text: 'Удалить', style: 'destructive', onPress: () => onDeleteSubscription(target.id) },
-      ],
-    );
+    setPending('delete');
   }
 
   return (
@@ -314,6 +297,26 @@ export function DetailsSheet({
             </Pressable>
           </ScrollView>
         </View>
+
+        <ConfirmDialog
+          visible={pending !== null}
+          title={pending === 'delete' ? 'Удалить подписку?' : 'Отменить подписку?'}
+          message={
+            pending === 'delete'
+              ? `${subscription.name} исчезнет из списка вместе с историей по ней. Это действие нельзя отменить.`
+              : `${subscription.name} останется доступна до ${formatFullDate(subscription.endsAt)}. Возврат за текущий оплаченный период сервис обычно не делает.`
+          }
+          confirmLabel={pending === 'delete' ? 'Удалить' : 'Отменить'}
+          cancelLabel="Оставить"
+          destructive
+          onConfirm={() => {
+            const action = pending;
+            setPending(null);
+            if (action === 'delete') onDeleteSubscription(subscription.id);
+            else if (action === 'cancel') onCancelSubscription(subscription.id);
+          }}
+          onCancel={() => setPending(null)}
+        />
       </View>
     </Modal>
   );

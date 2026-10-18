@@ -26,7 +26,7 @@ export const SORT_OPTIONS: readonly { mode: SortMode; label: string }[] = [
 /** Сортировка по умолчанию: ближайшее списание — самое важное на этом экране. */
 export const DEFAULT_SORT: SortMode = 'paymentDate';
 
-export type CategoryFilter = 'all' | SubscriptionCategory;
+export type CategoryFilter = 'all' | SubscriptionCategory | 'archive';
 
 export const CATEGORY_OPTIONS: readonly { value: CategoryFilter; label: string }[] = [
   { value: 'all', label: 'Все' },
@@ -34,6 +34,9 @@ export const CATEGORY_OPTIONS: readonly { value: CategoryFilter; label: string }
   { value: 'software', label: 'Софт' },
   { value: 'health', label: 'Здоровье' },
   { value: 'other', label: 'Другое' },
+  // Архив — не категория, а отдельный срез: сюда попадают отменённые с
+  // закончившимся доступом. Живут отдельно, чтобы не мешать в основном списке.
+  { value: 'archive', label: 'Архив' },
 ];
 
 export const CATEGORY_LABELS: Record<SubscriptionCategory, string> = {
@@ -185,14 +188,26 @@ export function cardLabels(
 
 /**
  * Фильтрация по чипсу категории.
- * `all` возвращает исходный массив как есть — лишняя копия на каждый рендер не нужна.
+ *
+ * `all` и `archive` возвращают исходный массив как есть: архив отбирается по
+ * датам (`isArchived`), а не по категории, и это делает экран.
  */
 export function filterByCategory(
   list: Subscription[],
   category: CategoryFilter,
 ): Subscription[] {
-  if (category === 'all') return list;
+  if (category === 'all' || category === 'archive') return list;
   return list.filter((item) => item.category === category);
+}
+
+/**
+ * Подписка в архиве: отменена, и оплаченный доступ уже закончился.
+ *
+ * В основной список такие не попадают — платить по ним нечего. Но и удалять
+ * их не нужно: история платежей остаётся в расходах.
+ */
+export function isArchived(subscription: Subscription, now: Date): boolean {
+  return subscription.isCancelled && daysBetween(now, subscription.endsAt) < 0;
 }
 
 /** Сравнение по названию: обычное `<` вместо localeCompare — он в Hermes зависит от локали. */

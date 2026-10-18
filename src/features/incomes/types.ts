@@ -41,7 +41,9 @@ export type IncomeCategory = {
 
 export const INCOME_CATEGORIES: IncomeCategory[] = [
   { key: 'salary', name: 'Зарплата', icon: '💼' },
-  { key: 'freelance', name: 'Фриланс', icon: '🧑‍💻' },
+  // Ноутбук, а не «человек за ноутбуком»: та эмодзи занимает 11 байт, а правило
+  // Firestore пускает иконку не длиннее 8 — категория с ней не сохранялась.
+  { key: 'freelance', name: 'Фриланс', icon: '💻' },
   { key: 'gift', name: 'Подарки', icon: '🎁' },
   { key: 'interest', name: 'Проценты и вклады', icon: '📈' },
   { key: 'cashback', name: 'Кэшбэк', icon: '💳' },

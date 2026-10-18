@@ -27,7 +27,6 @@ import {
   incomesOfMonth,
   isSameMonth,
   monthTitle,
-  paymentsForMonth,
   paymentsTotal,
   shiftMonth,
   startOfMonth,
@@ -164,10 +163,38 @@ export default function AnalyticsScreen() {
     [expenses, selectedMonth],
   );
   const averages = useMemo(() => averageChecks(monthExpenses), [monthExpenses]);
-  const payments = useMemo(
-    () => paymentsForMonth(subscriptions, calendarMonth),
-    [subscriptions, calendarMonth],
-  );
+
+  /**
+   * Календарь списаний собирается из журнала расходов, а не из прогноза.
+   *
+   * Закрашенные кружки — реальные списания месяца (записи журнала), обведённые —
+   * те, что ещё предстоят до конца месяца. Итог календаря поэтому совпадает с
+   * цифрой «оплачено + предстоит» в карточке подписок.
+   */
+  const calendarPayments = useMemo(() => {
+    const calendarExpenses = expensesOfMonth(expenses, calendarMonth);
+    const paid = calendarExpenses
+      .filter((expense) => expense.source === 'subscription')
+      .map((expense) => ({
+        id: expense.id,
+        day: expense.spentAt.getDate(),
+        name: expense.comment || expense.categoryName,
+        amount: expense.amount,
+        isProjected: false,
+      }));
+
+    const upcoming = upcomingCharges(subscriptions, now, endOfMonth(calendarMonth)).items.map(
+      (item) => ({
+        id: `upcoming_${item.id}`,
+        day: item.date.getDate(),
+        name: item.name,
+        amount: item.amount,
+        isProjected: true,
+      }),
+    );
+
+    return [...paid, ...upcoming].sort((left, right) => left.day - right.day);
+  }, [expenses, subscriptions, calendarMonth, now]);
 
   const goToMonth = useCallback(
     (offset: number) => {
@@ -452,12 +479,12 @@ export default function AnalyticsScreen() {
           }>
           <PaymentsCalendar
             month={calendarMonth}
-            payments={payments}
+            payments={calendarPayments}
             currency={currency}
             now={now}
             note={
-              payments.length > 0
-                ? `Итого за месяц: ${formatMoney(paymentsTotal(payments), currency)}. Дальнейшие списания рассчитаны по периоду подписки.`
+              calendarPayments.length > 0
+                ? `Итого за месяц: ${formatMoney(paymentsTotal(calendarPayments), currency)}. Закрашенные дни — уже списано, обведённые — предстоит.`
                 : undefined
             }
           />

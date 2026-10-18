@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { ActionDialog } from '@/components/action-dialog';
 import { ProgressBar } from '@/components/progress-bar';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
@@ -71,6 +71,7 @@ export default function HomeScreen() {
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [syncState, setSyncState] = useState<SyncState>('loading');
   const [isFreeSheetOpen, setIsFreeSheetOpen] = useState(false);
+  const [isRecordDialogOpen, setIsRecordDialogOpen] = useState(false);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -274,11 +275,7 @@ export default function HomeScreen() {
   }, [subscriptions, goals, categories, expenses, summary.left, monthlyIncome, currency, now, router]);
 
   function askWhatToRecord() {
-    Alert.alert('Что записать?', 'Откроется форма ввода с выбором даты.', [
-      { text: 'Расход', onPress: () => router.push('/add-expense') },
-      { text: 'Доход', onPress: () => router.push('/add-income') },
-      { text: 'Отмена', style: 'cancel' },
-    ]);
+    setIsRecordDialogOpen(true);
   }
 
   const goal = goals[0] ?? null;
@@ -578,6 +575,17 @@ export default function HomeScreen() {
         free={freeNow}
         summary={summary}
         onClose={() => setIsFreeSheetOpen(false)}
+      />
+
+      <ActionDialog
+        visible={isRecordDialogOpen}
+        title="Что записать?"
+        message="Откроется форма ввода с выбором даты."
+        actions={[
+          { key: 'expense', label: 'Расход', onPress: () => router.push('/add-expense') },
+          { key: 'income', label: 'Доход', onPress: () => router.push('/add-income') },
+        ]}
+        onClose={() => setIsRecordDialogOpen(false)}
       />
 
       {/* Онбординг показывается поверх дашборда, пока в профиле не отмечено,

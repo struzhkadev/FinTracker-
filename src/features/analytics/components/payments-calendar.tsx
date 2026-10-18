@@ -27,7 +27,12 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
   const first = startOfMonth(month);
   const leading = (first.getDay() + 6) % 7;
   const daysInMonth = endOfMonth(month).getDate();
-  const paymentDays = new Set(payments.map((payment) => payment.day));
+  const paidDays = new Set(
+    payments.filter((payment) => !payment.isProjected).map((payment) => payment.day),
+  );
+  const upcomingDays = new Set(
+    payments.filter((payment) => payment.isProjected).map((payment) => payment.day),
+  );
   const isCurrentMonth =
     month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
 
@@ -48,7 +53,8 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
 
       <View style={styles.grid}>
         {cells.map((day, index) => {
-          const hasPayment = day !== null && paymentDays.has(day);
+          const isPaid = day !== null && paidDays.has(day);
+          const isUpcoming = day !== null && upcomingDays.has(day);
           const isToday = isCurrentMonth && day === now.getDate();
 
           return (
@@ -59,13 +65,21 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
                     styles.day,
                     // Сегодня — только обводка, даже если на этот день приходится
                     // списание: залитый круг читался бы как «сегодня оплата».
-                    isToday ? styles.dayToday : hasPayment ? styles.dayPayment : null,
+                    // Оплаченное — залитый круг, предстоящее — обведённый.
+                    isToday
+                      ? styles.dayToday
+                      : isPaid
+                        ? styles.dayPayment
+                        : isUpcoming
+                          ? styles.dayUpcoming
+                          : null,
                   ]}>
                   <Text
                     style={[
                       styles.dayText,
-                      !isToday && hasPayment && styles.dayTextPayment,
+                      !isToday && isPaid && styles.dayTextPayment,
                       isToday && styles.dayTextToday,
+                      !isToday && isUpcoming && styles.dayTextUpcoming,
                     ]}
                     numberOfLines={1}>
                     {day}
@@ -134,6 +148,10 @@ const styles = StyleSheet.create({
   dayPayment: {
     backgroundColor: palette.accent,
   },
+  dayUpcoming: {
+    borderWidth: 2,
+    borderColor: palette.accent,
+  },
   dayToday: {
     borderWidth: 2,
     borderColor: palette.accent,
@@ -143,6 +161,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   dayTextToday: {
+    color: palette.accent,
+    fontWeight: '700',
+  },
+  dayTextUpcoming: {
     color: palette.accent,
     fontWeight: '700',
   },

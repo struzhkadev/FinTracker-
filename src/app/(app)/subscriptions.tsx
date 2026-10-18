@@ -12,8 +12,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuthStore } from '@/store/auth-store';
-import { formatDayAndMonth } from '@/lib/format';
+import { formatDayAndMonth, formatFullDate } from '@/lib/format';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { AddSubscriptionSheet } from '@/features/subscriptions/components/add-subscription-sheet';
 import { CategoryFilterRow } from '@/features/subscriptions/components/category-filter';
 import { DetailsSheet } from '@/features/subscriptions/components/details-sheet';
@@ -25,6 +26,7 @@ import {
   DEFAULT_SORT,
   buildTip,
   filterByCategory,
+  isArchived,
   sortSubscriptions,
   summarize,
   type CategoryFilter,
@@ -80,6 +82,8 @@ export default function SubscriptionsScreen() {
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [sort, setSort] = useState<SortMode>(DEFAULT_SORT);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Подписка, отмену которой подтверждаем. */
+  const [pendingCancel, setPendingCancel] = useState<Subscription | null>(null);
   // Номер открытия формы: 0 — закрыта. Счётчик (а не флаг) нужен, чтобы форма
   // монтировалась заново на каждое открытие и не «запоминала» прошлый ввод.
   const [addSession, setAddSession] = useState(0);
@@ -129,11 +133,19 @@ export default function SubscriptionsScreen() {
   // Сводка считается по всему списку, а не по видимой части: это состояние счёта.
   const summary = useMemo(() => summarize(items), [items]);
 
-  // Видимый список = фильтр → сортировка. Обе функции чистые и не мутируют items.
-  const visible = useMemo(
-    () => sortSubscriptions(filterByCategory(items, category), sort),
-    [items, category, sort],
-  );
+  /**
+   * Видимый список: архив отдельно, остальное — по категории.
+   *
+   * В обычных категориях архивных подписок нет: платить по ним нечего. Чипс
+   * «Архив» показывает ровно их — отменённые, у которых доступ уже закончился.
+   */
+  const visible = useMemo(() => {
+    const inArchive = items.filter((item) => isArchived(item, now));
+    const active = items.filter((item) => !isArchived(item, now));
+    const scoped = category === 'archive' ? inArchive : filterByCategory(active, category);
+
+    return sortSubscriptions(scoped, sort);
+  }, [items, category, sort, now]);
 
   const tip = useMemo(() => buildTip(items, now, CURRENCY), [items, now]);
 
@@ -158,9 +170,9 @@ export default function SubscriptionsScreen() {
   }
 
   function handleCancel(subscription: Subscription) {
-    // Отмена обратима: продление снимет её. Поэтому подтверждение не нужно —
-    // один свайп влево, и подписка отменена.
-    void patch(subscription.id, { isCancelled: true, isPaused: false }, 'отменить подписку');
+    // Спрашиваем подтверждение: свайп легко сделать случайно, а отмена
+    // останавливает списания. Вернуть можно только новой подпиской.
+    setPendingCancel(subscription);
   }
 
   function promptChangeDate(subscription: Subscription) {    Alert.alert(
@@ -292,6 +304,14 @@ export default function SubscriptionsScreen() {
                 </Text>
               ) : null}
             </View>
+          ) : category === 'archive' ? (
+            <View style={styles.stateBlock}>
+              <Text style={styles.stateTitle}>Архив пуст</Text>
+              <Text style={styles.stateText}>
+                Сюда попадают отменённые подписки, у которых закончился оплаченный доступ. Они
+                пропадают из основного списка, но история платежей остаётся в расходах.
+              </Text>
+            </View>
           ) : category === 'all' ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>Пока нет ни одной подписки</Text>
@@ -350,6 +370,30 @@ export default function SubscriptionsScreen() {
         onReminderChange={(id, days: ReminderDays) => {
           void patch(id, { reminderDays: days }, 'сохранить напоминание');
         }}
+      />
+
+      <ConfirmDialog
+        visible={pendingCancel !== null}
+        title="Отменить подписку?"
+        message={
+          pendingCancel
+            ? `${pendingCancel.name}: списаний больше не будет, доступ сохранится до ${formatFullDate(pendingCancel.endsAt)}.`
+            : ''
+        }
+        confirmLabel="Отменить"
+        cancelLabel="Оставить"
+        destructive
+        onConfirm={() => {
+          if (pendingCancel) {
+            void patch(
+              pendingCancel.id,
+              { isCancelled: true, isPaused: false },
+              'отменить подписку',
+            );
+          }
+          setPendingCancel(null);
+        }}
+        onCancel={() => setPendingCancel(null)}
       />
 
       {isAdding ? (
