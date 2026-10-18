@@ -1,11 +1,11 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { weekdayLabels } from '@/i18n/dates';
+import { useTranslation } from '@/i18n';
 import { formatMoney } from '@/lib/format';
 import { palette } from '@/theme/palette';
 
 import { endOfMonth, startOfMonth, type CalendarPayment } from '../logic';
-
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
 
 type PaymentsCalendarProps = {
   month: Date;
@@ -24,6 +24,8 @@ type PaymentsCalendarProps = {
  * считает воскресенье первым — отсюда сдвиг `(day + 6) % 7`.
  */
 export function PaymentsCalendar({ month, payments, currency, now, note }: PaymentsCalendarProps) {
+  const { t, language } = useTranslation();
+  const weekdays = weekdayLabels(language);
   const first = startOfMonth(month);
   const leading = (first.getDay() + 6) % 7;
   const daysInMonth = endOfMonth(month).getDate();
@@ -44,7 +46,7 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
   return (
     <View style={styles.wrapper}>
       <View style={styles.weekdays}>
-        {WEEKDAYS.map((day) => (
+        {weekdays.map((day) => (
           <Text key={day} style={styles.weekday}>
             {day}
           </Text>
@@ -95,16 +97,18 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
         <View style={styles.list}>
           {payments.map((payment) => (
             <View key={payment.id} style={styles.row}>
-              <Text style={styles.dayLabel}>{payment.day}-го</Text>
+              <Text style={styles.dayLabel}>{t('analytics.calendar.day', { day: payment.day })}</Text>
               <Text style={styles.name} numberOfLines={1}>
                 {payment.name}
               </Text>
-              <Text style={styles.amount}>{formatMoney(payment.amount, currency)}</Text>
+              <Text style={styles.amount}>
+                {formatMoney(payment.amount, currency, language)}
+              </Text>
             </View>
           ))}
         </View>
       ) : (
-        <Text style={styles.empty}>В этом месяце списаний нет.</Text>
+        <Text style={styles.empty}>{t('analytics.calendar.empty')}</Text>
       )}
 
       {note ? <Text style={styles.note}>{note}</Text> : null}

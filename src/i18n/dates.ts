@@ -114,7 +114,18 @@ const EN: MonthForms = {
 
 export const MONTHS: Record<Language, MonthForms> = { ru: RU, en: EN };
 
-export type MonthForm = keyof MonthForms;
+/**
+ * Дни недели для сетки календаря. Неделя начинается с понедельника —
+ * так принято в русском и европейском календаре.
+ */
+const WEEKDAYS: Record<Language, string[]> = {
+  ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
+  en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+};
+
+export function weekdayLabels(language: Language): string[] {
+  return WEEKDAYS[language];
+}export type MonthForm = keyof MonthForms;
 
 export function monthName(language: Language, monthIndex: number, form: MonthForm): string {
   return MONTHS[language][form][monthIndex] ?? '';

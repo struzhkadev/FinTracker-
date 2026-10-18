@@ -211,6 +211,10 @@ export const ru = {
   'onboarding.goal.option1y': 'год',
   'onboarding.goal.option2y': '2 года',
   'onboarding.goal.otherDate': 'Другая дата',
+
+  // ── Аналитика ────────────────────────────────────────────────────────────
+  'analytics.calendar.empty': 'В этом месяце списаний нет.',
+  'analytics.calendar.day': '{day}-го',
 } as const;
 
 export type TranslationKey = keyof typeof ru;

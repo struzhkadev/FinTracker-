@@ -199,4 +199,8 @@ export const en: Record<TranslationKey, string> = {
   'onboarding.goal.option1y': '1 year',
   'onboarding.goal.option2y': '2 years',
   'onboarding.goal.otherDate': 'Another date',
+
+  // ── Analytics ────────────────────────────────────────────────────────────
+  'analytics.calendar.empty': 'No charges this month.',
+  'analytics.calendar.day': '{day}',
 };
