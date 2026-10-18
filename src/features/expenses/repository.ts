@@ -50,7 +50,7 @@ function toDate(value: unknown, fallback: Date): Date {
   return fallback;
 }
 
-function toExpense(id: string, data: DocumentData): Expense {
+function toExpense(id: string, data: DocumentData, pending = false): Expense {
   const raw = data as ExpenseDocument;
   const fallback = new Date();
 
@@ -65,6 +65,7 @@ function toExpense(id: string, data: DocumentData): Expense {
     createdAt: raw.createdAt ? toDate(raw.createdAt, fallback) : null,
     source: raw.source === 'subscription' ? 'subscription' : 'manual',
     subscriptionId: raw.subscriptionId ?? null,
+    pending,
   };
 }
 
@@ -85,7 +86,7 @@ export function subscribeToExpenses(
     { includeMetadataChanges: true },
     (snapshot) => {
       const items = snapshot.docs
-        .map((item) => toExpense(item.id, item.data()))
+        .map((item) => toExpense(item.id, item.data(), item.metadata.hasPendingWrites))
         .sort((left, right) => right.spentAt.getTime() - left.spentAt.getTime());
       onData(items);
     },

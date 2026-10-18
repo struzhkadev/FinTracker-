@@ -47,7 +47,7 @@ function toDate(value: unknown, fallback: Date): Date {
   return fallback;
 }
 
-function toIncome(id: string, data: DocumentData): Income {
+function toIncome(id: string, data: DocumentData, pending = false): Income {
   const raw = data as IncomeDocument;
   const fallback = new Date();
 
@@ -60,6 +60,7 @@ function toIncome(id: string, data: DocumentData): Income {
     comment: raw.comment ?? '',
     receivedAt: toDate(raw.receivedAt, fallback),
     createdAt: raw.createdAt ? toDate(raw.createdAt, fallback) : null,
+    pending,
   };
 }
 
@@ -74,7 +75,7 @@ export function subscribeToIncomes(
     { includeMetadataChanges: true },
     (snapshot) => {
       const items = snapshot.docs
-        .map((item) => toIncome(item.id, item.data()))
+        .map((item) => toIncome(item.id, item.data(), item.metadata.hasPendingWrites))
         .sort((left, right) => right.receivedAt.getTime() - left.receivedAt.getTime());
       onData(items);
     },

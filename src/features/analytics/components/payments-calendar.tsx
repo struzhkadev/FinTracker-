@@ -138,10 +138,9 @@ const styles = StyleSheet.create({
   day: {
     width: 30,
     height: 30,
-    // Круг, а не квадрат. Большой радиус обрезается до половины стороны, поэтому
-    // форма останется круглой даже если размер когда-нибудь поменяется.
+    // Большой радиус даёт круг, а `overflow: hidden` был лишним: на Android он
+    // обрезал цифру внутри. Без клипа радиус скругляет фон, а текст остаётся.
     borderRadius: 999,
-    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },

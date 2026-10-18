@@ -26,6 +26,8 @@ export type Operation = {
   icon: string;
   comment: string;
   date: Date;
+  /** Запись ещё не подтверждена сервером — ждёт отправки. */
+  pending: boolean;
 };
 
 export type DayGroup = {
@@ -61,6 +63,7 @@ function fromExpense(expense: Expense): Operation {
     icon: expense.categoryIcon,
     comment: expense.comment,
     date: expense.spentAt,
+    pending: expense.pending,
   };
 }
 
@@ -74,6 +77,7 @@ function fromIncome(income: Income): Operation {
     icon: income.categoryIcon,
     comment: income.comment,
     date: income.receivedAt,
+    pending: income.pending,
   };
 }
 

@@ -5,7 +5,6 @@
  * Так их можно проверять по отдельности, а экран остаётся тонким: он хранит
  * состояние фильтра и сортировки и передаёт его сюда.
  */
-import { addMonths } from '@/features/finance/model';
 import { formatDayAndMonth, formatDays, formatFullDate, formatMoney } from '@/lib/format';
 
 import type {
@@ -79,24 +78,6 @@ export function summarize(list: Subscription[]): { activeCount: number; monthlyT
     activeCount: billable.length,
     monthlyTotal: billable.reduce((sum, item) => sum + monthlyCost(item), 0),
   };
-}
-
-/**
- * Даты после продления.
- *
- * «Продлил» значит «оплатил ещё один период»: прошлый заканчивался в
- * `nextPaymentAt`, поэтому новый период идёт оттуда же, а следующий платёж
- * сдвигается на шаг вперёд. Отмену снимаем — подписка снова действует.
- */
-export function renewalDates(subscription: Subscription): {
-  endsAt: Date;
-  nextPaymentAt: Date;
-  isCancelled: false;
-} {
-  const stepMonths = subscription.period === 'month' ? 1 : 12;
-  const next = addMonths(subscription.nextPaymentAt, stepMonths);
-
-  return { endsAt: next, nextPaymentAt: next, isCancelled: false };
 }
 
 /**

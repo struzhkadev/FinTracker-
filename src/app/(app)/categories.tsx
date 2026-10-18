@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { MessageDialog } from '@/components/message-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { CategorySheet, type CategoryInput } from '@/features/categories/components/category-sheet';
 import {
@@ -74,9 +76,14 @@ export default function CategoriesScreen() {
     );
   }, [categories, kind]);
 
+  /** Ошибка сохранения — своим диалогом, а не системным окном. */
+  const [error, setError] = useState<{ title: string; message: string } | null>(null);
+  /** Категория, удаление которой подтверждаем. */
+  const [pendingDelete, setPendingDelete] = useState<Category | null>(null);
+
   function reportFailure(cause: unknown, action: string) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    Alert.alert(`Не удалось ${action}`, message);
+    setError({ title: `Не удалось ${action}`, message });
   }
 
   function addSuggested(item: { name: string; icon: string }) {
@@ -112,24 +119,17 @@ export default function CategoriesScreen() {
   function handleDelete() {
     if (!uid || !editing) return;
 
-    const target = editing;
-    Alert.alert(
-      'Удалить категорию?',
-      `«${target.name}» пропадёт из выбора, но уже внесённые записи сохранят её название.`,
-      [
-        { text: 'Оставить', style: 'cancel' },
-        {
-          text: 'Удалить',
-          style: 'destructive',
-          onPress: () => {
-            void deleteCategory(uid, target.id).catch((cause: unknown) =>
-              reportFailure(cause, 'удалить категорию'),
-            );
-            closeSheet();
-          },
-        },
-      ],
+    setPendingDelete(editing);
+  }
+
+  function performDelete(category: Category) {
+    setPendingDelete(null);
+    if (!uid) return;
+
+    void deleteCategory(uid, category.id).catch((cause: unknown) =>
+      reportFailure(cause, 'удалить категорию'),
     );
+    closeSheet();
   }
 
   return (
@@ -238,6 +238,30 @@ export default function CategoriesScreen() {
           onDelete={handleDelete}
         />
       ) : null}
+
+      <ConfirmDialog
+        visible={pendingDelete !== null}
+        title="Удалить категорию?"
+        message={
+          pendingDelete
+            ? `«${pendingDelete.name}» пропадёт из выбора, но уже внесённые записи сохранят её название.`
+            : ''
+        }
+        confirmLabel="Удалить"
+        cancelLabel="Оставить"
+        destructive
+        onConfirm={() => {
+          if (pendingDelete) performDelete(pendingDelete);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
+
+      <MessageDialog
+        visible={error !== null}
+        title={error?.title ?? ''}
+        message={error?.message ?? ''}
+        onClose={() => setError(null)}
+      />
     </SafeAreaView>
   );
 }

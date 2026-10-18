@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { MessageDialog } from '@/components/message-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { ProgressBar } from '@/components/progress-bar';
 import {
@@ -64,9 +66,14 @@ export default function GoalsScreen() {
     0,
   );
 
+  /** Ошибка сохранения — своим диалогом, а не системным окном. */
+  const [error, setError] = useState<{ title: string; message: string } | null>(null);
+  /** Цель, удаление которой подтверждаем. */
+  const [pendingDelete, setPendingDelete] = useState<Goal | null>(null);
+
   function reportFailure(cause: unknown, action: string) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    Alert.alert(`Не удалось ${action}`, message);
+    setError({ title: `Не удалось ${action}`, message });
   }
 
   function closeSheet() {
@@ -108,20 +115,18 @@ export default function GoalsScreen() {
   function handleDelete() {
     if (!uid || !selected) return;
 
-    const target = selected;
-    Alert.alert('Удалить цель?', `«${target.title}» и её накопления исчезнут.`, [
-      { text: 'Оставить', style: 'cancel' },
-      {
-        text: 'Удалить',
-        style: 'destructive',
-        onPress: () => {
-          void deleteGoal(uid, target.id).catch((cause: unknown) =>
-            reportFailure(cause, 'удалить цель'),
-          );
-          closeSheet();
-        },
-      },
-    ]);
+    // Спрашиваем подтверждение своим окном: удаление необратимо.
+    setPendingDelete(selected);
+  }
+
+  function performDelete(goal: Goal) {
+    setPendingDelete(null);
+    if (!uid) return;
+
+    void deleteGoal(uid, goal.id).catch((cause: unknown) =>
+      reportFailure(cause, 'удалить цель'),
+    );
+    closeSheet();
   }
 
   return (
@@ -204,6 +209,28 @@ export default function GoalsScreen() {
           onDelete={handleDelete}
         />
       ) : null}
+
+      <ConfirmDialog
+        visible={pendingDelete !== null}
+        title="Удалить цель?"
+        message={
+          pendingDelete ? `«${pendingDelete.title}» и её накопления исчезнут.` : ''
+        }
+        confirmLabel="Удалить"
+        cancelLabel="Оставить"
+        destructive
+        onConfirm={() => {
+          if (pendingDelete) performDelete(pendingDelete);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
+
+      <MessageDialog
+        visible={error !== null}
+        title={error?.title ?? ''}
+        message={error?.message ?? ''}
+        onClose={() => setError(null)}
+      />
     </SafeAreaView>
   );
 }

@@ -21,6 +21,8 @@ export type Income = {
   /** Когда доход получен. */
   receivedAt: Date;
   createdAt: Date | null;
+  /** Сохранено локально и ждёт отправки на сервер (офлайн). */
+  pending: boolean;
 };
 
 /** Данные из формы добавления. */

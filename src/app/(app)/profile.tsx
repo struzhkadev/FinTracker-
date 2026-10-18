@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { TabIcon, type TabIconName } from '@/components/tab-icons';
 import { signOut } from '@/features/auth/google-sign-in';
+import { subscribeToUserProfile } from '@/features/user/user-document';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -123,6 +125,19 @@ export default function ProfileScreen() {
     goals: true,
   });
   const [isSigningOut, setIsSigningOut] = useState(false);
+  /** Спрашиваем подтверждение выхода своим окном, а не системным. */
+  const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
+  /** Состояние связи с базой: онлайн или данные из локального кэша. */
+  const [syncState, setSyncState] = useState<'loading' | 'online' | 'offline'>('loading');
+
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) return;
+
+    return subscribeToUserProfile(uid, (snapshot) => {
+      setSyncState(!snapshot.profile ? 'loading' : snapshot.fromCache ? 'offline' : 'online');
+    });
+  }, [user?.uid]);
 
   const displayName = user?.displayName ?? 'Пользователь';
   const email = user?.email ?? '—';
@@ -135,21 +150,17 @@ export default function ProfileScreen() {
   }
 
   function confirmSignOut() {
-    Alert.alert('Выйти из аккаунта?', 'Сессия завершится, придётся входить заново.', [
-      { text: 'Остаться', style: 'cancel' },
-      {
-        text: 'Выйти',
-        style: 'destructive',
-        onPress: async () => {
-          setIsSigningOut(true);
-          try {
-            await signOut();
-          } finally {
-            setIsSigningOut(false);
-          }
-        },
-      },
-    ]);
+    setIsConfirmingSignOut(true);
+  }
+
+  async function performSignOut() {
+    setIsConfirmingSignOut(false);
+    setIsSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setIsSigningOut(false);
+    }
   }
 
   return (
@@ -291,7 +302,44 @@ export default function ProfileScreen() {
           </View>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
+        {/* Состояние связи с базой: служебная деталь, ей место в настройках,
+            а не на главном экране. */}
+        <View style={styles.syncRow}>
+          <View
+            style={[
+              styles.syncDot,
+              {
+                backgroundColor:
+                  syncState === 'online'
+                    ? palette.success
+                    : syncState === 'offline'
+                      ? palette.warning
+                      : palette.textMuted,
+              },
+            ]}
+          />
+          <Text style={styles.syncText}>
+            {syncState === 'online'
+              ? 'Онлайн-режим: профиль синхронизирован с БД'
+              : syncState === 'offline'
+                ? 'Оффлайн-режим: показан локальный кэш'
+                : 'Читаем профиль…'}
+          </Text>
+        </View>
       </ScrollView>
+
+      <ConfirmDialog
+        visible={isConfirmingSignOut}
+        title="Выйти из аккаунта?"
+        message="Сессия завершится, придётся входить заново."
+        confirmLabel="Выйти"
+        cancelLabel="Остаться"
+        destructive
+        onConfirm={() => {
+          void performSignOut();
+        }}
+        onCancel={() => setIsConfirmingSignOut(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -300,6 +348,24 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: palette.background,
+  },
+  syncRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  syncDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  syncText: {
+    flex: 1,
+    color: palette.textMuted,
+    fontSize: 12,
   },
   content: {
     paddingHorizontal: 20,

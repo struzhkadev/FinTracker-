@@ -42,8 +42,6 @@ import { formatAmount, formatDayAndMonth, formatDays, formatMoney, formatSignedM
 import { useAuthStore } from '@/store/auth-store';
 import { radius, spacing, useTheme } from '@/theme';
 
-type SyncState = 'loading' | 'synced' | 'offline';
-
 /** Пункт блока «Требует внимания»: текст, иконка и куда ведёт. */
 type AttentionItem = {
   key: string;
@@ -69,7 +67,6 @@ export default function HomeScreen() {
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
-  const [syncState, setSyncState] = useState<SyncState>('loading');
   const [isFreeSheetOpen, setIsFreeSheetOpen] = useState(false);
   const [isRecordDialogOpen, setIsRecordDialogOpen] = useState(false);
 
@@ -89,7 +86,6 @@ export default function HomeScreen() {
     const unsubscribe = subscribeToUserProfile(currentUser.uid, (snapshot) => {
       setProfile(snapshot.profile);
       setHasLoadedProfile(true);
-      setSyncState(snapshot.profile ? (snapshot.fromCache ? 'offline' : 'synced') : 'loading');
     });
 
     // Документ создаём параллельно и показ не блокируем: на первом входе без
@@ -298,19 +294,6 @@ export default function HomeScreen() {
       ).slice(0, 2),
     [subscriptions],
   );
-
-  const syncLabel =
-    syncState === 'loading'
-      ? 'Читаем профиль…'
-      : syncState === 'synced'
-        ? 'Профиль синхронизирован с Firestore'
-        : 'Офлайн-режим: показан локальный кэш';
-  const syncColor =
-    syncState === 'synced'
-      ? theme.success
-      : syncState === 'offline'
-        ? theme.primary
-        : theme.textMuted;
 
   // Пока не пришёл ни один снимок профиля, показывать нечего: иначе на секунду
   // мелькнёт дашборд, а поверх него появится онбординг.
@@ -541,6 +524,7 @@ export default function HomeScreen() {
                       {formatSignedMoney(
                         operation.kind === 'income' ? operation.amount : -operation.amount,
                       )}
+                      {operation.pending ? ' ⏳' : ''}
                     </Text>
                   </Pressable>
                 ))}
@@ -556,13 +540,6 @@ export default function HomeScreen() {
               </Pressable>
             </Section>
           ) : null}
-
-          {/* Состояние синхронизации — служебная деталь, одной строкой. Выход из
-              аккаунта живёт в Профиле. */}
-          <View style={styles.syncRow}>
-            <View style={[styles.syncDot, { backgroundColor: syncColor }]} />
-            <Text style={[styles.syncText, { color: theme.textMuted }]}>{syncLabel}</Text>
-          </View>
         </ScrollView>
       </Screen>
 

@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -15,6 +14,8 @@ import { useAuthStore } from '@/store/auth-store';
 import { formatDayAndMonth, formatFullDate } from '@/lib/format';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { ActionDialog } from '@/components/action-dialog';
+import { MessageDialog } from '@/components/message-dialog';
 import { AddSubscriptionSheet } from '@/features/subscriptions/components/add-subscription-sheet';
 import { CategoryFilterRow } from '@/features/subscriptions/components/category-filter';
 import { DetailsSheet } from '@/features/subscriptions/components/details-sheet';
@@ -155,9 +156,16 @@ export default function SubscriptionsScreen() {
 
   const appearKey = `${category}:${sort}`;
 
+  /** Ошибка сохранения — своим диалогом, а не системным окном. */
+  const [error, setError] = useState<{ title: string; message: string } | null>(null);
+  /** Подписка, дату которой переносим. */
+  const [pendingShift, setPendingShift] = useState<Subscription | null>(null);
+  /** Справка «как считается совет». */
+  const [isTipInfoOpen, setIsTipInfoOpen] = useState(false);
+
   function reportFailure(cause: unknown, action: string) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    Alert.alert(`Не удалось ${action}`, message);
+    setError({ title: `Не удалось ${action}`, message });
   }
 
   async function patch(id: string, changes: SubscriptionPatch, action: string) {
@@ -175,23 +183,17 @@ export default function SubscriptionsScreen() {
     setPendingCancel(subscription);
   }
 
-  function promptChangeDate(subscription: Subscription) {    Alert.alert(
-      'Изменить дату списания',
-      `${subscription.name}: сейчас списание ${formatDayAndMonth(subscription.nextPaymentAt)}. Перенести?`,
-      [
-        { text: 'Отмена', style: 'cancel' },
-        ...DATE_SHIFT_OPTIONS.map((days) => ({
-          text: `На ${days} ${days === 3 ? 'дня' : 'дней'}`,
-          onPress: () => {
-            const nextPaymentAt = new Date(subscription.nextPaymentAt);
-            nextPaymentAt.setDate(nextPaymentAt.getDate() + days);
-            const endsAt = new Date(subscription.endsAt);
-            endsAt.setDate(endsAt.getDate() + days);
-            void patch(subscription.id, { nextPaymentAt, endsAt }, 'перенести дату');
-          },
-        })),
-      ],
-    );
+  function promptChangeDate(subscription: Subscription) {
+    setPendingShift(subscription);
+  }
+
+  function shiftDate(subscription: Subscription, days: number) {
+    const nextPaymentAt = new Date(subscription.nextPaymentAt);
+    nextPaymentAt.setDate(nextPaymentAt.getDate() + days);
+    const endsAt = new Date(subscription.endsAt);
+    endsAt.setDate(endsAt.getDate() + days);
+    setPendingShift(null);
+    void patch(subscription.id, { nextPaymentAt, endsAt }, 'перенести дату');
   }
 
   const isAdding = addSession > 0;
@@ -207,12 +209,7 @@ export default function SubscriptionsScreen() {
   }
 
   function showTipDetails() {
-    Alert.alert(
-      'Как считается совет',
-      'Приложение ищет категорию с наибольшим числом платных подписок и предлагает отказаться ' +
-        'от самой дешёвой из них — это самая безболезненная экономия. Годовая сумма — это её ' +
-        'месячная стоимость × 12.',
-    );
+    setIsTipInfoOpen(true);
   }
 
   const hasItems = items.length > 0;
@@ -394,6 +391,42 @@ export default function SubscriptionsScreen() {
           setPendingCancel(null);
         }}
         onCancel={() => setPendingCancel(null)}
+      />
+
+      <ActionDialog
+        visible={pendingShift !== null}
+        title="Изменить дату списания"
+        message={
+          pendingShift
+            ? `${pendingShift.name}: сейчас списание ${formatDayAndMonth(pendingShift.nextPaymentAt)}. Перенести?`
+            : ''
+        }
+        actions={DATE_SHIFT_OPTIONS.map((days) => ({
+          key: `shift_${days}`,
+          label: `На ${days} ${days === 3 ? 'дня' : 'дней'}`,
+          onPress: () => {
+            if (pendingShift) shiftDate(pendingShift, days);
+          },
+        }))}
+        onClose={() => setPendingShift(null)}
+      />
+
+      <MessageDialog
+        visible={isTipInfoOpen}
+        title="Как считается совет"
+        message={
+          'Приложение ищет категорию с наибольшим числом платных подписок и предлагает отказаться ' +
+          'от самой дешёвой из них — это самая безболезненная экономия. Годовая сумма — это её ' +
+          'месячная стоимость × 12.'
+        }
+        onClose={() => setIsTipInfoOpen(false)}
+      />
+
+      <MessageDialog
+        visible={error !== null}
+        title={error?.title ?? ''}
+        message={error?.message ?? ''}
+        onClose={() => setError(null)}
       />
 
       {isAdding ? (

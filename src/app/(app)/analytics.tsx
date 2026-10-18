@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MessageDialog } from '@/components/message-dialog';
 import { BAR_COLORS, BarList } from '@/features/analytics/components/bar-list';
 import { MonthBars } from '@/features/analytics/components/month-bars';
 import { PaymentsCalendar } from '@/features/analytics/components/payments-calendar';
@@ -62,6 +55,8 @@ export default function AnalyticsScreen() {
   const [currency, setCurrency] = useState('BYN');
   const [income, setIncome] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
+  /** Текст ошибки выгрузки — показывается своим диалогом, а не системным. */
+  const [shareError, setShareError] = useState<string | null>(null);
   // Календарь листается отдельно от отчётов: списания нужно смотреть и вперёд,
   // а расходы в будущем месяце показывать нечего.
   const [calendarMonth, setCalendarMonth] = useState(() => startOfMonth(new Date()));
@@ -216,7 +211,7 @@ export default function AnalyticsScreen() {
         message: csv,
       });
     } catch {
-      Alert.alert('Не удалось поделиться', 'Попробуйте ещё раз.');
+      setShareError('Не удалось поделиться отчётом. Попробуйте ещё раз.');
     }
   }, [monthExpenses, selectedMonth, currency, subscriptionsMonthly]);
 
@@ -510,6 +505,13 @@ export default function AnalyticsScreen() {
           </Pressable>
         </SectionCard>
       </ScrollView>
+
+      <MessageDialog
+        visible={shareError !== null}
+        title="Не удалось поделиться"
+        message={shareError ?? ''}
+        onClose={() => setShareError(null)}
+      />
     </SafeAreaView>
   );
 }

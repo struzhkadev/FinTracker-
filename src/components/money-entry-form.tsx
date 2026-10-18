@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSheet } from '@/components/calendar-sheet';
+import { MessageDialog } from '@/components/message-dialog';
 import { formatAmount, formatDayAndMonth, parseMoney } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -124,6 +124,8 @@ export function MoneyEntryForm({
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Текст ошибки для модального окна: форма при этом остаётся заполненной. */
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const parsedAmount = parseMoney(amount);
   const customCategory = useMemo(() => {
@@ -147,28 +149,31 @@ export function MoneyEntryForm({
     return new Date(today.getFullYear(), today.getMonth(), today.getDate() - option.daysAgo, 12);
   }, [customDate, dateKey]);
 
-  async function handleSave() {
+  function handleSave() {
     if (!canSave || parsedAmount === null || !selectedCategory) return;
 
     setIsSaving(true);
     setError(null);
-    try {
-      await onSubmit({
-        amount: parsedAmount,
-        categoryId: selectedCategory.id,
-        categoryName: selectedCategory.name,
-        categoryIcon: selectedCategory.icon,
-        comment,
-        date: selectedDate,
-      });
-    } catch (cause) {
-      // Firestore применяет запись локально, поэтому ошибку доступа видно
-      // только здесь — молчать о ней нельзя.
+
+    // Не ждём ответа сервера. Firestore завершает промис setDoc только после
+    // подтверждения: без сети запись остаётся в локальной очереди, промис не
+    // завершается — и окно висело бы на «Сохраняем…» вечно. Запись уже
+    // применена локально, поэтому закрываем форму сразу, а ошибку доступа
+    // (если она придёт позже) показываем диалогом.
+    void onSubmit({
+      amount: parsedAmount,
+      categoryId: selectedCategory.id,
+      categoryName: selectedCategory.name,
+      categoryIcon: selectedCategory.icon,
+      comment,
+      date: selectedDate,
+    }).catch((cause: unknown) => {
       const message = cause instanceof Error ? cause.message : 'Не удалось сохранить запись.';
-      setError(message);
-      Alert.alert('Запись не сохранена', message);
-      setIsSaving(false);
-    }
+      setSaveError(message);
+    });
+
+    setIsSaving(false);
+    router.back();
   }
 
   return (
@@ -369,6 +374,13 @@ export function MoneyEntryForm({
           }}
         />
       ) : null}
+
+      <MessageDialog
+        visible={saveError !== null}
+        title="Запись не сохранена"
+        message={saveError ?? ''}
+        onClose={() => setSaveError(null)}
+      />
     </SafeAreaView>
   );
 }

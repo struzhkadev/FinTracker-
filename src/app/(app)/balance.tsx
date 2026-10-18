@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { MessageDialog } from '@/components/message-dialog';
 import {
   expensesOfMonth,
   incomesOfMonth,
@@ -149,9 +150,12 @@ export default function BalanceScreen() {
   const isCurrentMonth = isSameMonth(selectedMonth, now);
   const hasAnyOperations = expenses.length > 0 || incomes.length > 0;
 
+  /** Ошибка сохранения — показывается своим диалогом, а не системным окном. */
+  const [error, setError] = useState<{ title: string; message: string } | null>(null);
+
   function reportFailure(cause: unknown, action: string) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    Alert.alert(`Не удалось ${action}`, message);
+    setError({ title: `Не удалось ${action}`, message });
   }
 
   function goToMonth(delta: number) {
@@ -316,6 +320,13 @@ export default function BalanceScreen() {
           if (pendingDelete) performDelete(pendingDelete);
         }}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      <MessageDialog
+        visible={error !== null}
+        title={error?.title ?? ''}
+        message={error?.message ?? ''}
+        onClose={() => setError(null)}
       />
     </SafeAreaView>
   );

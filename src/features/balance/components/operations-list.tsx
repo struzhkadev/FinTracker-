@@ -103,6 +103,9 @@ function OperationRow({
           ) : null}
         </View>
 
+        {/* Запись, которая ещё не ушла на сервер: офлайн она сохранена локально. */}
+        {operation.pending ? <Text style={styles.pendingIcon}>⏳</Text> : null}
+
         <Text
           style={[
             styles.rowAmount,
@@ -188,6 +191,9 @@ const styles = StyleSheet.create({
   rowAmount: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  pendingIcon: {
+    fontSize: 14,
   },
   action: {
     width: ACTION_WIDTH,
