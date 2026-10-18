@@ -24,6 +24,7 @@ import {
   type StepKey,
 } from '@/features/onboarding/types';
 import { parseAmount, parseMoney } from '@/lib/format';
+import { useTranslation } from '@/i18n';
 import { spacing, useTheme } from '@/theme';
 
 /** Собирает черновик онбординга в то, что уйдёт в Firestore. */
@@ -78,6 +79,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
   const [state, setState] = useState<OnboardingState>(INITIAL_ONBOARDING_STATE);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { t } = useTranslation();
 
   const step = ONBOARDING_STEPS[stepIndex];
   const isFirstStep = stepIndex === 0;
@@ -122,11 +124,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
       // Закрывать онбординг вручную не нужно: подписка на users/{uid} увидит
       // onboardingCompleted: true, и главный экран уберёт этот оверлей.
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Не удалось сохранить данные. Проверьте соединение и попробуйте ещё раз.',
-      );
+      setError(cause instanceof Error ? cause.message : t('onboarding.saveError'));
       setIsSubmitting(false);
     }
   }
@@ -143,25 +141,25 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
       case 'income':
         return (
           <StepAmount
-            title="Месячный доход"
-            subtitle="Поможет считать, сколько можно потратить, и строить прогнозы."
+            title={t('onboarding.income.title')}
+            subtitle={t('onboarding.income.subtitle')}
             placeholder="2000"
             value={state.monthlyIncome}
             onChange={(monthlyIncome) => update('monthlyIncome', monthlyIncome)}
             currency={state.currency}
-            hint="Можно оставить пустым — заполните позже."
+            hint={t('onboarding.income.hint')}
           />
         );
       case 'balance':
         return (
           <StepAmount
-            title="Текущий баланс"
-            subtitle="Сколько денег у вас сейчас. Пригодится для остатка до конца месяца."
+            title={t('onboarding.balance.title')}
+            subtitle={t('onboarding.balance.subtitle')}
             placeholder="500"
             value={state.currentBalance}
             onChange={(currentBalance) => update('currentBalance', currentBalance)}
             currency={state.currency}
-            hint="Можно оставить пустым — заполните позже."
+            hint={t('onboarding.balance.hint')}
           />
         );
       case 'categories':
@@ -190,7 +188,10 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.progress}>
             <Text style={[styles.progressLabel, { color: theme.textMuted }]}>
-              Шаг {stepIndex + 1} из {ONBOARDING_STEPS.length}
+              {t('onboarding.step', {
+                current: stepIndex + 1,
+                total: ONBOARDING_STEPS.length,
+              })}
             </Text>
             <ProgressBar value={(stepIndex + 1) / ONBOARDING_STEPS.length} />
           </View>
@@ -217,14 +218,16 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
                 disabled={isSubmitting}
                 onPress={skipStep}
                 style={styles.skip}>
-                <Text style={[styles.skipText, { color: theme.primary }]}>Пропустить</Text>
+                <Text style={[styles.skipText, { color: theme.primary }]}>
+                  {t('onboarding.skip')}
+                </Text>
               </Pressable>
             ) : null}
 
             <View style={styles.buttons}>
               {!isFirstStep ? (
                 <Button
-                  label="Назад"
+                  label={t('onboarding.back')}
                   variant="outline"
                   disabled={isSubmitting}
                   onPress={goBack}
@@ -233,7 +236,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
               ) : null}
 
               <Button
-                label={isLastStep ? 'Готово' : 'Далее'}
+                label={isLastStep ? t('onboarding.done') : t('onboarding.next')}
                 loading={isSubmitting}
                 onPress={isLastStep ? () => void handleFinish() : goNext}
                 style={styles.button}

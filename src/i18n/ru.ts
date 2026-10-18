@@ -199,10 +199,10 @@ export const ru = {
   'onboarding.goal.amountLabel': 'Сколько нужно накопить, {symbol}',
   'onboarding.goal.deadlineLabel': 'Срок',
   'onboarding.goal.dueTo': 'Накопить к {date}',
-  'onboarding.goal.option3m': '3 месяца',
-  'onboarding.goal.option6m': 'полгода',
+  'onboarding.goal.option3m': '3 месяца',  'onboarding.goal.option6m': 'полгода',
   'onboarding.goal.option1y': 'год',
   'onboarding.goal.option2y': '2 года',
+  'onboarding.goal.otherDate': 'Другая дата',
 } as const;
 
 export type TranslationKey = keyof typeof ru;

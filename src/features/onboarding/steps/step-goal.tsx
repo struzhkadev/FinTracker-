@@ -6,8 +6,10 @@ import { Chip } from '@/components/chip';
 import { TextField } from '@/components/text-field';
 import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
 import { findCurrency } from '@/features/finance/currencies';
-import { addMonths, formatIsoDate, toIsoDate } from '@/features/finance/model';
+import { addMonths, toIsoDate } from '@/features/finance/model';
 import { GOAL_DEADLINE_OPTIONS, type GoalDraft } from '@/features/onboarding/types';
+import { useTranslation } from '@/i18n';
+import { formatFullDate } from '@/lib/format';
 import { spacing, useTheme } from '@/theme';
 
 type StepGoalProps = {
@@ -19,6 +21,7 @@ type StepGoalProps = {
 /** Шаг 5: первая цель накоплений. */
 export function StepGoal({ value, onChange, currency }: StepGoalProps) {
   const theme = useTheme();
+  const { t, language } = useTranslation();
   const symbol = findCurrency(currency)?.symbol ?? currency;
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
@@ -34,18 +37,18 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
 
   return (
     <StepShell
-      title="Первая цель"
-      subtitle="На что копите? На главном экране появится прогресс-бар.">
+      title={t('onboarding.goal.title')}
+      subtitle={t('onboarding.goal.subtitle')}>
       <TextField
-        label="Название"
+        label={t('onboarding.goal.nameLabel')}
         value={value.title}
         onChangeText={(title) => onChange({ ...value, title })}
-        placeholder="Например, Отпуск"
+        placeholder={t('onboarding.goal.namePlaceholder')}
         returnKeyType="next"
       />
 
       <TextField
-        label={`Сколько нужно накопить, ${symbol}`}
+        label={t('onboarding.goal.amountLabel', { symbol })}
         value={value.targetAmount}
         onChangeText={(targetAmount) => onChange({ ...value, targetAmount })}
         placeholder="3000"
@@ -54,12 +57,12 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
       />
 
       <View style={styles.group}>
-        <StepLabel>Срок</StepLabel>
+        <StepLabel>{t('onboarding.goal.deadlineLabel')}</StepLabel>
         <View style={styles.chips}>
           {options.map((option) => (
             <Chip
               key={option.months}
-              label={option.label}
+              label={t(option.labelKey)}
               selected={value.deadline === option.deadline}
               onPress={() => onChange({ ...value, deadline: option.deadline })}
             />
@@ -67,14 +70,20 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
 
           {/* Свой срок: календарь на JS, чтобы не тянуть нативный модуль. */}
           <Chip
-            label={isPreset ? '📅 Другая дата' : `📅 ${formatIsoDate(value.deadline)}`}
+            label={
+              isPreset
+                ? `📅 ${t('onboarding.goal.otherDate')}`
+                : `📅 ${formatFullDate(fromIsoDate(value.deadline, today), language)}`
+            }
             selected={!isPreset}
             onPress={() => setIsCalendarOpen(true)}
           />
         </View>
 
         <Text style={[styles.hint, { color: theme.textMuted }]}>
-          Накопить к {formatIsoDate(value.deadline)}
+          {t('onboarding.goal.dueTo', {
+            date: formatFullDate(fromIsoDate(value.deadline, today), language),
+          })}
         </Text>
       </View>
 

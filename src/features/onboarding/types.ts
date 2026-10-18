@@ -48,11 +48,11 @@ export const INITIAL_ONBOARDING_STATE: OnboardingState = {
 };
 
 export const GOAL_DEADLINE_OPTIONS = [
-  { months: 3, label: '3 месяца' },
-  { months: 6, label: 'полгода' },
-  { months: 12, label: 'год' },
-  { months: 24, label: '2 года' },
-];
+  { months: 3, labelKey: 'onboarding.goal.option3m' },
+  { months: 6, labelKey: 'onboarding.goal.option6m' },
+  { months: 12, labelKey: 'onboarding.goal.option1y' },
+  { months: 24, labelKey: 'onboarding.goal.option2y' },
+] as const;
 
 export type StepKey = 'currency' | 'income' | 'balance' | 'categories' | 'goal';
 
