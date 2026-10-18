@@ -13,6 +13,14 @@ export const en: Record<TranslationKey, string> = {
   'common.cancel': 'Stay',
   'common.soon': 'soon',
   'common.viewer': 'User',
+  'common.comment': 'Comment',
+  'common.when': 'When',
+  'common.saving': 'Saving…',
+  'common.saveError': 'Could not save the record.',
+  'common.saveErrorTitle': 'Record not saved',
+  'date.today': 'Today',
+  'date.yesterday': 'Yesterday',
+  'date.beforeYesterday': 'Two days ago',
 
   // ── Bottom navigation ────────────────────────────────────────────────────
   'tabs.balance': 'Balance',

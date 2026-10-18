@@ -17,6 +17,14 @@ export const ru = {
   'common.cancel': 'Остаться',
   'common.soon': 'скоро',
   'common.viewer': 'Пользователь',
+  'common.comment': 'Комментарий',
+  'common.when': 'Когда',
+  'common.saving': 'Сохраняем…',
+  'common.saveError': 'Не удалось сохранить запись.',
+  'common.saveErrorTitle': 'Запись не сохранена',
+  'date.today': 'Сегодня',
+  'date.yesterday': 'Вчера',
+  'date.beforeYesterday': 'Позавчера',
 
   // ── Нижняя навигация ─────────────────────────────────────────────────────
   'tabs.balance': 'Баланс',
