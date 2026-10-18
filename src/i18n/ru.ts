@@ -266,6 +266,10 @@ export const ru = {
   'home.expense': 'Расход',
   'home.income': 'Доход',
   'common.goals': 'Цели',
+
+  // ── Подписки ─────────────────────────────────────────────────────────────
+  'subscriptions.activeCount': 'Активных подписок:',
+  'subscriptions.monthlyTotal': 'Общие расходы в месяц:',
 } as const;
 
 export type TranslationKey = keyof typeof ru;

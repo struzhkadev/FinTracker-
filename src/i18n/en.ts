@@ -254,4 +254,8 @@ export const en: Record<TranslationKey, string> = {
   'home.expense': 'Expense',
   'home.income': 'Income',
   'common.goals': 'Goals',
+
+  // ── Subscriptions ────────────────────────────────────────────────────────
+  'subscriptions.activeCount': 'Active subscriptions:',
+  'subscriptions.monthlyTotal': 'Total per month:',
 };

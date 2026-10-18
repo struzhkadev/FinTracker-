@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { formatMoney } from '@/lib/format';
+import { useTranslation } from '@/i18n';
 
 import { palette, radii } from '../palette';
 import { CalendarIcon } from './icons';
@@ -18,6 +19,8 @@ type SummaryCardProps = {
  * а не результат фильтрации.
  */
 export function SummaryCard({ activeCount, monthlyTotal, currency }: SummaryCardProps) {
+  const { t, language } = useTranslation();
+
   return (
     <View style={styles.card}>
       <View style={styles.icon}>
@@ -25,16 +28,16 @@ export function SummaryCard({ activeCount, monthlyTotal, currency }: SummaryCard
       </View>
 
       <View style={styles.column}>
-        <Text style={styles.label}>Активных подписок:</Text>
+        <Text style={styles.label}>{t('subscriptions.activeCount')}</Text>
         <Text style={styles.count}>{activeCount}</Text>
       </View>
 
       <View style={styles.divider} />
 
       <View style={[styles.column, styles.columnWide]}>
-        <Text style={styles.label}>Общие расходы в месяц:</Text>
+        <Text style={styles.label}>{t('subscriptions.monthlyTotal')}</Text>
         <Text style={styles.total} numberOfLines={2}>
-          {formatMoney(monthlyTotal, currency)}
+          {formatMoney(monthlyTotal, currency, language)}
         </Text>
       </View>
     </View>
