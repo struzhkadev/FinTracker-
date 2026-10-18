@@ -15,6 +15,7 @@ import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { signUpWithEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
+import { useTranslation } from '@/i18n';
 import { spacing, useTheme } from '@/theme';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -22,6 +23,7 @@ const MIN_PASSWORD_LENGTH = 6;
 
 export default function SignUpScreen() {
   const theme = useTheme();
+  const { t, language } = useTranslation();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -30,12 +32,12 @@ export default function SignUpScreen() {
   const [error, setError] = useState<string | null>(null);
 
   function validate(): string | null {
-    if (!email.trim()) return 'Введите адрес почты.';
-    if (!EMAIL_PATTERN.test(email.trim())) return 'Проверьте адрес почты — он выглядит некорректно.';
+    if (!email.trim()) return t('signUp.error.emailEmpty');
+    if (!EMAIL_PATTERN.test(email.trim())) return t('signUp.error.emailInvalid');
     if (password.length < MIN_PASSWORD_LENGTH) {
-      return `Пароль должен быть не короче ${MIN_PASSWORD_LENGTH} символов.`;
+      return t('signUp.error.passwordShort', { count: MIN_PASSWORD_LENGTH });
     }
-    if (password !== confirmPassword) return 'Пароли не совпадают.';
+    if (password !== confirmPassword) return t('signUp.error.passwordMismatch');
     return null;
   }
 
@@ -55,7 +57,7 @@ export default function SignUpScreen() {
       // Дальше роутинг переключит корневой layout: сессия есть, но почта
       // не подтверждена — пользователь попадёт на экран verify-email.
     } catch (cause) {
-      setError(toAuthErrorMessage(cause));
+      setError(toAuthErrorMessage(cause, language));
     } finally {
       setIsSubmitting(false);
     }
@@ -75,22 +77,22 @@ export default function SignUpScreen() {
             disabled={isSubmitting}
             onPress={() => router.back()}
             style={styles.back}>
-            <Text style={[styles.link, { color: theme.primary }]}>← Назад</Text>
+            <Text style={[styles.link, { color: theme.primary }]}>{t('common.back')}</Text>
           </Pressable>
 
           <View style={styles.header}>
-            <Text style={[styles.title, { color: theme.text }]}>Создать аккаунт</Text>
+            <Text style={[styles.title, { color: theme.text }]}>{t('signUp.title')}</Text>
             <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-              На указанную почту придёт письмо со ссылкой подтверждения.
+              {t('signUp.subtitle')}
             </Text>
           </View>
 
           <View style={styles.form}>
             <TextField
-              label="Имя"
+              label={t('signUp.nameLabel')}
               value={name}
               onChangeText={setName}
-              placeholder="Как к вам обращаться"
+              placeholder={t('signUp.namePlaceholder')}
               autoCapitalize="words"
               autoComplete="name"
               textContentType="name"
@@ -98,7 +100,7 @@ export default function SignUpScreen() {
             />
 
             <TextField
-              label="Email"
+              label={t('signUp.emailLabel')}
               value={email}
               onChangeText={setEmail}
               placeholder="you@example.com"
@@ -111,10 +113,10 @@ export default function SignUpScreen() {
             />
 
             <TextField
-              label="Пароль"
+              label={t('signUp.passwordLabel')}
               value={password}
               onChangeText={setPassword}
-              placeholder={`Минимум ${MIN_PASSWORD_LENGTH} символов`}
+              placeholder={t('signUp.passwordPlaceholder', { count: MIN_PASSWORD_LENGTH })}
               secureTextEntry
               autoCapitalize="none"
               autoComplete="new-password"
@@ -123,10 +125,10 @@ export default function SignUpScreen() {
             />
 
             <TextField
-              label="Повторите пароль"
+              label={t('signUp.confirmLabel')}
               value={confirmPassword}
               onChangeText={setConfirmPassword}
-              placeholder="Ещё раз"
+              placeholder={t('signUp.confirmPlaceholder')}
               secureTextEntry
               autoCapitalize="none"
               autoComplete="new-password"
@@ -142,16 +144,18 @@ export default function SignUpScreen() {
               </Text>
             ) : null}
 
-            <Button label="Создать аккаунт" loading={isSubmitting} onPress={handleSubmit} />
+            <Button label={t('signUp.submit')} loading={isSubmitting} onPress={handleSubmit} />
           </View>
 
           <View style={styles.footer}>
-            <Text style={[styles.footerText, { color: theme.textMuted }]}>Уже есть аккаунт?</Text>
+            <Text style={[styles.footerText, { color: theme.textMuted }]}>
+              {t('signUp.hasAccount')}
+            </Text>
             <Pressable
               accessibilityRole="button"
               disabled={isSubmitting}
               onPress={() => router.back()}>
-              <Text style={[styles.link, { color: theme.primary }]}>Войти</Text>
+              <Text style={[styles.link, { color: theme.primary }]}>{t('signUp.signIn')}</Text>
             </Pressable>
           </View>
         </ScrollView>

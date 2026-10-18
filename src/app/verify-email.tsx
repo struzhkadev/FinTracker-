@@ -6,6 +6,7 @@ import { Screen } from '@/components/screen';
 import { reloadUser, resendVerificationEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
 import { signOut } from '@/features/auth/google-sign-in';
+import { useTranslation } from '@/i18n';
 import { useAuthStore } from '@/store/auth-store';
 import { spacing, useTheme } from '@/theme';
 
@@ -20,6 +21,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function VerifyEmailScreen() {
   const theme = useTheme();
+  const { t, language } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const setSession = useAuthStore((state) => state.setSession);
 
@@ -52,11 +54,11 @@ export default function VerifyEmailScreen() {
           return;
         }
         if (manual) {
-          setMessage('Почта пока не подтверждена. Откройте письмо и перейдите по ссылке.');
+          setMessage(t('verify.notVerified'));
         }
       } catch (cause) {
         if (manual) {
-          setError(toAuthErrorMessage(cause));
+          setError(toAuthErrorMessage(cause, language));
         } else {
           setFailures((value) => value + 1);
         }
@@ -64,7 +66,7 @@ export default function VerifyEmailScreen() {
         if (manual) setIsChecking(false);
       }
     },
-    [setSession],
+    [setSession, t, language],
   );
 
   // Пользователь уходит в почту и возвращается — статус проверяем сами,
@@ -98,9 +100,9 @@ export default function VerifyEmailScreen() {
     try {
       await resendVerificationEmail();
       setCooldown(RESEND_COOLDOWN_SECONDS);
-      setMessage('Письмо отправлено повторно. Проверьте входящие и папку «Спам».');
+      setMessage(t('verify.resent'));
     } catch (cause) {
-      setError(toAuthErrorMessage(cause));
+      setError(toAuthErrorMessage(cause, language));
     } finally {
       setIsResending(false);
     }
@@ -114,11 +116,9 @@ export default function VerifyEmailScreen() {
             <Text style={[styles.badgeText, { color: theme.onPrimary }]}>@</Text>
           </View>
 
-          <Text style={[styles.title, { color: theme.text }]}>Подтвердите почту</Text>
+          <Text style={[styles.title, { color: theme.text }]}>{t('verify.title')}</Text>
           <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-            Мы отправили письмо со ссылкой на{' '}
-            <Text style={[styles.email, { color: theme.text }]}>{email || 'вашу почту'}</Text>. Откройте
-            его и перейдите по ссылке — экран обновится автоматически.
+            {t('verify.subtitle', { email: email || t('verify.emailFallback') })}
           </Text>
         </View>
 
@@ -139,13 +139,12 @@ export default function VerifyEmailScreen() {
 
           {failures >= FAILURES_BEFORE_NOTICE ? (
             <Text style={[styles.message, { color: theme.danger }]} accessibilityLiveRegion="polite">
-              Не удалось проверить статус: нет связи с Firebase. Проверьте интернет — как только
-              связь появится, экран обновится сам.
+              {t('verify.offline')}
             </Text>
           ) : null}
 
           <Button
-            label="Я подтвердил почту"
+            label={t('verify.check')}
             loading={isChecking}
             onPress={() => {
               void checkVerification({ manual: true });
@@ -155,8 +154,8 @@ export default function VerifyEmailScreen() {
           <Button
             label={
               cooldown > 0
-                ? `Отправить письмо ещё раз (${cooldown} с)`
-                : 'Отправить письмо ещё раз'
+                ? t('verify.resendCooldown', { seconds: cooldown })
+                : t('verify.resend')
             }
             variant="outline"
             loading={isResending}
@@ -164,10 +163,7 @@ export default function VerifyEmailScreen() {
             onPress={handleResend}
           />
 
-          <Text style={[styles.hint, { color: theme.textMuted }]}>
-            Письма нет? Проверьте папку «Спам». Ссылка действует ограниченное время — если она
-            устарела, отправьте письмо повторно.
-          </Text>
+          <Text style={[styles.hint, { color: theme.textMuted }]}>{t('verify.hint')}</Text>
         </View>
 
         <Pressable
@@ -176,7 +172,7 @@ export default function VerifyEmailScreen() {
             void signOut();
           }}
           style={styles.footer}>
-          <Text style={[styles.link, { color: theme.primary }]}>Выйти из аккаунта</Text>
+          <Text style={[styles.link, { color: theme.primary }]}>{t('verify.signOut')}</Text>
         </Pressable>
       </ScrollView>
     </Screen>
