@@ -35,7 +35,6 @@ import { buildMonthSummary } from '@/features/money/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
-import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -162,32 +161,22 @@ export default function BalanceScreen() {
     setCategory(null);
   }
 
-  function confirmDelete(operation: Operation) {
-    const what = operation.kind === 'income' ? 'доход' : 'расход';
+  /**
+   * Удаление операции по свайпу — без диалога подтверждения.
+   *
+   * Свайп влево это уже осознанный жест, а нативное окно выбивалось из
+   * оформления приложения. Серверного ответа не ждём: офлайн запись уходит в
+   * локальную очередь, а строка исчезает из списка сразу — по локальному кэшу.
+   */
+  function handleDelete(operation: Operation) {
+    if (!uid) return;
 
-    Alert.alert(
-      `Удалить ${what}?`,
-      `${operation.title} на ${formatMoney(operation.amount, currency)}. Запись исчезнет из баланса и из отчётов.`,
-      [
-        { text: 'Оставить', style: 'cancel' },
-        {
-          text: 'Удалить',
-          style: 'destructive',
-          onPress: () => {
-            if (!uid) return;
+    const removal =
+      operation.kind === 'income'
+        ? deleteIncome(uid, operation.id)
+        : deleteExpense(uid, operation.id);
 
-            // Не ждём ответа сервера: офлайн запись уходит в локальную очередь,
-            // а строка исчезает из списка сразу — по локальному кэшу.
-            const removal =
-              operation.kind === 'income'
-                ? deleteIncome(uid, operation.id)
-                : deleteExpense(uid, operation.id);
-
-            void removal.catch((cause: unknown) => reportFailure(cause, 'удалить запись'));
-          },
-        },
-      ],
-    );
+    void removal.catch((cause: unknown) => reportFailure(cause, 'удалить запись'));
   }
 
   function handleSaveMoney(value: { startingBalance: number; monthlyIncome: number | null }) {
@@ -246,7 +235,7 @@ export default function BalanceScreen() {
         {groups.length > 0 ? (
           <OperationsList
             groups={groups}
-            onDelete={confirmDelete}
+            onDelete={handleDelete}
             onPress={(operation) =>
               router.push(
                 operation.kind === 'income'

@@ -1,6 +1,7 @@
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { formatFullDate, formatMoney } from '@/lib/format';
+import type { Expense } from '@/features/expenses/types';
 
 import { CATEGORY_LABELS, daysBetween, remainingShare, statusOf } from '../logic';
 import { palette, radii, softShadow } from '../palette';
@@ -24,29 +25,6 @@ const REMINDER_OPTIONS: readonly { value: ReminderDays; label: string }[] = [
   { value: 1, label: 'За 1 день' },
   { value: 3, label: 'За 3 дня' },
 ];
-
-/** Насколько вперёд показываем платежи. */
-const SCHEDULE_HORIZON_MONTHS = 6;
-
-/**
- * График платежей за полгода.
- *
- * Шаг равен периоду подписки: месячная даёт 6 строк, годовая — одну, потому что
- * второй платёж выходит за горизонт в полгода. Врать «шестью строками» для
- * годовой подписки нельзя — суммы были бы выдуманными.
- */
-function paymentSchedule(subscription: Subscription): { date: Date; amount: number }[] {
-  const step = subscription.period === 'month' ? 1 : 12;
-  const rows: { date: Date; amount: number }[] = [];
-
-  for (let offset = 0; offset < SCHEDULE_HORIZON_MONTHS; offset += step) {
-    const date = new Date(subscription.nextPaymentAt);
-    date.setMonth(date.getMonth() + offset);
-    rows.push({ date, amount: subscription.price });
-  }
-
-  return rows;
-}
 
 /** Сегментированный переключатель: заметка и срок напоминания. */
 function Segmented<T extends string | number>({
@@ -103,6 +81,8 @@ function InfoRow({
 type DetailsSheetProps = {
   /** null — окно закрыто. */
   subscription: Subscription | null;
+  /** Списания подписки из журнала расходов; свежие первыми. */
+  payments: Expense[];
   currency: string;
   now: Date;
   onClose: () => void;
@@ -113,9 +93,10 @@ type DetailsSheetProps = {
   onReminderChange: (id: string, days: ReminderDays) => void;
 };
 
-/** Детали подписки: срок, платежи, напоминания, заметка, отмена и пауза. */
+/** Детали подписки: срок, история платежей, напоминания, заметка, отмена и пауза. */
 export function DetailsSheet({
   subscription,
+  payments,
   currency,
   now,
   onClose,
@@ -130,7 +111,7 @@ export function DetailsSheet({
   if (!subscription) return null;
 
   const status = statusOf(subscription, now);
-  const schedule = paymentSchedule(subscription);
+  const paidTotal = payments.reduce((sum, payment) => sum + payment.amount, 0);
   const daysLeft = Math.max(0, daysBetween(now, subscription.endsAt));
   const share = remainingShare(subscription, now);
   const priceLabel = subscription.period === 'month' ? '/ мес' : '/ год';
@@ -249,23 +230,29 @@ export function DetailsSheet({
               />
             </View>
 
-            <Text style={styles.sectionTitle}>График платежей</Text>
-            {subscription.isCancelled ? (
+            <Text style={styles.sectionTitle}>История платежей</Text>
+            {payments.length === 0 ? (
               <Text style={styles.hint}>
-                Подписка отменена: списаний больше не будет, доступ сохранится до{' '}
-                {formatFullDate(subscription.endsAt)}.
+                Оплат пока не было. Первая запись появится в день списания и попадёт в расходы.
               </Text>
             ) : (
               <View style={styles.schedule}>
-                {schedule.map((row) => (
-                  <View key={row.date.toISOString()} style={styles.scheduleRow}>
+                {payments.map((payment) => (
+                  <View key={payment.id} style={styles.scheduleRow}>
                     <CalendarOutlineIcon size={16} color={palette.textMuted} />
-                    <Text style={styles.scheduleDate}>{formatFullDate(row.date)}</Text>
+                    <Text style={styles.scheduleDate}>{formatFullDate(payment.spentAt)}</Text>
                     <Text style={styles.scheduleAmount}>
-                      {formatMoney(row.amount, currency)}
+                      {formatMoney(payment.amount, currency)}
                     </Text>
                   </View>
                 ))}
+
+                <Text style={styles.hint}>
+                  Всего оплачено: {formatMoney(paidTotal, currency)}
+                  {subscription.isCancelled
+                    ? ` · доступ до ${formatFullDate(subscription.endsAt)}`
+                    : ''}
+                </Text>
               </View>
             )}
 

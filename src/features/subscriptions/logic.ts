@@ -172,7 +172,9 @@ export function cardLabels(
   if (left < 0) {
     return { primary: '⚠️ Подписка истекла — продлите или отмените', secondary: null };
   }
-  if (left === 0) return { primary: 'Истекает сегодня', secondary: null };
+  // День оплаты: подписка продлится сама, деньги спишутся с карты — об этом
+  // стоит предупредить, а не спрашивать разрешения.
+  if (left === 0) return { primary: '⚠️ Оплата сегодня!', secondary: null };
 
   if (left <= 14) {
     return { primary: `Осталось ${formatDays(left)}`, secondary: formatFullDate(subscription.endsAt) };

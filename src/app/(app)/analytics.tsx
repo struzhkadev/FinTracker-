@@ -21,6 +21,7 @@ import {
   buildMonthCsv,
   categoryBreakdown,
   compareMonths,
+  endOfMonth,
   expensesOfMonth,
   incomeBreakdown,
   incomesOfMonth,
@@ -32,6 +33,7 @@ import {
   startOfMonth,
   subscriptionMonthlyTotal,
   sumExpenses,
+  upcomingCharges,
 } from '@/features/analytics/logic';
 import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
@@ -111,6 +113,13 @@ export default function AnalyticsScreen() {
   const subscriptionsMonthly = useMemo(
     () => subscriptionMonthlyTotal(monthSubscriptions),
     [monthSubscriptions],
+  );
+
+  // Подписки за месяц = уже оплаченное (записи журнала) + предстоящее до конца
+  // месяца. В «Расходах» ниже — только оплаченное, поэтому цифры не спорят.
+  const subscriptionsUpcoming = useMemo(
+    () => upcomingCharges(subscriptions, now, endOfMonth(selectedMonth)).total,
+    [subscriptions, now, selectedMonth],
   );
   const breakdown = useMemo(
     // Списания подписок приходят сюда обычными расходами: их дописывает журнал.
@@ -193,10 +202,12 @@ export default function AnalyticsScreen() {
       key: slice.key,
       label: slice.name,
       icon: slice.icon,
+      // Без лимита не рисуем полоску и пишем прямо, что лимита нет: иначе бар
+      // выглядит как «использование бюджета», которого не задавали.
       value: limit
         ? `${formatMoney(slice.amount, currency)} из ${formatAmount(limit)} · ${Math.round((slice.amount / limit) * 100)}% лимита`
-        : `${formatMoney(slice.amount, currency)} · ${Math.round(slice.share * 100)}%`,
-      share: slice.share,
+        : `${formatMoney(slice.amount, currency)} · лимита пока что нет`,
+      share: limit ? Math.min(1, slice.amount / limit) : null,
       // Перерасход лимита видно сразу: строка становится красной.
       color: overLimit ? palette.danger : BAR_COLORS[index % BAR_COLORS.length],
     };
@@ -281,13 +292,13 @@ export default function AnalyticsScreen() {
           </View>
         ) : null}
 
-        {/* 3. Общая сумма подписок в месяц */}
+        {/* 3. Подписки за месяц: оплаченное плюс предстоящее */}
         <StatCard
-          label="Подписки в месяц"
-          value={formatMoney(subscriptionsMonthly, currency)}
+          label="Подписки за месяц"
+          value={formatMoney(summary.subscriptionsCharged + subscriptionsUpcoming, currency)}
           hint={
-            subscriptionsMonthly > 0
-              ? 'По графику: годовые приведены к месяцу. Фактические списания видны в расходах.'
+            summary.subscriptionsCharged + subscriptionsUpcoming > 0
+              ? `${formatMoney(summary.subscriptionsCharged, currency)} оплачено + ${formatMoney(subscriptionsUpcoming, currency)} предстоит. В расходах — только оплаченное.`
               : 'Активных подписок нет — добавьте их в разделе «Подписки».'
           }
         />

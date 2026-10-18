@@ -21,6 +21,7 @@ import {
   type DocumentData,
 } from '@react-native-firebase/firestore';
 
+import { createSubscriptionCharge } from '@/features/expenses/repository';
 import { db } from '@/lib/firebase';
 
 import { badgeFromName } from './service-catalog';
@@ -166,6 +167,24 @@ export async function createSubscription(
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+
+  // Первый период. Если следующее списание ровно через период (месяц или год),
+  // значит человек оплатил сегодня — сразу пишем расход. Если меньше (например,
+  // «истекает через 15 дней»), он платил раньше и вне приложения: тогда первая
+  // запись появится в день указанного списания.
+  if (!input.isTrial && paidToday(input.period, input.daysUntilPayment)) {
+    await createSubscriptionCharge(uid, {
+      subscriptionId: reference.id,
+      subscriptionName: input.name.trim(),
+      amount: input.price,
+      chargedAt: new Date(),
+    });
+  }
+}
+
+/** Минимальная длина «полного» периода: месяц бывает 28–31 день, год — 365/366. */
+function paidToday(period: NewSubscription['period'], days: number): boolean {
+  return days >= (period === 'month' ? 28 : 360);
 }
 
 /** Обновляет отдельные поля подписки. */

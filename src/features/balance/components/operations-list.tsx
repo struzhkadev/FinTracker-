@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 
@@ -39,47 +40,78 @@ export function OperationsList({ groups, onDelete, onPress }: OperationsListProp
           </View>
 
           {group.operations.map((operation) => (
-            <Swipeable
+            <OperationRow
               key={operation.key}
-              friction={2}
-              rightThreshold={ACTION_WIDTH / 2}
-              overshootRight={false}
-              renderRightActions={() => <DeleteAction onPress={() => onDelete(operation)} />}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Изменить запись ${operation.title}`}
-                onPress={() => onPress(operation)}
-                style={styles.row}>
-                <View style={styles.icon}>
-                  <Text style={styles.iconText}>{operation.icon}</Text>
-                </View>
-
-                <View style={styles.rowText}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>
-                    {operation.title}
-                  </Text>
-                  {operation.comment ? (
-                    <Text style={styles.rowComment} numberOfLines={1}>
-                      {operation.comment}
-                    </Text>
-                  ) : null}
-                </View>
-
-                <Text
-                  style={[
-                    styles.rowAmount,
-                    { color: operation.kind === 'income' ? palette.success : palette.text },
-                  ]}>
-                  {formatSignedMoney(
-                    operation.kind === 'income' ? operation.amount : -operation.amount,
-                  )}
-                </Text>
-              </Pressable>
-            </Swipeable>
+              operation={operation}
+              onDelete={onDelete}
+              onPress={onPress}
+            />
           ))}
         </View>
       ))}
     </View>
+  );
+}
+
+/**
+ * Строка операции: тап открывает правку, свайп влево удаляет сразу.
+ *
+ * Удаление без отдельного подтверждения — осознанно: свайп это уже осмысленный
+ * жест, а нативный диалог выбивался из оформления приложения.
+ */
+function OperationRow({
+  operation,
+  onDelete,
+  onPress,
+}: {
+  operation: Operation;
+  onDelete: (operation: Operation) => void;
+  onPress: (operation: Operation) => void;
+}) {
+  const swipeRef = useRef<Swipeable | null>(null);
+
+  function remove() {
+    onDelete(operation);
+    swipeRef.current?.close();
+  }
+
+  return (
+    <Swipeable
+      ref={swipeRef}
+      friction={2}
+      rightThreshold={ACTION_WIDTH / 2}
+      overshootRight={false}
+      onSwipeableWillOpen={remove}
+      renderRightActions={() => <DeleteAction onPress={remove} />}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Изменить запись ${operation.title}`}
+        onPress={() => onPress(operation)}
+        style={styles.row}>
+        <View style={styles.icon}>
+          <Text style={styles.iconText}>{operation.icon}</Text>
+        </View>
+
+        <View style={styles.rowText}>
+          <Text style={styles.rowTitle} numberOfLines={1}>
+            {operation.title}
+          </Text>
+          {operation.comment ? (
+            <Text style={styles.rowComment} numberOfLines={1}>
+              {operation.comment}
+            </Text>
+          ) : null}
+        </View>
+
+        <Text
+          style={[
+            styles.rowAmount,
+            { color: operation.kind === 'income' ? palette.success : palette.text },
+          ]}>
+          {formatSignedMoney(operation.kind === 'income' ? operation.amount : -operation.amount)}
+        </Text>
+      </Pressable>
+    </Swipeable>
   );
 }
 

@@ -35,8 +35,6 @@ type SubscriptionCardProps = {
   onPress: (subscription: Subscription) => void;
   onCancel: (subscription: Subscription) => void;
   onChangeDate: (subscription: Subscription) => void;
-  /** Свайп вправо — «я оплатил ещё один период». */
-  onRenew: (subscription: Subscription) => void;
 };
 
 /** Действие, которое открывается свайпом. */
@@ -82,7 +80,6 @@ export function SubscriptionCard({
   onPress,
   onCancel,
   onChangeDate,
-  onRenew,
 }: SubscriptionCardProps) {
   // Значения анимации создаём ленивым инициализатором useState, а не через
   // useRef(...).current: читать ref во время рендера запрещено (react-hooks/refs),
@@ -139,29 +136,13 @@ export function SubscriptionCard({
       rightThreshold={ACTION_WIDTH / 2}
       overshootLeft={false}
       overshootRight={false}
-      // Один жест — одно действие: свайп вправо продлевает, влево отменяет.
-      // Кнопки остаются подсказкой, но нажимать их не нужно, а карточка сразу
-      // возвращается на место.
-      //
-      // `direction` у Swipeable называет сторону открывшихся действий, а не
-      // направление пальца: 'right' — открылись правые («Отменить»).
+      // Один жест — одно действие: свайп влево отменяет подписку. Свайпа вправо
+      // нет: подписка продлевается сама, как списание с карты.
       onSwipeableWillOpen={(direction) => {
         if (direction === 'right') onCancel(subscription);
-        else onRenew(subscription);
 
         swipeRef.current?.close();
       }}
-      renderLeftActions={() => (
-        <SwipeAction
-          label="Продлить"
-          color={palette.success}
-          side="left"
-          onPress={() => {
-            onRenew(subscription);
-            swipeRef.current?.close();
-          }}
-        />
-      )}
       renderRightActions={() => (
         <SwipeAction
           label="Отменить"

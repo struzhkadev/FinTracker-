@@ -25,13 +25,14 @@ import {
   DEFAULT_SORT,
   buildTip,
   filterByCategory,
-  renewalDates,
   sortSubscriptions,
   summarize,
   type CategoryFilter,
   type SortMode,
 } from '@/features/subscriptions/logic';
 import { palette, radii, softShadow } from '@/features/subscriptions/palette';
+import { subscribeToExpenses } from '@/features/expenses/repository';
+import type { Expense } from '@/features/expenses/types';
 import {
   createSubscription,
   deleteSubscription,
@@ -68,6 +69,8 @@ export default function SubscriptionsScreen() {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [items, setItems] = useState<Subscription[]>([]);
+  // Списания подписок из журнала расходов: из них собирается история платежей.
+  const [payments, setPayments] = useState<Expense[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Для какого пользователя данные уже пришли. Загрузку выводим из этого,
   // а не выставляем флаг внутри эффекта: setState в теле эффекта вызывает
@@ -105,7 +108,23 @@ export default function SubscriptionsScreen() {
     return unsubscribe;
   }, [uid]);
 
+  // Журнал списаний: история платежей в деталях подписки собирается из него.
+  useEffect(() => {
+    if (!uid) return;
+
+    return subscribeToExpenses(uid, setPayments);
+  }, [uid]);
+
   const isLoading = uid !== null && loadedUid !== uid;
+
+  // История платежей выбранной подписки: только её списания, свежие сверху.
+  const selectedPayments = useMemo(
+    () =>
+      payments
+        .filter((payment) => payment.subscriptionId !== null && payment.subscriptionId === selectedId)
+        .sort((left, right) => right.spentAt.getTime() - left.spentAt.getTime()),
+    [payments, selectedId],
+  );
 
   // Сводка считается по всему списку, а не по видимой части: это состояние счёта.
   const summary = useMemo(() => summarize(items), [items]);
@@ -161,12 +180,6 @@ export default function SubscriptionsScreen() {
         })),
       ],
     );
-  }
-
-  function handleRenew(subscription: Subscription) {
-    // Продление — это «оплатил ещё один период»: период сдвигается вперёд,
-    // отмена снимается. Списание за прошедший период журнал запишет сам.
-    void patch(subscription.id, renewalDates(subscription), 'продлить подписку');
   }
 
   const isAdding = addSession > 0;
@@ -260,7 +273,6 @@ export default function SubscriptionsScreen() {
             onPress={(subscription) => setSelectedId(subscription.id)}
             onCancel={handleCancel}
             onChangeDate={promptChangeDate}
-            onRenew={handleRenew}
           />
         )}
         ListEmptyComponent={
@@ -311,6 +323,7 @@ export default function SubscriptionsScreen() {
 
       <DetailsSheet
         subscription={selected}
+        payments={selectedPayments}
         currency={CURRENCY}
         now={now}
         onClose={() => setSelectedId(null)}

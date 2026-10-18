@@ -57,11 +57,16 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
                 <View
                   style={[
                     styles.day,
-                    hasPayment && styles.dayPayment,
-                    isToday && !hasPayment && styles.dayToday,
+                    // Сегодня — только обводка, даже если на этот день приходится
+                    // списание: залитый круг читался бы как «сегодня оплата».
+                    isToday ? styles.dayToday : hasPayment ? styles.dayPayment : null,
                   ]}>
                   <Text
-                    style={[styles.dayText, hasPayment && styles.dayTextPayment]}
+                    style={[
+                      styles.dayText,
+                      !isToday && hasPayment && styles.dayTextPayment,
+                      isToday && styles.dayTextToday,
+                    ]}
                     numberOfLines={1}>
                     {day}
                   </Text>
@@ -130,12 +135,16 @@ const styles = StyleSheet.create({
     backgroundColor: palette.accent,
   },
   dayToday: {
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: palette.accent,
   },
   dayText: {
     color: palette.text,
     fontSize: 12,
+  },
+  dayTextToday: {
+    color: palette.accent,
+    fontWeight: '700',
   },
   dayTextPayment: {
     color: palette.card,
