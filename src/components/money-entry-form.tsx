@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSheet } from '@/components/calendar-sheet';
 import { formatAmount, formatDayAndMonth, parseMoney } from '@/lib/format';
+import { useTranslation } from '@/i18n';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /**
@@ -87,9 +88,9 @@ const CUSTOM_CATEGORY_ID = '';
  * свой, на JS (см. CalendarSheet).
  */
 const DATE_OPTIONS = [
-  { key: 'today', label: 'Сегодня', daysAgo: 0 },
-  { key: 'yesterday', label: 'Вчера', daysAgo: 1 },
-  { key: 'before', label: 'Позавчера', daysAgo: 2 },
+  { key: 'today', labelKey: 'date.today', daysAgo: 0 },
+  { key: 'yesterday', labelKey: 'date.yesterday', daysAgo: 1 },
+  { key: 'before', labelKey: 'date.beforeYesterday', daysAgo: 2 },
 ] as const;
 
 type DateOptionKey = (typeof DATE_OPTIONS)[number]['key'];
@@ -110,6 +111,7 @@ export function MoneyEntryForm({
   onSubmit,
 }: MoneyEntryFormProps) {
   const router = useRouter();
+  const { t, language } = useTranslation();
 
   const [amount, setAmount] = useState(() =>
     initialValue ? formatAmount(initialValue.amount) : '',
@@ -164,9 +166,9 @@ export function MoneyEntryForm({
     } catch (cause) {
       // Firestore применяет запись локально, поэтому ошибку доступа видно
       // только здесь — молчать о ней нельзя.
-      const message = cause instanceof Error ? cause.message : 'Не удалось сохранить запись.';
+      const message = cause instanceof Error ? cause.message : t('common.saveError');
       setError(message);
-      Alert.alert('Запись не сохранена', message);
+      Alert.alert(t('common.saveErrorTitle'), message);
       setIsSaving(false);
     }
   }
@@ -178,7 +180,7 @@ export function MoneyEntryForm({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
           <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
-            <Text style={[styles.backText, { color: accentColor }]}>← Назад</Text>
+            <Text style={[styles.backText, { color: accentColor }]}>{t('common.back')}</Text>
           </Pressable>
           <Text style={styles.title}>{title}</Text>
         </View>
@@ -235,7 +237,7 @@ export function MoneyEntryForm({
                 {allowCustomCategory ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Свой источник"
+                    accessibilityLabel={t('entry.customSource')}
                     accessibilityState={{ selected: isCustomCategory }}
                     onPress={() => setIsCustomCategory(true)}
                     style={[
@@ -244,7 +246,7 @@ export function MoneyEntryForm({
                       isCustomCategory && { backgroundColor: accentColor, borderColor: accentColor },
                     ]}>
                     <Text style={[styles.chipText, isCustomCategory && { color: onAccentColor }]}>
-                      {CUSTOM_CATEGORY_ICON} Свой
+                      {CUSTOM_CATEGORY_ICON} {t('entry.customSourceShort')}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -259,7 +261,7 @@ export function MoneyEntryForm({
                     onPress={() => router.push('/categories')}
                     style={styles.emptyCategoriesLink}>
                     <Text style={[styles.emptyCategoriesLinkText, { color: accentColor }]}>
-                      Открыть категории
+                      {t('entry.openCategories')}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -270,7 +272,7 @@ export function MoneyEntryForm({
               <TextInput
                 value={customCategoryName}
                 onChangeText={setCustomCategoryName}
-                placeholder="Название источника"
+                placeholder={t('entry.sourceNamePlaceholder')}
                 placeholderTextColor={palette.textMuted}
                 style={styles.input}
                 maxLength={40}
@@ -280,7 +282,7 @@ export function MoneyEntryForm({
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.label}>Комментарий</Text>
+            <Text style={styles.label}>{t('common.comment')}</Text>
             <TextInput
               value={comment}
               onChangeText={setComment}
@@ -292,7 +294,7 @@ export function MoneyEntryForm({
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.label}>Когда</Text>
+            <Text style={styles.label}>{t('common.when')}</Text>
             <View style={styles.chips}>
               {DATE_OPTIONS.map((option) => {
                 const selected = customDate === null && option.key === dateKey;
@@ -311,7 +313,7 @@ export function MoneyEntryForm({
                       selected && { backgroundColor: accentColor, borderColor: accentColor },
                     ]}>
                     <Text style={[styles.chipText, selected && { color: onAccentColor }]}>
-                      {option.label}
+                        {t(option.labelKey)}
                     </Text>
                   </Pressable>
                 );
@@ -320,7 +322,7 @@ export function MoneyEntryForm({
               {/* Свой день: нужен, когда запись вспомнили внести позже. */}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Выбрать дату в календаре"
+                accessibilityLabel={t('entry.pickDate')}
                 accessibilityState={{ selected: customDate !== null }}
                 onPress={() => setIsCalendarOpen(true)}
                 style={[
@@ -329,7 +331,9 @@ export function MoneyEntryForm({
                   customDate !== null && { backgroundColor: accentColor, borderColor: accentColor },
                 ]}>
                 <Text style={[styles.chipText, customDate !== null && { color: onAccentColor }]}>
-                  {customDate ? `📅 ${formatDayAndMonth(customDate)}` : '📅 Другая дата'}
+                  {customDate
+                ? `📅 ${formatDayAndMonth(customDate, language)}`
+                : `📅 ${t('entry.otherDate')}`}
                 </Text>
               </Pressable>
             </View>
@@ -351,7 +355,7 @@ export function MoneyEntryForm({
               pressed && styles.saveButtonPressed,
             ]}>
             <Text style={[styles.saveButtonText, { color: onAccentColor }]}>
-              {isSaving ? 'Сохраняем…' : saveLabel}
+              {isSaving ? t('common.saving') : saveLabel}
             </Text>
           </Pressable>
         </View>

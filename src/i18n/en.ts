@@ -22,6 +22,14 @@ export const en: Record<TranslationKey, string> = {
   'date.yesterday': 'Yesterday',
   'date.beforeYesterday': 'Two days ago',
 
+  // ── Entry form ───────────────────────────────────────────────────────────
+  'entry.customSource': 'Custom source',
+  'entry.customSourceShort': 'Custom',
+  'entry.openCategories': 'Open categories',
+  'entry.sourceNamePlaceholder': 'Source name',
+  'entry.pickDate': 'Pick a date in the calendar',
+  'entry.otherDate': 'Another date',
+
   // ── Bottom navigation ────────────────────────────────────────────────────
   'tabs.balance': 'Balance',
   'tabs.analytics': 'Analytics',

@@ -26,6 +26,14 @@ export const ru = {
   'date.yesterday': 'Вчера',
   'date.beforeYesterday': 'Позавчера',
 
+  // ── Форма записи ─────────────────────────────────────────────────────────
+  'entry.customSource': 'Свой источник',
+  'entry.customSourceShort': 'Свой',
+  'entry.openCategories': 'Открыть категории',
+  'entry.sourceNamePlaceholder': 'Название источника',
+  'entry.pickDate': 'Выбрать дату в календаре',
+  'entry.otherDate': 'Другая дата',
+
   // ── Нижняя навигация ─────────────────────────────────────────────────────
   'tabs.balance': 'Баланс',
   'tabs.analytics': 'Аналитика',
