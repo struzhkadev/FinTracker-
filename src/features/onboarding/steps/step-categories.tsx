@@ -6,6 +6,7 @@ import { Chip } from '@/components/chip';
 import { TextField } from '@/components/text-field';
 import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
 import { DEFAULT_CATEGORIES } from '@/features/finance/model';
+import { useTranslation } from '@/i18n';
 import type { CategoryDraft } from '@/features/onboarding/types';
 import { radius, spacing, useTheme } from '@/theme';
 
@@ -22,6 +23,7 @@ type StepCategoriesProps = {
  */
 export function StepCategories({ categories, onChange }: StepCategoriesProps) {
   const theme = useTheme();
+  const { t } = useTranslation();
   const [customName, setCustomName] = useState('');
 
   const customCategories = categories.filter((category) => category.isCustom);
@@ -57,15 +59,15 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
 
   return (
     <StepShell
-      title="Категории расходов"
-      subtitle="Отметьте нужные — на них сразу можно будет разносить траты.">
+      title={t('onboarding.categories.title')}
+      subtitle={t('onboarding.categories.subtitle')}>
       <View style={styles.group}>
-        <StepLabel>Стандартный набор</StepLabel>
+        <StepLabel>{t('onboarding.categories.presets')}</StepLabel>
         <View style={styles.chips}>
           {DEFAULT_CATEGORIES.map((category) => (
             <Chip
               key={category.name}
-              label={`${category.icon} ${category.name}`}
+              label={`${category.icon} ${t(category.presetKey)}`}
               selected={isPresetSelected(category.name)}
               onPress={() => togglePreset(category.name, category.icon, category.presetKey)}
             />
@@ -74,7 +76,7 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
       </View>
 
       <View style={styles.group}>
-        <StepLabel>Свои категории</StepLabel>
+        <StepLabel>{t('onboarding.categories.custom')}</StepLabel>
 
         {customCategories.length > 0 ? (
           <View style={styles.chips}>
@@ -99,23 +101,23 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
           </View>
         ) : (
           <Text style={[styles.empty, { color: theme.textMuted }]}>
-            Своих пока нет — можно добавить ниже.
+            {t('onboarding.categories.empty')}
           </Text>
         )}
 
         <View style={styles.addRow}>
           <View style={styles.addField}>
             <TextField
-              label="Новая категория"
+              label={t('onboarding.categories.newLabel')}
               value={customName}
               onChangeText={setCustomName}
-              placeholder="Например, Спорт"
+              placeholder={t('onboarding.categories.newPlaceholder')}
               returnKeyType="done"
               onSubmitEditing={addCustom}
             />
           </View>
           <Button
-            label="Добавить"
+            label={t('onboarding.categories.add')}
             variant="outline"
             onPress={addCustom}
             style={styles.addButton}

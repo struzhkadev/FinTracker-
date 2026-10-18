@@ -151,4 +151,43 @@ export const en: Record<TranslationKey, string> = {
   'currency.KZT': 'Kazakhstani tenge',
   'currency.UAH': 'Ukrainian hryvnia',
   'currency.GEL': 'Georgian lari',
+
+  // ── Onboarding ───────────────────────────────────────────────────────────
+  'onboarding.step': 'Step {current} of {total}',
+  'onboarding.next': 'Next',
+  'onboarding.back': 'Back',
+  'onboarding.done': 'Done',
+  'onboarding.skip': 'Skip this step',
+  'onboarding.saveError': 'Could not save the data. Check your connection and try again.',
+  'onboarding.amountLabel': 'Amount',
+  'onboarding.currencyHint': 'Currency: {symbol}',
+
+  'onboarding.income.title': 'Monthly income',
+  'onboarding.income.subtitle': 'Helps estimate how much you can spend and build forecasts.',
+  'onboarding.income.hint': 'You can leave it empty and fill it in later.',
+
+  'onboarding.balance.title': 'Current balance',
+  'onboarding.balance.subtitle': 'How much money you have now. Used for the rest of the month.',
+  'onboarding.balance.hint': 'You can leave it empty and fill it in later.',
+
+  'onboarding.categories.title': 'Expense categories',
+  'onboarding.categories.subtitle': 'Pick the ones you need — expenses will be filed under them.',
+  'onboarding.categories.presets': 'Standard set',
+  'onboarding.categories.custom': 'Your categories',
+  'onboarding.categories.empty': 'None yet — you can add them below.',
+  'onboarding.categories.newLabel': 'New category',
+  'onboarding.categories.newPlaceholder': 'For example, Sport',
+  'onboarding.categories.add': 'Add',
+
+  'onboarding.goal.title': 'First goal',
+  'onboarding.goal.subtitle': 'What are you saving for? A progress bar will appear on the home screen.',
+  'onboarding.goal.nameLabel': 'Name',
+  'onboarding.goal.namePlaceholder': 'For example, Vacation',
+  'onboarding.goal.amountLabel': 'How much to save, {symbol}',
+  'onboarding.goal.deadlineLabel': 'Deadline',
+  'onboarding.goal.dueTo': 'Save up by {date}',
+  'onboarding.goal.option3m': '3 months',
+  'onboarding.goal.option6m': '6 months',
+  'onboarding.goal.option1y': '1 year',
+  'onboarding.goal.option2y': '2 years',
 };

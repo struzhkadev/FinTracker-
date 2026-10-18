@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { StepShell } from '@/features/onboarding/steps/shared';
 import { TextField } from '@/components/text-field';
 import { findCurrency } from '@/features/finance/currencies';
+import { useTranslation } from '@/i18n';
 import { spacing, useTheme } from '@/theme';
 
 type StepAmountProps = {
@@ -29,13 +30,14 @@ export function StepAmount({
   hint,
 }: StepAmountProps) {
   const theme = useTheme();
+  const { t } = useTranslation();
   const symbol = findCurrency(currency)?.symbol ?? currency;
 
   return (
     <StepShell title={title} subtitle={subtitle}>
       <View style={styles.field}>
         <TextField
-          label="Сумма"
+          label={t('onboarding.amountLabel')}
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
@@ -43,7 +45,9 @@ export function StepAmount({
           returnKeyType="done"
           autoFocus={false}
         />
-        <Text style={[styles.symbol, { color: theme.textMuted }]}>Валюта: {symbol}</Text>
+        <Text style={[styles.symbol, { color: theme.textMuted }]}>
+          {t('onboarding.currencyHint', { symbol })}
+        </Text>
       </View>
 
       {hint ? <Text style={[styles.hint, { color: theme.textMuted }]}>{hint}</Text> : null}

@@ -161,6 +161,48 @@ export const ru = {
   'currency.KZT': 'Казахстанский тенге',
   'currency.UAH': 'Украинская гривна',
   'currency.GEL': 'Грузинский лари',
+
+  // ── Онбординг ────────────────────────────────────────────────────────────
+  'onboarding.step': 'Шаг {current} из {total}',
+  'onboarding.next': 'Далее',
+  'onboarding.back': 'Назад',
+  'onboarding.done': 'Готово',
+  'onboarding.skip': 'Пропустить шаг',
+  'onboarding.saveError':
+    'Не удалось сохранить данные. Проверьте соединение и попробуйте ещё раз.',
+  'onboarding.amountLabel': 'Сумма',
+  'onboarding.currencyHint': 'Валюта: {symbol}',
+
+  'onboarding.income.title': 'Месячный доход',
+  'onboarding.income.subtitle': 'Поможет считать, сколько можно потратить, и строить прогнозы.',
+  'onboarding.income.hint': 'Можно оставить пустым — заполните позже.',
+
+  'onboarding.balance.title': 'Текущий баланс',
+  'onboarding.balance.subtitle':
+    'Сколько денег у вас сейчас. Пригодится для остатка до конца месяца.',
+  'onboarding.balance.hint': 'Можно оставить пустым — заполните позже.',
+
+  'onboarding.categories.title': 'Категории расходов',
+  'onboarding.categories.subtitle':
+    'Отметьте нужные — на них сразу можно будет разносить траты.',
+  'onboarding.categories.presets': 'Стандартный набор',
+  'onboarding.categories.custom': 'Свои категории',
+  'onboarding.categories.empty': 'Своих пока нет — можно добавить ниже.',
+  'onboarding.categories.newLabel': 'Новая категория',
+  'onboarding.categories.newPlaceholder': 'Например, Спорт',
+  'onboarding.categories.add': 'Добавить',
+
+  'onboarding.goal.title': 'Первая цель',
+  'onboarding.goal.subtitle': 'На что копите? На главном экране появится прогресс-бар.',
+  'onboarding.goal.nameLabel': 'Название',
+  'onboarding.goal.namePlaceholder': 'Например, Отпуск',
+  'onboarding.goal.amountLabel': 'Сколько нужно накопить, {symbol}',
+  'onboarding.goal.deadlineLabel': 'Срок',
+  'onboarding.goal.dueTo': 'Накопить к {date}',
+  'onboarding.goal.option3m': '3 месяца',
+  'onboarding.goal.option6m': 'полгода',
+  'onboarding.goal.option1y': 'год',
+  'onboarding.goal.option2y': '2 года',
 } as const;
 
 export type TranslationKey = keyof typeof ru;
