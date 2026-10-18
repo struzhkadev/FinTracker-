@@ -3,20 +3,22 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Screen } from '@/components/screen';
+import { useTranslation } from '@/i18n';
 import { spacing, useTheme } from '@/theme';
 
 export default function NotFoundScreen() {
   const theme = useTheme();
+  const { t } = useTranslation();
 
   return (
     <Screen contentStyle={styles.content}>
       <View style={styles.body}>
-        <Text style={[styles.title, { color: theme.text }]}>Страница не найдена</Text>
+        <Text style={[styles.title, { color: theme.text }]}>{t('notFound.title')}</Text>
         <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-          Такого маршрута в приложении нет.
+          {t('notFound.subtitle')}
         </Text>
       </View>
-      <Button label="На главную" onPress={() => router.replace('/')} />
+      <Button label={t('notFound.home')} onPress={() => router.replace('/')} />
     </Screen>
   );
 }

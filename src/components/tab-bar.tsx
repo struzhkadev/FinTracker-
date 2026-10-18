@@ -4,6 +4,7 @@ import { Animated, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } f
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabIcon, type TabIconName } from '@/components/tab-icons';
+import { useTranslation, type TranslationKey } from '@/i18n';
 import { palette, softShadow } from '@/theme/palette';
 
 /** Высота плашки навигации. Она стоит в потоке, поэтому экраны под неё ничего не прячут. */
@@ -14,7 +15,8 @@ const SLOTS_PADDING = 6;
 
 type TabDefinition = {
   key: string;
-  label: string;
+  /** Ключ перевода: панель перерисовывается при смене языка. */
+  labelKey: TranslationKey;
   icon: TabIconName;
   /** Маршрут вкладки. null — вкладка ещё не готова и не нажимается. */
   href: '/' | '/balance' | '/analytics' | '/subscriptions' | '/profile' | null;
@@ -29,15 +31,26 @@ type TabDefinition = {
 const TABS: readonly TabDefinition[] = [
   {
     key: 'balance',
-    label: 'Баланс',
+    labelKey: 'tabs.balance',
     icon: 'wallet',
     href: '/balance',
     owns: ['/goals', '/add-expense', '/add-income', '/edit-expense', '/edit-income'],
   },
-  { key: 'analytics', label: 'Аналитика', icon: 'analytics', href: '/analytics' },
-  { key: 'home', label: 'Главная', icon: 'home', href: '/' },
-  { key: 'subscriptions', label: 'Подписки', icon: 'subscriptions', href: '/subscriptions' },
-  { key: 'profile', label: 'Профиль', icon: 'profile', href: '/profile', owns: ['/categories'] },
+  { key: 'analytics', labelKey: 'tabs.analytics', icon: 'analytics', href: '/analytics' },
+  { key: 'home', labelKey: 'tabs.home', icon: 'home', href: '/' },
+  {
+    key: 'subscriptions',
+    labelKey: 'tabs.subscriptions',
+    icon: 'subscriptions',
+    href: '/subscriptions',
+  },
+  {
+    key: 'profile',
+    labelKey: 'tabs.profile',
+    icon: 'profile',
+    href: '/profile',
+    owns: ['/categories'],
+  },
 ];
 
 const DEFAULT_ACTIVE = 2;
@@ -58,6 +71,7 @@ export function AppTabBar() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
 
   const [barWidth, setBarWidth] = useState(0);
   const [translateX] = useState(() => new Animated.Value(0));
@@ -121,7 +135,9 @@ export function AppTabBar() {
                 {/* Содержимое активной вкладки рисует круг, поэтому здесь оно скрыто. */}
                 <View style={[styles.slotContent, isActive && styles.hidden]}>
                   <TabIcon name={tab.icon} size={21} color={isDisabled ? palette.border : palette.textMuted} />
-                  <Text style={[styles.label, isDisabled && styles.labelDisabled]}>{tab.label}</Text>
+                  <Text style={[styles.label, isDisabled && styles.labelDisabled]}>
+                    {t(tab.labelKey)}
+                  </Text>
                 </View>
               </Pressable>
             );
@@ -133,7 +149,7 @@ export function AppTabBar() {
             pointerEvents="none"
             style={[styles.circle, { transform: [{ translateX }] }]}>
             <TabIcon name={activeTab.icon} size={22} color="#FFFFFF" />
-            <Text style={styles.circleLabel}>{activeTab.label}</Text>
+            <Text style={styles.circleLabel}>{t(activeTab.labelKey)}</Text>
           </Animated.View>
         ) : null}
       </View>

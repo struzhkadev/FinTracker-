@@ -1,39 +1,45 @@
 /**
  * Firebase отдаёт коды ошибок в виде `auth/email-already-in-use` (иногда без
- * префикса), а показывать пользователю нужно человеческий текст. Держим
- * соответствие в одном месте, чтобы экраны не дублировали формулировки.
+ * префикса), а показывать пользователю нужно человеческий текст на его языке.
+ *
+ * Здесь только соответствие «код → ключ перевода»: сами формулировки лежат
+ * в словарях (src/i18n), поэтому ошибки локализованы так же, как интерфейс.
  */
+import { translate, type TranslationKey } from '@/i18n';
+import type { Language } from '@/i18n/types';
 
-const MESSAGES: Record<string, string> = {
-  'email-already-in-use': 'Этот email уже зарегистрирован. Войдите или восстановите пароль.',
-  'invalid-email': 'Проверьте адрес почты — он выглядит некорректно.',
-  'missing-email': 'Введите адрес почты.',
-  'weak-password': 'Слишком простой пароль: нужно минимум 6 символов.',
-  'missing-password': 'Введите пароль.',
+const CODE_TO_KEY: Record<string, TranslationKey> = {
+  'email-already-in-use': 'errors.emailInUse',
+  'invalid-email': 'errors.invalidEmail',
+  'missing-email': 'errors.emailRequired',
+  'weak-password': 'errors.weakPassword',
+  'missing-password': 'errors.passwordRequired',
   // Firebase намеренно не уточняет, что именно неверно, — и мы не подсказываем.
-  'invalid-credential': 'Неверный email или пароль.',
-  'invalid-login-credentials': 'Неверный email или пароль.',
-  'user-not-found': 'Неверный email или пароль.',
-  'wrong-password': 'Неверный email или пароль.',
-  'user-disabled': 'Этот аккаунт заблокирован.',
-  'too-many-requests': 'Слишком много попыток. Подождите несколько минут и попробуйте снова.',
-  'network-request-failed': 'Нет соединения с интернетом. Проверьте сеть и попробуйте снова.',
-  'operation-not-allowed': 'Этот способ входа выключен в настройках проекта Firebase.',
-  'requires-recent-login': 'Нужно войти заново, чтобы выполнить это действие.',
-  'internal-error': 'Внутренняя ошибка Firebase. Попробуйте ещё раз.',
+  'invalid-credential': 'errors.invalidCredential',
+  'invalid-login-credentials': 'errors.invalidCredential',
+  'user-not-found': 'errors.invalidCredential',
+  'wrong-password': 'errors.invalidCredential',
+  'user-disabled': 'errors.userDisabled',
+  'too-many-requests': 'errors.tooManyRequests',
+  'network-request-failed': 'errors.network',
+  'operation-not-allowed': 'errors.providerDisabled',
+  'requires-recent-login': 'errors.recentLogin',
+  'internal-error': 'errors.internal',
 };
 
-export function toAuthErrorMessage(cause: unknown): string {
+/** Язык по умолчанию — русский: непереведённые экраны пока не передают свой. */
+export function toAuthErrorMessage(cause: unknown, language: Language = 'ru'): string {
   if (cause !== null && typeof cause === 'object' && 'code' in cause) {
     const raw = String((cause as { code?: unknown }).code ?? '');
-    const code = raw.replace(/^auth\//, '');
-    const known = MESSAGES[code];
-    if (known) return known;
+    const key = CODE_TO_KEY[raw.replace(/^auth\//, '')];
+    if (key) return translate(language, key);
   }
 
+  // Неизвестный код: текст Firebase полезнее общей фразы, он хотя бы описывает
+  // причину. Перевести его нельзя — он приходит с сервера на английском.
   if (cause instanceof Error && cause.message) {
     return cause.message;
   }
 
-  return 'Не получилось. Попробуйте ещё раз.';
+  return translate(language, 'errors.unknown');
 }

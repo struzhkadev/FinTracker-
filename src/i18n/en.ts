@@ -1,0 +1,126 @@
+/**
+ * Английский словарь.
+ *
+ * Тип `Record<TranslationKey, string>` — это и есть проверка полноты: если
+ * в русском появился новый ключ, а здесь его нет, падает компиляция.
+ * Поэтому «забыть перевести строку» технически невозможно.
+ */
+import type { TranslationKey } from './ru';
+
+export const en: Record<TranslationKey, string> = {
+  // ── Common ───────────────────────────────────────────────────────────────
+  'common.back': '← Back',
+  'common.cancel': 'Stay',
+  'common.soon': 'soon',
+  'common.viewer': 'User',
+
+  // ── Bottom navigation ────────────────────────────────────────────────────
+  'tabs.balance': 'Balance',
+  'tabs.analytics': 'Analytics',
+  'tabs.home': 'Home',
+  'tabs.subscriptions': 'Subscriptions',
+  'tabs.profile': 'Profile',
+
+  // ── Profile ──────────────────────────────────────────────────────────────
+  'profile.title': 'Profile',
+  'profile.status.active': 'Active',
+  'profile.status.unverified': 'Email not confirmed',
+
+  'profile.settings.title': 'Settings',
+  'profile.settings.subtitle': 'Categories, currency, data',
+  'profile.settings.categories': 'Expense and income categories',
+  'profile.settings.currency': 'Currency and amount format',
+  'profile.settings.theme': 'Appearance',
+  'profile.settings.export': 'Export data',
+  'profile.settings.about': 'About the app',
+  'profile.settings.language': 'App language',
+
+  'profile.notifications.title': 'Notifications',
+  'profile.notifications.subtitle': 'Notification preferences',
+  'profile.notifications.subscriptions': 'About subscriptions',
+  'profile.notifications.analytics': 'About analytics',
+  'profile.notifications.balance': 'About balance',
+  'profile.notifications.goals': 'About goals',
+  'profile.notifications.all': 'All app notifications',
+
+  'profile.signOut': 'Sign out',
+  'profile.signOut.pending': 'Signing out…',
+  'profile.signOut.hint': 'End the session and sign out',
+  'profile.signOut.confirmTitle': 'Sign out?',
+  'profile.signOut.confirmText': 'The session will end, you will need to sign in again.',
+  'profile.signOut.confirmAction': 'Sign out',
+
+  // ── Sign in ──────────────────────────────────────────────────────────────
+  'signIn.tagline': 'Subscriptions, expenses and goals — all in one place',
+  'signIn.emailLabel': 'Email',
+  'signIn.passwordLabel': 'Password',
+  'signIn.passwordPlaceholder': 'At least 6 characters',
+  'signIn.forgot': 'Forgot password?',
+  'signIn.forgotPending': 'Sending…',
+  'signIn.submit': 'Sign in',
+  'signIn.divider': 'or',
+  'signIn.google': 'Continue with Google',
+  'signIn.noAccount': 'No account yet?',
+  'signIn.createAccount': 'Create one',
+  'signIn.legal': 'By continuing you agree to the terms of use and the privacy policy.',
+  'signIn.error.emptyFields': 'Enter your email and password.',
+  'signIn.error.emailRequired': 'Enter your email — the reset link will be sent to it.',
+  'signIn.resetSent': 'A password reset email has been sent to {email}.',
+  'signIn.firebaseMissing.title': 'The project is not connected to Firebase yet',
+  'signIn.firebaseMissing.text':
+    'Fill in `.env` from `.env.example` and add `google-services.json` — step-by-step instructions are in docs/00-setup-windows.md.',
+
+  // ── Sign up ──────────────────────────────────────────────────────────────
+  'signUp.title': 'Create account',
+  'signUp.subtitle': 'A confirmation link will be sent to the email you enter.',
+  'signUp.nameLabel': 'Name',
+  'signUp.namePlaceholder': 'How should we address you',
+  'signUp.emailLabel': 'Email',
+  'signUp.passwordLabel': 'Password',
+  'signUp.passwordPlaceholder': 'At least {count} characters',
+  'signUp.confirmLabel': 'Repeat password',
+  'signUp.confirmPlaceholder': 'Once more',
+  'signUp.submit': 'Create account',
+  'signUp.hasAccount': 'Already have an account?',
+  'signUp.signIn': 'Sign in',
+  'signUp.error.emailEmpty': 'Enter your email address.',
+  'signUp.error.emailInvalid': 'Check the email address — it looks incorrect.',
+  'signUp.error.passwordShort': 'The password must be at least {count} characters.',
+  'signUp.error.passwordMismatch': 'The passwords do not match.',
+
+  // ── Email verification ───────────────────────────────────────────────────
+  'verify.title': 'Confirm your email',
+  'verify.subtitle':
+    'We sent an email with a link to {email}. Open it and follow the link — this screen will update automatically.',
+  'verify.emailFallback': 'your email',
+  'verify.notVerified': 'The email is not confirmed yet. Open the email and follow the link.',
+  'verify.resent': 'The email has been sent again. Check your inbox and the Spam folder.',
+  'verify.offline':
+    'Could not check the status: no connection to Firebase. Check your internet — this screen will update as soon as it is back.',
+  'verify.check': 'I confirmed my email',
+  'verify.resend': 'Send the email again',
+  'verify.resendCooldown': 'Send the email again ({seconds} s)',
+  'verify.hint':
+    'No email? Check the Spam folder. The link expires after a while — if it is out of date, send the email again.',
+  'verify.signOut': 'Sign out',
+
+  // ── Not found ────────────────────────────────────────────────────────────
+  'notFound.title': 'Page not found',
+  'notFound.subtitle': 'There is no such screen in the app.',
+  'notFound.home': 'Go home',
+
+  // ── Firebase errors ──────────────────────────────────────────────────────
+  'errors.emailInUse': 'This email is already registered. Sign in or reset your password.',
+  'errors.invalidEmail': 'Check the email address — it looks incorrect.',
+  'errors.emailRequired': 'Enter your email address.',
+  'errors.weakPassword': 'The password is too weak: at least 6 characters are required.',
+  'errors.passwordRequired': 'Enter your password.',
+  'errors.invalidCredential': 'Wrong email or password.',
+  'errors.userDisabled': 'This account is blocked.',
+  'errors.tooManyRequests': 'Too many attempts. Wait a few minutes and try again.',
+  'errors.network': 'No internet connection. Check your network and try again.',
+  'errors.providerDisabled': 'This sign-in method is disabled in the Firebase project settings.',
+  'errors.recentLogin': 'Sign in again to perform this action.',
+  'errors.internal': 'Internal Firebase error. Try again.',
+  'errors.unknown': 'Something went wrong. Try again.',
+};

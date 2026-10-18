@@ -5,15 +5,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabIcon, type TabIconName } from '@/components/tab-icons';
 import { signOut } from '@/features/auth/google-sign-in';
+import { LANGUAGES, useTranslation, type TranslationKey } from '@/i18n';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /** Пункты настроек. Логики пока нет — по макету они выглядят неактивными. */
-const SETTINGS_ITEMS: readonly { key: string; label: string; hint: string }[] = [
-  { key: 'currency', label: 'Валюта и формат сумм', hint: 'скоро' },
-  { key: 'theme', label: 'Тема оформления', hint: 'скоро' },
-  { key: 'export', label: 'Экспорт данных', hint: 'скоро' },
-  { key: 'about', label: 'О приложении', hint: '0.1.0' },
+const SETTINGS_ITEMS: readonly { key: string; labelKey: TranslationKey; hintKey?: TranslationKey; hint?: string }[] = [
+  { key: 'currency', labelKey: 'profile.settings.currency', hintKey: 'common.soon' },
+  { key: 'theme', labelKey: 'profile.settings.theme', hintKey: 'common.soon' },
+  { key: 'export', labelKey: 'profile.settings.export', hintKey: 'common.soon' },
+  { key: 'about', labelKey: 'profile.settings.about', hint: '0.1.0' },
 ];
 
 type NotificationKey = 'subscriptions' | 'analytics' | 'balance' | 'goals';
@@ -21,35 +22,35 @@ type NotificationKey = 'subscriptions' | 'analytics' | 'balance' | 'goals';
 /** Категории уведомлений: каждая со своим цветом иконки, как в макете. */
 const NOTIFICATION_CHANNELS: readonly {
   key: NotificationKey;
-  label: string;
+  labelKey: TranslationKey;
   icon: TabIconName;
   color: string;
   background: string;
 }[] = [
   {
     key: 'subscriptions',
-    label: 'О подписках',
+    labelKey: 'profile.notifications.subscriptions',
     icon: 'subscriptions',
     color: palette.violet,
     background: palette.violetSoft,
   },
   {
     key: 'analytics',
-    label: 'Об аналитике',
+    labelKey: 'profile.notifications.analytics',
     icon: 'analytics',
     color: palette.accent,
     background: palette.accentSofter,
   },
   {
     key: 'balance',
-    label: 'О балансе',
+    labelKey: 'profile.notifications.balance',
     icon: 'wallet',
     color: palette.success,
     background: palette.successSoft,
   },
   {
     key: 'goals',
-    label: 'О целях',
+    labelKey: 'profile.notifications.goals',
     icon: 'target',
     color: palette.warning,
     background: palette.warningSoft,
@@ -108,10 +109,14 @@ function Section({
  * Данные берём из аккаунта: имя, почта и аватар приходят из Google, поэтому
  * менять их в приложении нечего. Настройки и уведомления — заготовки: у первой
  * пункты неактивны, у второй переключатели работают, но никуда не отправляются.
+ *
+ * Язык — единственная настоящая настройка: он хранится в MMKV и сразу
+ * перерисовывает всё приложение (см. src/i18n).
  */
 export default function ProfileScreen() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
+  const { t, language, setLanguage } = useTranslation();
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -124,7 +129,7 @@ export default function ProfileScreen() {
   });
   const [isSigningOut, setIsSigningOut] = useState(false);
 
-  const displayName = user?.displayName ?? 'Пользователь';
+  const displayName = user?.displayName ?? t('common.viewer');
   const email = user?.email ?? '—';
   const photoURL = user?.photoURL ?? null;
   const initials = displayName.trim().charAt(0).toUpperCase() || '?';
@@ -135,10 +140,10 @@ export default function ProfileScreen() {
   }
 
   function confirmSignOut() {
-    Alert.alert('Выйти из аккаунта?', 'Сессия завершится, придётся входить заново.', [
-      { text: 'Остаться', style: 'cancel' },
+    Alert.alert(t('profile.signOut.confirmTitle'), t('profile.signOut.confirmText'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Выйти',
+        text: t('profile.signOut.confirmAction'),
         style: 'destructive',
         onPress: async () => {
           setIsSigningOut(true);
@@ -155,7 +160,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Профиль</Text>
+        <Text style={styles.title}>{t('profile.title')}</Text>
 
         <View style={[styles.card, styles.identity]}>
           {photoURL ? (
@@ -190,7 +195,7 @@ export default function ProfileScreen() {
                   styles.statusText,
                   { color: isVerified ? palette.success : palette.warning },
                 ]}>
-                {isVerified ? 'Активен' : 'Почта не подтверждена'}
+                {isVerified ? t('profile.status.active') : t('profile.status.unverified')}
               </Text>
             </View>
           </View>
@@ -200,17 +205,42 @@ export default function ProfileScreen() {
           icon="sliders"
           iconColor={palette.accent}
           iconBackground={palette.accentSofter}
-          title="Настройки"
-          subtitle="Категории, валюта, данные"
+          title={t('profile.settings.title')}
+          subtitle={t('profile.settings.subtitle')}
           isOpen={isSettingsOpen}
           onToggle={() => setIsSettingsOpen((value) => !value)}>
-          {/* Первый пункт активен: за ним стоит экран управления категориями. */}
+          {/* Язык — первым: это единственная работающая настройка в разделе. */}
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>{t('profile.settings.language')}</Text>
+            <View style={styles.languages}>
+              {LANGUAGES.map((option) => {
+                const isSelected = option.code === language;
+
+                return (
+                  <Pressable
+                    key={option.code}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    onPress={() => setLanguage(option.code)}
+                    style={[styles.languageChip, isSelected && styles.languageChipActive]}>
+                    <Text
+                      style={[styles.languageText, isSelected && styles.languageTextActive]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Категории расходов и доходов"
+            accessibilityLabel={t('profile.settings.categories')}
             onPress={() => router.push('/categories')}
             style={styles.row}>
-            <Text style={styles.rowLabel}>Категории расходов и доходов</Text>
+            <Text style={styles.rowLabel}>{t('profile.settings.categories')}</Text>
             <Text style={styles.rowChevron}>›</Text>
           </Pressable>
 
@@ -221,9 +251,11 @@ export default function ProfileScreen() {
               {index > 0 ? <View style={styles.divider} /> : null}
               {/* Пункты пока неактивны: логики за ними нет. */}
               <View style={styles.row}>
-                <Text style={styles.rowLabelMuted}>{item.label}</Text>
+                <Text style={styles.rowLabelMuted}>{t(item.labelKey)}</Text>
                 <View style={styles.soonChip}>
-                  <Text style={styles.soonText}>{item.hint}</Text>
+                  <Text style={styles.soonText}>
+                    {item.hintKey ? t(item.hintKey) : (item.hint ?? '')}
+                  </Text>
                 </View>
               </View>
             </View>
@@ -234,8 +266,8 @@ export default function ProfileScreen() {
           icon="bell"
           iconColor={palette.violet}
           iconBackground={palette.violetSoft}
-          title="Уведомления"
-          subtitle="Настройка оповещений"
+          title={t('profile.notifications.title')}
+          subtitle={t('profile.notifications.subtitle')}
           isOpen={isNotificationsOpen}
           onToggle={() => setIsNotificationsOpen((value) => !value)}>
           {/* Выключенный общий переключатель убирает категории: так пользователь
@@ -248,7 +280,7 @@ export default function ProfileScreen() {
                     <View style={[styles.rowIcon, { backgroundColor: channel.background }]}>
                       <TabIcon name={channel.icon} size={18} color={channel.color} />
                     </View>
-                    <Text style={styles.rowLabel}>{channel.label}</Text>
+                    <Text style={styles.rowLabel}>{t(channel.labelKey)}</Text>
                     <Switch
                       value={channels[channel.key]}
                       onValueChange={() => toggleChannel(channel.key)}
@@ -265,7 +297,7 @@ export default function ProfileScreen() {
             <View style={[styles.rowIcon, { backgroundColor: palette.neutralSoft }]}>
               <TabIcon name="bell" size={18} color={palette.textMuted} />
             </View>
-            <Text style={styles.rowLabel}>Все уведомления приложения</Text>
+            <Text style={styles.rowLabel}>{t('profile.notifications.all')}</Text>
             <Switch
               value={allNotifications}
               onValueChange={setAllNotifications}
@@ -285,9 +317,9 @@ export default function ProfileScreen() {
           </View>
           <View style={styles.sectionText}>
             <Text style={styles.sectionTitle}>
-              {isSigningOut ? 'Выходим…' : 'Выйти из аккаунта'}
+              {isSigningOut ? t('profile.signOut.pending') : t('profile.signOut')}
             </Text>
-            <Text style={styles.sectionSubtitle}>Завершить сессию и выйти</Text>
+            <Text style={styles.sectionSubtitle}>{t('profile.signOut.hint')}</Text>
           </View>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
@@ -456,6 +488,30 @@ const styles = StyleSheet.create({
     color: palette.textMuted,
     fontSize: 11,
     fontWeight: '600',
+  },
+  languages: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  languageChip: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: radii.chip,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
+  },
+  languageChipActive: {
+    borderColor: palette.accent,
+    backgroundColor: palette.accent,
+  },
+  languageText: {
+    color: palette.text,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  languageTextActive: {
+    color: palette.card,
   },
   logout: {
     flexDirection: 'row',
