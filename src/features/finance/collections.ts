@@ -34,6 +34,8 @@ export type OnboardingCategoryInput = {
   name: string;
   icon: string;
   isCustom: boolean;
+  /** Ключ пресета для перевода названия; null — своя категория пользователя. */
+  presetKey: string | null;
 };
 
 export type OnboardingDraft = {
@@ -71,6 +73,9 @@ export async function completeOnboarding(uid: string, draft: OnboardingDraft): P
       name: category.name,
       icon: category.icon,
       isCustom: category.isCustom,
+      // Ключ лежит рядом с названием: по нему название переводится при
+      // отрисовке, поэтому смена языка не требует правки данных.
+      presetKey: category.presetKey,
       createdAt: serverTimestamp(),
     });
   }
@@ -99,6 +104,8 @@ function toCategory(id: string, data: Record<string, unknown>): Category {
     name: typeof data.name === 'string' ? data.name : 'Без названия',
     icon: typeof data.icon === 'string' ? data.icon : '📦',
     isCustom: data.isCustom === true,
+    // Ключ пресета: у старых документов его нет — тогда покажем сохранённое имя.
+    presetKey: typeof data.presetKey === 'string' ? data.presetKey : null,
     // Поля нет у категорий из онбординга — они про расходы.
     kind: data.kind === 'income' ? 'income' : 'expense',
     // Ноль и мусор в лимите смысла не имеют — считаем это «лимита нет».

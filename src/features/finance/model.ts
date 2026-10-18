@@ -28,6 +28,8 @@ export type Category = {
   name: string;
   icon: string;
   isCustom: boolean;
+  /** Ключ перевода для пресета; null — категория создана пользователем. */
+  presetKey: string | null;
   kind: CategoryKind;
   /**
    * Лимит трат в месяц; null — лимита нет.
@@ -49,16 +51,27 @@ export type Goal = {
   currency: string;
 };
 
-/** Стандартный набор категорий, который предлагается в онбординге. */
-export const DEFAULT_CATEGORIES: { name: string; icon: string }[] = [
-  { name: 'Еда', icon: '🍽' },
-  { name: 'Транспорт', icon: '🚌' },
-  { name: 'Развлечения', icon: '🎬' },
-  { name: 'Жильё', icon: '🏠' },
-  { name: 'Здоровье', icon: '💊' },
-  { name: 'Связь', icon: '📱' },
-  { name: 'Одежда', icon: '👕' },
-  { name: 'Прочее', icon: '📦' },
+/**
+ * Стандартный набор категорий, который предлагается в онбординге.
+ *
+ * `presetKey` — ключ перевода названия (см. src/i18n). В базе хранится и он,
+ * и сам `name`: ключ позволяет показать название на языке пользователя,
+ * а `name` остаётся запасным вариантом для старых документов и для случая,
+ * когда перевод почему-то отсутствует.
+ */
+export const DEFAULT_CATEGORIES: {
+  name: string;
+  icon: string;
+  presetKey: 'category.food' | 'category.transport' | 'category.entertainment' | 'category.housing' | 'category.health' | 'category.mobile' | 'category.clothes' | 'category.other';
+}[] = [
+  { name: 'Еда', icon: '🍽', presetKey: 'category.food' },
+  { name: 'Транспорт', icon: '🚌', presetKey: 'category.transport' },
+  { name: 'Развлечения', icon: '🎬', presetKey: 'category.entertainment' },
+  { name: 'Жильё', icon: '🏠', presetKey: 'category.housing' },
+  { name: 'Здоровье', icon: '💊', presetKey: 'category.health' },
+  { name: 'Связь', icon: '📱', presetKey: 'category.mobile' },
+  { name: 'Одежда', icon: '👕', presetKey: 'category.clothes' },
+  { name: 'Прочее', icon: '📦', presetKey: 'category.other' },
 ];
 
 const MONTHS_GENITIVE = [

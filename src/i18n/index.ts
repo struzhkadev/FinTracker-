@@ -43,6 +43,17 @@ export function translateNow(key: TranslationKey, params?: TranslateParams): str
   return translate(usePreferencesStore.getState().language, key, params);
 }
 
+/**
+ * Проверка, что строка — известный ключ перевода.
+ *
+ * Нужна для данных из Firestore: в документе может лежать ключ пресета
+ * (тогда переводим) или текст, введённый пользователем (тогда показываем
+ * как есть и не пытаемся перевести).
+ */
+export function isTranslationKey(value: unknown): value is TranslationKey {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ru, value);
+}
+
 export function currentLanguage(): Language {
   return usePreferencesStore.getState().language;
 }

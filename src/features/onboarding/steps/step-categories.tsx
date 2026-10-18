@@ -30,12 +30,12 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
     return categories.some((category) => !category.isCustom && category.name === name);
   }
 
-  function togglePreset(name: string, icon: string) {
+  function togglePreset(name: string, icon: string, presetKey: string) {
     if (isPresetSelected(name)) {
       onChange(categories.filter((category) => category.isCustom || category.name !== name));
       return;
     }
-    onChange([...categories, { name, icon, isCustom: false }]);
+    onChange([...categories, { name, icon, isCustom: false, presetKey }]);
   }
 
   function addCustom() {
@@ -46,7 +46,7 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
       (category) => category.name.toLowerCase() === name.toLowerCase(),
     );
     if (!alreadyExists) {
-      onChange([...categories, { name, icon: CUSTOM_ICON, isCustom: true }]);
+      onChange([...categories, { name, icon: CUSTOM_ICON, isCustom: true, presetKey: null }]);
     }
     setCustomName('');
   }
@@ -67,7 +67,7 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
               key={category.name}
               label={`${category.icon} ${category.name}`}
               selected={isPresetSelected(category.name)}
-              onPress={() => togglePreset(category.name, category.icon)}
+              onPress={() => togglePreset(category.name, category.icon, category.presetKey)}
             />
           ))}
         </View>

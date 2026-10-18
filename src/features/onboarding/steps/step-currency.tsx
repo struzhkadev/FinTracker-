@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { StepShell } from '@/features/onboarding/steps/shared';
 import { CURRENCIES } from '@/features/finance/currencies';
+import { useTranslation } from '@/i18n';
 import { spacing, useTheme } from '@/theme';
 
 type StepCurrencyProps = {
@@ -12,6 +13,7 @@ type StepCurrencyProps = {
 /** Шаг 1: валюта. Обязательный — без неё суммы не отформатировать. */
 export function StepCurrency({ value, onChange }: StepCurrencyProps) {
   const theme = useTheme();
+  const { t } = useTranslation();
 
   return (
     <StepShell
@@ -47,7 +49,7 @@ export function StepCurrency({ value, onChange }: StepCurrencyProps) {
 
               <View style={styles.text}>
                 <Text style={[styles.name, { color: selected ? theme.onPrimary : theme.text }]}>
-                  {currency.name}
+                  {t(currency.nameKey)}
                 </Text>
                 <Text
                   style={[

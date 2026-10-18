@@ -12,6 +12,8 @@ export type CategoryDraft = {
   name: string;
   icon: string;
   isCustom: boolean;
+  /** Ключ пресета для перевода; null — категория введена пользователем. */
+  presetKey: string | null;
 };
 
 export type GoalDraft = {

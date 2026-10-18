@@ -123,4 +123,32 @@ export const en: Record<TranslationKey, string> = {
   'errors.recentLogin': 'Sign in again to perform this action.',
   'errors.internal': 'Internal Firebase error. Try again.',
   'errors.unknown': 'Something went wrong. Try again.',
+
+  // ── Presets: expense categories ──────────────────────────────────────────
+  'category.food': 'Food',
+  'category.transport': 'Transport',
+  'category.entertainment': 'Entertainment',
+  'category.housing': 'Housing',
+  'category.health': 'Health',
+  'category.mobile': 'Mobile',
+  'category.clothes': 'Clothes',
+  'category.other': 'Other',
+
+  // ── Presets: income sources ──────────────────────────────────────────────
+  'income.salary': 'Salary',
+  'income.freelance': 'Freelance',
+  'income.gift': 'Gifts',
+  'income.interest': 'Interest and deposits',
+  'income.cashback': 'Cashback',
+  'income.other': 'Other',
+
+  // ── Presets: currencies ──────────────────────────────────────────────────
+  'currency.BYN': 'Belarusian ruble',
+  'currency.USD': 'US dollar',
+  'currency.EUR': 'Euro',
+  'currency.RUB': 'Russian ruble',
+  'currency.PLN': 'Polish zloty',
+  'currency.KZT': 'Kazakhstani tenge',
+  'currency.UAH': 'Ukrainian hryvnia',
+  'currency.GEL': 'Georgian lari',
 };
