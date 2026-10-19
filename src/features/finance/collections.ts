@@ -8,6 +8,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -16,6 +17,7 @@ import {
 } from '@react-native-firebase/firestore';
 
 import type { Category, CategoryKind, Goal } from '@/features/finance/model';
+import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
 
 const USERS = 'users';
@@ -49,14 +51,32 @@ export type OnboardingDraft = {
  * Без сети Firestore поставит запись в очередь и отправит её сам.
  */
 export async function completeOnboarding(uid: string, draft: OnboardingDraft): Promise<void> {
+  const userRef = doc(db, USERS, uid);
+
+  /**
+   * `createdAt` нужен только при создании документа: правило обновления требует,
+   * чтобы он не менялся (`firestore.rules`). Если профиль уже есть — не трогаем.
+   *
+   * Сеть могла не ответить и кэша тоже нет — значит скорее всего это первый вход
+   * без связи, и документ надо создать целиком (иначе профиль останется без
+   * `createdAt` и правило обновления навсегда перестанет его пропускать).
+   */
+  let profileExists = false;
+  try {
+    profileExists = (await getDoc(userRef)).exists();
+  } catch {
+    profileExists = false;
+  }
+
   const batch = writeBatch(db);
 
   batch.set(
-    doc(db, USERS, uid),
+    userRef,
     {
       // uid пишем и здесь: если документ профиля почему-то не создался при входе,
       // пачка его создаст, а правила требуют совпадения uid с путём.
       uid,
+      ...(profileExists ? {} : { createdAt: serverTimestamp() }),
       currency: draft.currency,
       monthlyIncome: draft.monthlyIncome,
       currentBalance: draft.currentBalance,
@@ -120,22 +140,35 @@ function toGoal(id: string, data: Record<string, unknown>): Goal {
 export function subscribeToCategories(
   uid: string,
   listener: (categories: Category[]) => void,
+  onError?: (error: unknown) => void,
 ): () => void {
-  return onSnapshot(collection(db, USERS, uid, CATEGORIES), (snapshot) => {
-    const categories = snapshot.docs
-      .map((item) => toCategory(item.id, item.data()))
-      .sort((left, right) => left.name.localeCompare(right.name, 'ru'));
-    listener(categories);
-  });
+  return onSnapshot(
+    collection(db, USERS, uid, CATEGORIES),
+    (snapshot) => {
+      const categories = snapshot.docs
+        .map((item) => toCategory(item.id, item.data()))
+        .sort((left, right) => left.name.localeCompare(right.name, 'ru'));
+      listener(categories);
+    },
+    onError ?? reportLoadFailure('категории'),
+  );
 }
 
-export function subscribeToGoals(uid: string, listener: (goals: Goal[]) => void): () => void {
-  return onSnapshot(collection(db, USERS, uid, GOALS), (snapshot) => {
-    const goals = snapshot.docs
-      .map((item) => toGoal(item.id, item.data()))
-      .sort((left, right) => left.deadline.localeCompare(right.deadline));
-    listener(goals);
-  });
+export function subscribeToGoals(
+  uid: string,
+  listener: (goals: Goal[]) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  return onSnapshot(
+    collection(db, USERS, uid, GOALS),
+    (snapshot) => {
+      const goals = snapshot.docs
+        .map((item) => toGoal(item.id, item.data()))
+        .sort((left, right) => left.deadline.localeCompare(right.deadline));
+      listener(goals);
+    },
+    onError ?? reportLoadFailure('цели'),
+  );
 }
 
 /** Ручное обновление профиля (например, смена валюты в настройках). */

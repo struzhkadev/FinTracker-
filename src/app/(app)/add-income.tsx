@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { MoneyEntryForm, type MoneyEntryValue } from '@/components/money-entry-form';
@@ -27,16 +26,17 @@ import { palette } from '@/theme/palette';
 const OTHER_SOURCE = { key: 'other', name: 'Другое', icon: '➕' };
 
 export default function AddIncomeScreen() {
-  const router = useRouter();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const [sources, setSources] = useState<Category[]>([]);
+  const [isLoadingSources, setIsLoadingSources] = useState(true);
 
   useEffect(() => {
     if (!uid) return;
 
-    return subscribeToCategories(uid, (items) =>
-      setSources(items.filter((item) => item.kind === 'income')),
-    );
+    return subscribeToCategories(uid, (items) => {
+      setSources(items.filter((item) => item.kind === 'income'));
+      setIsLoadingSources(false);
+    });
   }, [uid]);
 
   const categories = useMemo(() => {
@@ -62,6 +62,8 @@ export default function AddIncomeScreen() {
         throw new Error('Сессия истекла. Войдите заново.');
       }
 
+      // Возврат делает форма: она закрывается сразу после отправки, а второй
+      // `router.back()` уводил на шаг назад.
       await createIncome(uid, {
         amount: value.amount,
         categoryKey: value.categoryId,
@@ -70,9 +72,8 @@ export default function AddIncomeScreen() {
         comment: value.comment,
         receivedAt: value.date,
       });
-      router.back();
     },
-    [uid, router],
+    [uid],
   );
 
   return (
@@ -81,6 +82,7 @@ export default function AddIncomeScreen() {
       amountLabel="Сумма"
       categoryLabel="Источник"
       categories={categories}
+      isLoadingCategories={isLoadingSources}
       emptyCategoriesHint="Список источников дохода пуст."
       commentPlaceholder="Например, зарплата за октябрь"
       saveLabel="Сохранить доход"

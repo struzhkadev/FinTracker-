@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 
 import { MoneyEntryForm, type MoneyEntryValue } from '@/components/money-entry-form';
@@ -16,18 +15,20 @@ import { palette } from '@/theme/palette';
  * иначе отчёт «по категориям» потеряет строку.
  */
 export default function AddExpenseScreen() {
-  const router = useRouter();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const [categories, setCategories] = useState<Category[]>([]);
+  /** Категории приходят подпиской: до первого снимка нельзя писать «их нет». */
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
 
   useEffect(() => {
     if (!uid) return;
 
     // Источники дохода лежат в той же коллекции, что и категории расходов —
     // здесь нужны только расходные.
-    return subscribeToCategories(uid, (items) =>
-      setCategories(items.filter((item) => item.kind === 'expense')),
-    );
+    return subscribeToCategories(uid, (items) => {
+      setCategories(items.filter((item) => item.kind === 'expense'));
+      setIsLoadingCategories(false);
+    });
   }, [uid]);
 
   const handleSubmit = useCallback(
@@ -36,6 +37,8 @@ export default function AddExpenseScreen() {
         throw new Error('Сессия истекла. Войдите заново.');
       }
 
+      // Возврат на предыдущий экран делает форма: она закрывается сразу после
+      // отправки, а второй `router.back()` уводил на шаг назад или в пустоту.
       await createExpense(uid, {
         amount: value.amount,
         categoryId: value.categoryId,
@@ -44,9 +47,8 @@ export default function AddExpenseScreen() {
         comment: value.comment,
         spentAt: value.date,
       });
-      router.back();
     },
-    [uid, router],
+    [uid],
   );
 
   return (
@@ -59,6 +61,7 @@ export default function AddExpenseScreen() {
         name: category.name,
         icon: category.icon,
       }))}
+      isLoadingCategories={isLoadingCategories}
       emptyCategoriesHint="Категорий нет. Без категории расход не сохранить — добавьте её на экране категорий."
       commentPlaceholder="Например, обед с коллегами"
       saveLabel="Сохранить расход"

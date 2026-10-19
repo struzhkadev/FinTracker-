@@ -19,6 +19,7 @@ import {
   type DocumentData,
 } from '@react-native-firebase/firestore';
 
+import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
 
 import type { Income, NewIncome } from './types';
@@ -79,7 +80,7 @@ export function subscribeToIncomes(
         .sort((left, right) => right.receivedAt.getTime() - left.receivedAt.getTime());
       onData(items);
     },
-    onError,
+    onError ?? reportLoadFailure('доходы'),
   );
 }
 

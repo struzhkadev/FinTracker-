@@ -15,6 +15,7 @@ import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { signUpWithEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
+import { goBackOrHome } from '@/lib/navigation';
 import { spacing, useTheme } from '@/theme';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -73,7 +74,7 @@ export default function SignUpScreen() {
           <Pressable
             accessibilityRole="button"
             disabled={isSubmitting}
-            onPress={() => router.back()}
+            onPress={() => goBackOrHome(router)}
             style={styles.back}>
             <Text style={[styles.link, { color: theme.primary }]}>← Назад</Text>
           </Pressable>
@@ -150,7 +151,7 @@ export default function SignUpScreen() {
             <Pressable
               accessibilityRole="button"
               disabled={isSubmitting}
-              onPress={() => router.back()}>
+              onPress={() => goBackOrHome(router)}>
               <Text style={[styles.link, { color: theme.primary }]}>Войти</Text>
             </Pressable>
           </View>

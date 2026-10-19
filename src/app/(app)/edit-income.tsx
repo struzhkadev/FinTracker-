@@ -1,13 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MoneyEntryForm, type MoneyEntryValue } from '@/components/money-entry-form';
+import { StateScreen } from '@/components/state-screen';
 import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
 import { getIncome, updateIncome } from '@/features/incomes/repository';
 import { INCOME_CATEGORIES, type Income } from '@/features/incomes/types';
+import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { palette } from '@/theme/palette';
 
@@ -69,6 +71,7 @@ export default function EditIncomeScreen() {
         throw new Error('Сессия истекла. Войдите заново.');
       }
 
+      // Экран закрывает форма: она уходит назад сразу после отправки.
       await updateIncome(uid, id, {
         amount: value.amount,
         categoryKey: value.categoryId,
@@ -77,10 +80,18 @@ export default function EditIncomeScreen() {
         comment: value.comment,
         receivedAt: value.date,
       });
-      router.back();
     },
-    [uid, id, router],
+    [uid, id],
   );
+
+  if (!id) {
+    return (
+      <StateScreen
+        message="Запись не выбрана — откройте её из списка операций."
+        onBack={() => goBackOrHome(router)}
+      />
+    );
+  }
 
   if (isLoading) {
     return (
@@ -92,9 +103,10 @@ export default function EditIncomeScreen() {
 
   if (!income) {
     return (
-      <SafeAreaView style={styles.state} edges={['top']}>
-        <Text style={styles.stateText}>Запись не найдена — возможно, её удалили.</Text>
-      </SafeAreaView>
+      <StateScreen
+        message="Запись не найдена — возможно, её удалили."
+        onBack={() => goBackOrHome(router)}
+      />
     );
   }
 

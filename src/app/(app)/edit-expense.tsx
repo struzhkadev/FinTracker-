@@ -1,13 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MoneyEntryForm, type MoneyEntryValue } from '@/components/money-entry-form';
+import { StateScreen } from '@/components/state-screen';
 import { getExpense, updateExpense } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
+import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { palette } from '@/theme/palette';
 
@@ -61,6 +63,7 @@ export default function EditExpenseScreen() {
         throw new Error('Сессия истекла. Войдите заново.');
       }
 
+      // Экран закрывает форма: она уходит назад сразу после отправки.
       await updateExpense(uid, id, {
         amount: value.amount,
         categoryId: value.categoryId,
@@ -69,10 +72,19 @@ export default function EditExpenseScreen() {
         comment: value.comment,
         spentAt: value.date,
       });
-      router.back();
     },
-    [uid, id, router],
+    [uid, id],
   );
+
+  /** Без id читать нечего: иначе индикатор загрузки висел бы вечно. */
+  if (!id) {
+    return (
+      <StateScreen
+        message="Запись не выбрана — откройте её из списка операций."
+        onBack={() => goBackOrHome(router)}
+      />
+    );
+  }
 
   if (isLoading) {
     return (
@@ -84,9 +96,10 @@ export default function EditExpenseScreen() {
 
   if (!expense) {
     return (
-      <SafeAreaView style={styles.state} edges={['top']}>
-        <Text style={styles.stateText}>Запись не найдена — возможно, её удалили.</Text>
-      </SafeAreaView>
+      <StateScreen
+        message="Запись не найдена — возможно, её удалили."
+        onBack={() => goBackOrHome(router)}
+      />
     );
   }
 

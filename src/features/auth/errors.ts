@@ -21,6 +21,17 @@ const MESSAGES: Record<string, string> = {
   'operation-not-allowed': 'Этот способ входа выключен в настройках проекта Firebase.',
   'requires-recent-login': 'Нужно войти заново, чтобы выполнить это действие.',
   'internal-error': 'Внутренняя ошибка Firebase. Попробуйте ещё раз.',
+  // Самая частая ошибка при входе через Google на адрес, занятый паролем.
+  'account-exists-with-different-credential':
+    'Этот адрес уже привязан к аккаунту с паролем. Войдите по email и паролю — или используйте другой Google-аккаунт.',
+  'credential-already-in-use': 'Этот аккаунт уже привязан к другому пользователю.',
+  'email-change-needs-verification':
+    'Подтвердите новую почту по ссылке из письма, затем войдите снова.',
+  'play-services-not-available':
+    'На устройстве нет Google Play Services — вход через Google недоступен.',
+  'provider-already-linked': 'Этот способ входа уже привязан к аккаунту.',
+  'no-current-user': 'Сессия истекла. Войдите заново.',
+  'cancelled': 'Вход отменён.',
 };
 
 export function toAuthErrorMessage(cause: unknown): string {

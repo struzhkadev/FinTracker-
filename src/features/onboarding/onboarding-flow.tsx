@@ -23,7 +23,9 @@ import {
   type OnboardingState,
   type StepKey,
 } from '@/features/onboarding/types';
+import { toUserMessage } from '@/lib/errors';
 import { parseAmount, parseMoney } from '@/lib/format';
+import { LIMITS } from '@/lib/limits';
 import { spacing, useTheme } from '@/theme';
 
 /** Собирает черновик онбординга в то, что уйдёт в Firestore. */
@@ -56,6 +58,35 @@ function clearedState(current: OnboardingState, stepKey: StepKey): OnboardingSta
     default:
       return current;
   }
+}
+
+/**
+ * Проверка черновика перед записью.
+ *
+ * Онбординг уходит одной пачкой (`writeBatch`): отказ на одном документе
+ * отменяет всю пачку, а пользователь остаётся на оверлее без внятной причины.
+ * Поэтому проверяем те же лимиты, что и правила Firestore, до отправки.
+ */
+function draftProblem(draft: OnboardingDraft): string | null {
+  for (const category of draft.categories) {
+    if (category.name.length > LIMITS.categoryName) {
+      return `Название категории «${category.name}» длиннее ${LIMITS.categoryName} символов — сократите его.`;
+    }
+  }
+
+  if (draft.goal && draft.goal.title.length > LIMITS.goalTitle) {
+    return `Название цели длиннее ${LIMITS.goalTitle} символов — сократите его.`;
+  }
+
+  if (draft.currentBalance !== null && Math.abs(draft.currentBalance) > LIMITS.moneyAmount) {
+    return 'Слишком большой остаток — проверьте сумму.';
+  }
+
+  if (draft.monthlyIncome !== null && draft.monthlyIncome > LIMITS.moneyAmount) {
+    return 'Слишком большой доход — проверьте сумму.';
+  }
+
+  return null;
 }
 
 type OnboardingFlowProps = {
@@ -115,17 +146,25 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
   async function handleFinish(nextState: OnboardingState = state) {
     if (isSubmitting) return;
 
+    const draft = buildDraft(nextState);
+    const problem = draftProblem(draft);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
     try {
-      await completeOnboarding(uid, buildDraft(nextState));
+      await completeOnboarding(uid, draft);
       // Закрывать онбординг вручную не нужно: подписка на users/{uid} увидит
       // onboardingCompleted: true, и главный экран уберёт этот оверлей.
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Не удалось сохранить данные. Проверьте соединение и попробуйте ещё раз.',
+        toUserMessage(
+          cause,
+          'Не удалось сохранить данные. Проверьте соединение и попробуйте ещё раз.',
+        ),
       );
       setIsSubmitting(false);
     }

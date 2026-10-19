@@ -303,7 +303,7 @@ export function DetailsSheet({
           title={pending === 'delete' ? 'Удалить подписку?' : 'Отменить подписку?'}
           message={
             pending === 'delete'
-              ? `${subscription.name} исчезнет из списка вместе с историей по ней. Это действие нельзя отменить.`
+              ? `${subscription.name} исчезнет из списка. Записи о прошлых списаниях останутся в расходах — история платежей не удаляется.`
               : `${subscription.name} останется доступна до ${formatFullDate(subscription.endsAt)}. Возврат за текущий оплаченный период сервис обычно не делает.`
           }
           confirmLabel={pending === 'delete' ? 'Удалить' : 'Отменить'}

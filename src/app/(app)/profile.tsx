@@ -7,7 +7,9 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { TabIcon, type TabIconName } from '@/components/tab-icons';
 import { signOut } from '@/features/auth/google-sign-in';
 import { subscribeToUserProfile } from '@/features/user/user-document';
+import { toUserMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth-store';
+import { reportSyncError } from '@/store/sync-error-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /** Пункты настроек. Логики пока нет — по макету они выглядят неактивными. */
@@ -158,6 +160,10 @@ export default function ProfileScreen() {
     setIsSigningOut(true);
     try {
       await signOut();
+    } catch (cause) {
+      // Раньше ошибка выхода терялась в необработанном reject: кнопка просто
+      // возвращалась в исходное состояние без объяснения.
+      reportSyncError(toUserMessage(cause, 'Не удалось выйти из аккаунта.'), 'Выход не выполнен');
     } finally {
       setIsSigningOut(false);
     }

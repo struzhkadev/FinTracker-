@@ -8,6 +8,7 @@ import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
 import { findCurrency } from '@/features/finance/currencies';
 import { addMonths, formatIsoDate, toIsoDate } from '@/features/finance/model';
 import { GOAL_DEADLINE_OPTIONS, type GoalDraft } from '@/features/onboarding/types';
+import { LIMITS } from '@/lib/limits';
 import { spacing, useTheme } from '@/theme';
 
 type StepGoalProps = {
@@ -41,6 +42,7 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
         value={value.title}
         onChangeText={(title) => onChange({ ...value, title })}
         placeholder="Например, Отпуск"
+        maxLength={LIMITS.goalTitle}
         returnKeyType="next"
       />
 
@@ -50,6 +52,7 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
         onChangeText={(targetAmount) => onChange({ ...value, targetAmount })}
         placeholder="3000"
         keyboardType="decimal-pad"
+        maxLength={12}
         returnKeyType="done"
       />
 

@@ -5,6 +5,10 @@
 
 /** 1234.5 → «1 234,50» — сумма без валюты. */
 export function formatAmount(value: number): string {
+  // NaN/Infinity приходят из повреждённых документов и из деления на ноль:
+  // без этой проверки на экран попадало «NaN,undefined».
+  if (!Number.isFinite(value)) return '—';
+
   const [integer, fraction] = Math.abs(value).toFixed(2).split('.');
   const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return `${grouped},${fraction}`;
@@ -30,10 +34,14 @@ export function formatSignedMoney(value: number): string {
  * Разбирает введённую сумму: «1 234,5» и «1234.5» → 1234.5.
  * Возвращает null, если строка пустая, не число или не положительная, —
  * чтобы «0» и случайный текст не попадали в базу как расход.
+ *
+ * Разбор строгий: ровно одно число с необязательной дробной частью. Иначе
+ * «1,234» молча превращалось в 1.234 (ошибка в 1000 раз), а «1.234,56»,
+ * «0x10» и «1e5» — в неожиданные значения.
  */
 export function parseMoney(input: string): number | null {
   const normalized = input.replace(/\s/g, '').replace(',', '.');
-  if (!normalized) return null;
+  if (!normalized || !/^\d+(\.\d+)?$/.test(normalized)) return null;
 
   const value = Number(normalized);
   if (!Number.isFinite(value) || value <= 0) return null;
@@ -50,10 +58,15 @@ export function parseMoney(input: string): number | null {
 export function parseAmount(input: string): number | null {
   // Типографский минус «−» приходит при вставке из готовой строки суммы.
   const normalized = input.replace(/\s/g, '').replace(',', '.').replace('−', '-');
-  if (!normalized) return null;
+  if (!normalized || !/^-?\d+(\.\d+)?$/.test(normalized)) return null;
 
   const value = Number(normalized);
   return Number.isFinite(value) ? value : null;
+}
+
+/** Округляет сумму до копеек: в базе не должно быть 12.345. */
+export function toCents(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 /** Названия месяцев в родительном падеже — для «25 апреля». */

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { createSubscriptionCharge } from '@/features/expenses/repository';
+import { toUserMessage } from '@/lib/errors';
+import { reportSyncError } from '@/store/sync-error-store';
 
 import { duePlan } from './charges';
 import { subscribeToSubscriptions, updateSubscription } from './repository';
@@ -21,6 +23,9 @@ import type { Subscription } from './types';
 export function useSubscriptionCharges(uid: string | null): void {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const isSyncing = useRef(false);
+  /** Снимок пришёл во время прохода: после него нужно пересчитать ещё раз. */
+  const hasPending = useRef(false);
+  const [syncTick, setSyncTick] = useState(0);
 
   useEffect(() => {
     if (!uid) return;
@@ -29,7 +34,11 @@ export function useSubscriptionCharges(uid: string | null): void {
   }, [uid]);
 
   useEffect(() => {
-    if (!uid || isSyncing.current) return;
+    if (!uid) return;
+    if (isSyncing.current) {
+      hasPending.current = true;
+      return;
+    }
 
     const now = new Date();
     const due = subscriptions
@@ -40,28 +49,42 @@ export function useSubscriptionCharges(uid: string | null): void {
     isSyncing.current = true;
     void (async () => {
       for (const { subscription, plan } of due) {
-        for (const chargedAt of plan.dates) {
-          await createSubscriptionCharge(uid, {
-            subscriptionId: subscription.id,
-            subscriptionName: subscription.name,
-            amount: subscription.price,
-            chargedAt,
-          });
-        }
+        // Каждая подписка — в своём try: сбой одной не должен блокировать
+        // остальные (раньше первое исключение выходило из всего цикла).
+        try {
+          // Бесплатную подписку (цена 0) не записываем: правило расходов требует
+          // amount > 0, запись отбивалась бы, а дата при этом не сдвигалась —
+          // и попытка повторялась на каждом снимке. Период всё равно закрываем.
+          if (subscription.price > 0) {
+            for (const chargedAt of plan.dates) {
+              await createSubscriptionCharge(uid, {
+                subscriptionId: subscription.id,
+                subscriptionName: subscription.name,
+                amount: subscription.price,
+                chargedAt,
+              });
+            }
+          }
 
-        await updateSubscription(uid, subscription.id, {
-          nextPaymentAt: plan.nextPaymentAt,
-          endsAt: plan.endsAt,
-          ...(plan.clearsTrial ? { isTrial: false } : {}),
-        });
+          await updateSubscription(uid, subscription.id, {
+            nextPaymentAt: plan.nextPaymentAt,
+            endsAt: plan.endsAt,
+            ...(plan.clearsTrial ? { isTrial: false } : {}),
+          });
+        } catch (cause) {
+          // Ошибку показываем, а не глотаем: «списания не идут» иначе выглядит
+          // как тишина, хотя это отказ правил или сети.
+          reportSyncError(
+            toUserMessage(cause, `Не удалось записать списание «${subscription.name}».`),
+          );
+        }
       }
-    })()
-      .catch(() => {
-        // Нет сети — запись останется в очереди Firestore, а следующий проход
-        // доберёт то, чего не хватает.
-      })
-      .finally(() => {
-        isSyncing.current = false;
-      });
-  }, [uid, subscriptions]);
+    })().finally(() => {
+      isSyncing.current = false;
+      if (hasPending.current) {
+        hasPending.current = false;
+        setSyncTick((value) => value + 1);
+      }
+    });
+  }, [uid, subscriptions, syncTick]);
 }

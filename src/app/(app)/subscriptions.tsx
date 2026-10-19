@@ -36,6 +36,8 @@ import {
 import { palette, radii, softShadow } from '@/features/subscriptions/palette';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
+import { subscribeToUserProfile } from '@/features/user/user-document';
+import { datesAfterResume } from '@/features/subscriptions/charges';
 import {
   createSubscription,
   deleteSubscription,
@@ -49,13 +51,6 @@ import type {
   Subscription,
   SubscriptionNote,
 } from '@/features/subscriptions/types';
-
-/**
- * Валюта. В профиле (`users/{uid}.currency`) она уже есть, но подписки — первый
- * экран, который её показывает: когда валюта понадобится в отчётах, вынесем
- * её в отдельный хук, чтобы не тянуть профиль на каждый экран.
- */
-const CURRENCY = 'BYN';
 
 /** Сколько дней добавляем к дате списания в быстрых вариантах. */
 const DATE_SHIFT_OPTIONS = [3, 7] as const;
@@ -75,6 +70,8 @@ export default function SubscriptionsScreen() {
   // Списания подписок из журнала расходов: из них собирается история платежей.
   const [payments, setPayments] = useState<Expense[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** Валюта профиля: до этого экран был единственным с зашитым BYN. */
+  const [currency, setCurrency] = useState('BYN');
   // Для какого пользователя данные уже пришли. Загрузку выводим из этого,
   // а не выставляем флаг внутри эффекта: setState в теле эффекта вызывает
   // каскадные рендеры (правило react-hooks/set-state-in-effect).
@@ -120,6 +117,15 @@ export default function SubscriptionsScreen() {
     return subscribeToExpenses(uid, setPayments);
   }, [uid]);
 
+  // Валюта берётся из профиля: раньше экран показывал BYN при любых настройках.
+  useEffect(() => {
+    if (!uid) return;
+
+    return subscribeToUserProfile(uid, (snapshot) => {
+      setCurrency(snapshot.profile?.currency ?? 'BYN');
+    });
+  }, [uid]);
+
   const isLoading = uid !== null && loadedUid !== uid;
 
   // История платежей выбранной подписки: только её списания, свежие сверху.
@@ -148,7 +154,7 @@ export default function SubscriptionsScreen() {
     return sortSubscriptions(scoped, sort);
   }, [items, category, sort, now]);
 
-  const tip = useMemo(() => buildTip(items, now, CURRENCY), [items, now]);
+  const tip = useMemo(() => buildTip(items, now, currency), [items, now, currency]);
 
   // Выбранную подписку ищем в items, а не храним копию: после отмены или паузы
   // окно деталей должно показывать уже новое состояние.
@@ -258,7 +264,7 @@ export default function SubscriptionsScreen() {
             <SummaryCard
               activeCount={summary.activeCount}
               monthlyTotal={summary.monthlyTotal}
-              currency={CURRENCY}
+              currency={currency}
             />
 
             {/* Фильтры и сортировка нужны только когда есть что фильтровать. */}
@@ -276,7 +282,7 @@ export default function SubscriptionsScreen() {
           <SubscriptionCard
             subscription={item}
             now={now}
-            currency={CURRENCY}
+            currency={currency}
             appearKey={appearKey}
             index={index}
             onPress={(subscription) => setSelectedId(subscription.id)}
@@ -341,7 +347,7 @@ export default function SubscriptionsScreen() {
       <DetailsSheet
         subscription={selected}
         payments={selectedPayments}
-        currency={CURRENCY}
+        currency={currency}
         now={now}
         onClose={() => setSelectedId(null)}
         onCancelSubscription={(id) => {
@@ -357,9 +363,21 @@ export default function SubscriptionsScreen() {
         }}
         onTogglePause={(id) => {
           const target = items.find((item) => item.id === id);
-          if (target) {
-            void patch(id, { isPaused: !target.isPaused }, 'поставить на паузу');
+          if (!target) return;
+
+          if (!target.isPaused) {
+            void patch(id, { isPaused: true }, 'поставить на паузу');
+            return;
           }
+
+          // Возобновление: за время паузы дата уехала в прошлое, и планировщик
+          // выписал бы расход за каждый пропущенный период. Переносим даты вперёд.
+          const dates = datesAfterResume(target, new Date());
+          void patch(
+            id,
+            { isPaused: false, ...(dates ?? {}) },
+            'возобновить подписку',
+          );
         }}
         onNoteChange={(id, note: SubscriptionNote) => {
           void patch(id, { note }, 'сохранить заметку');

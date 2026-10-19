@@ -7,6 +7,7 @@ import { TextField } from '@/components/text-field';
 import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
 import { DEFAULT_CATEGORIES } from '@/features/finance/model';
 import type { CategoryDraft } from '@/features/onboarding/types';
+import { LIMITS } from '@/lib/limits';
 import { radius, spacing, useTheme } from '@/theme';
 
 const CUSTOM_ICON = '📦';
@@ -110,6 +111,7 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
               value={customName}
               onChangeText={setCustomName}
               placeholder="Например, Спорт"
+              maxLength={LIMITS.categoryName}
               returnKeyType="done"
               onSubmitEditing={addCustom}
             />

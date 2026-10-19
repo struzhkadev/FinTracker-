@@ -6,7 +6,7 @@
  * Данные приходят аргументами, поэтому каждую функцию можно проверить отдельно,
  * а страница остаётся тонкой.
  */
-import { activeInMonth, isBillable, monthlyCost } from '@/features/subscriptions/logic';
+import { isBillable, monthlyCost } from '@/features/subscriptions/logic';
 import type { Subscription } from '@/features/subscriptions/types';
 import type { Expense } from '@/features/expenses/types';
 import type { Income } from '@/features/incomes/types';
@@ -213,12 +213,16 @@ export type MonthPoint = {
 /**
  * Последние `months` месяцев, заканчивая выбранным.
  *
- * Сумма — траты вместе с подписками, действовавшими в том месяце: иначе столбик
- * графика не сходился бы с «Расходами» в сводке над ним.
+ * Сумма — только фактические расходы месяца. Списания подписок уже лежат в
+ * журнале обычными записями (см. expenses/repository.ts), поэтому добавлять сюда
+ * ещё и плановую стоимость подписок нельзя: столбик удваивался и не сходился с
+ * цифрой «Расходы» на том же экране.
  */
 export function monthlySeries(
   expenses: Expense[],
-  subscriptions: Subscription[],
+  // Подписки больше не входят в сумму ряда — параметр оставлен для совместимости
+  // вызовов (аналитика и «Баланс» передают один и тот же набор данных).
+  _subscriptions: Subscription[],
   months: number,
   selectedMonth: Date,
 ): MonthPoint[] {
@@ -229,9 +233,7 @@ export function monthlySeries(
     points.push({
       monthStart,
       label: MONTHS_SHORT[monthStart.getMonth()],
-      amount:
-        sumExpenses(expensesOfMonth(expenses, monthStart)) +
-        subscriptionMonthlyTotal(activeInMonth(subscriptions, monthStart)),
+      amount: sumExpenses(expensesOfMonth(expenses, monthStart)),
       isSelected: step === 0,
     });
   }
@@ -260,7 +262,10 @@ export function upcomingCharges(
   to: Date,
 ): { total: number; items: UpcomingCharge[] } {
   const items = subscriptions
-    .filter(isBillable)
+    // Пробные подписки тоже попадают в «предстоит»: в конце периода с них
+    // начнут списывать деньги, и прогноз обязан это учитывать. Отменённые,
+    // приостановленные и бесплатные — нет.
+    .filter((item) => !item.isCancelled && !item.isPaused && item.price > 0)
     .filter(
       (item) =>
         item.nextPaymentAt.getTime() > from.getTime() &&
@@ -415,7 +420,8 @@ export function compareMonths(expenses: Expense[], selectedMonth: Date): MonthCo
   return {
     current,
     previous,
-    changePercent: previous > 0 ? ((current - previous) / previous) * 100 : null,
+    // Порог в копейку: при базе 1 копейка процент выходил «+1 999 900%».
+    changePercent: previous >= 0.01 ? ((current - previous) / previous) * 100 : null,
     currentMonth: MONTHS_PREPOSITIONAL[selectedMonth.getMonth()],
     previousMonth: MONTHS_PREPOSITIONAL[previousMonth.getMonth()],
   };

@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 
 import { addMonths } from '@/features/finance/model';
-import { formatFullDate, formatMoney } from '@/lib/format';
+import { formatFullDate, formatMoney, toCents } from '@/lib/format';
+import { LIMITS } from '@/lib/limits';
 
 import { CATEGORY_LABELS, CATEGORY_OPTIONS } from '../logic';
 import { palette, radii, softShadow } from '../palette';
@@ -116,8 +117,18 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
     setStep('form');
   }
 
-  function parsePrice(value: string): number {
-    return Number.parseFloat(value.replace(',', '.').replace(/\s/g, ''));
+  /**
+   * Разбор цены: ровно одно число, точка или запятая как разделитель.
+   *
+   * `Number.parseFloat` здесь не годится: на «1.234,56» он молча возвращал 1.234,
+   * то есть цена занижалась в 1000 раз без единой ошибки.
+   */
+  function parsePrice(value: string): number | null {
+    const normalized = value.replace(/\s/g, '').replace(',', '.');
+    if (!normalized || !/^\d+(\.\d+)?$/.test(normalized)) return null;
+
+    const price = Number(normalized);
+    return Number.isFinite(price) ? price : null;
   }
 
   async function submit() {
@@ -128,8 +139,16 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
       setError('Укажите название подписки');
       return;
     }
-    if (!Number.isFinite(price) || price < 0) {
+    if (trimmedName.length > LIMITS.subscriptionName) {
+      setError(`Название длиннее ${LIMITS.subscriptionName} символов — сервер такую подписку не примет.`);
+      return;
+    }
+    if (price === null || price < 0) {
       setError('Укажите цену числом, например 9,99');
+      return;
+    }
+    if (price > LIMITS.subscriptionPrice) {
+      setError(`Слишком большая цена: максимум ${formatMoney(LIMITS.subscriptionPrice, 'BYN')}.`);
       return;
     }
 
@@ -141,7 +160,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
         name: trimmedName,
         category,
         plan: plan.trim(),
-        price,
+        price: toCents(price),
         period,
         color: service?.color ?? CATEGORY_COLORS[category],
         badge: badgeFromName(trimmedName),
@@ -297,6 +316,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     placeholder="Например, Spotify Premium"
                     placeholderTextColor={palette.textMuted}
                     style={styles.input}
+                    maxLength={LIMITS.subscriptionName}
                   />
                 </Field>
 
@@ -338,6 +358,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                       placeholder="9,99"
                       placeholderTextColor={palette.textMuted}
                       keyboardType="decimal-pad"
+                      maxLength={12}
                       style={[styles.input, styles.rowInput]}
                     />
                     <View style={styles.segmented}>

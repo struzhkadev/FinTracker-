@@ -20,6 +20,7 @@ import {
   type DocumentData,
 } from '@react-native-firebase/firestore';
 
+import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
 
 import type { Expense, NewExpense } from './types';
@@ -90,7 +91,7 @@ export function subscribeToExpenses(
         .sort((left, right) => right.spentAt.getTime() - left.spentAt.getTime());
       onData(items);
     },
-    onError,
+    onError ?? reportLoadFailure('расходы'),
   );
 }
 

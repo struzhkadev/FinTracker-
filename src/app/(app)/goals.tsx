@@ -18,6 +18,7 @@ import { daysUntil, formatIsoDate, type Goal } from '@/features/finance/model';
 import { GoalSheet } from '@/features/goals/components/goal-sheet';
 import { subscribeToUserProfile } from '@/features/user/user-document';
 import { formatDays, formatMoney } from '@/lib/format';
+import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -132,7 +133,10 @@ export default function GoalsScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => goBackOrHome(router)}
+          style={styles.back}>
           <Text style={styles.backText}>← Назад</Text>
         </Pressable>
         <Text style={styles.title}>Цели</Text>

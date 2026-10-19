@@ -24,7 +24,6 @@ import { daysUntil, formatIsoDate, type Category, type Goal } from '@/features/f
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
 import { FreeMoneySheet } from '@/features/home/components/free-money-sheet';
-import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
 import {
   SOON_THRESHOLD_DAYS,
   cardLabels,
@@ -39,7 +38,9 @@ import {
   type UserProfile,
 } from '@/features/user/user-document';
 import { formatAmount, formatDayAndMonth, formatDays, formatMoney, formatSignedMoney } from '@/lib/format';
+import { toUserMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth-store';
+import { reportSyncError } from '@/store/sync-error-store';
 import { radius, spacing, useTheme } from '@/theme';
 
 /** Пункт блока «Требует внимания»: текст, иконка и куда ведёт. */
@@ -83,10 +84,19 @@ export default function HomeScreen() {
     // Подписку на профиль запускаем сразу: Firestore отдаёт локальный кэш
     // мгновенно, поэтому главная не должна ждать сервер. Раньше здесь сначала
     // ждали ensureUserDocument, и при недоступной сети экран висел на загрузке.
-    const unsubscribe = subscribeToUserProfile(currentUser.uid, (snapshot) => {
-      setProfile(snapshot.profile);
-      setHasLoadedProfile(true);
-    });
+    const unsubscribe = subscribeToUserProfile(
+      currentUser.uid,
+      (snapshot) => {
+        setProfile(snapshot.profile);
+        setHasLoadedProfile(true);
+      },
+      (error: unknown) => {
+        // Без ошибки этот экран висел на индикаторе вечно: первый снимок
+        // профиля — единственное, что снимает загрузку.
+        setHasLoadedProfile(true);
+        reportSyncError(toUserMessage(error, 'Не удалось загрузить профиль.'));
+      },
+    );
 
     // Документ создаём параллельно и показ не блокируем: на первом входе без
     // сети данные всё равно возьмём из Firebase Auth.
@@ -169,7 +179,9 @@ export default function HomeScreen() {
 
     return subscriptions
       .filter((item) => !item.isCancelled && !item.isPaused)
-      .filter((item) => item.nextPaymentAt > now && item.nextPaymentAt <= monthEnd)
+      // Просроченные тоже считаем: планировщик спишет их при первом удобном
+      // случае, а раньше они не попадали ни в списания, ни в «ещё спишут».
+      .filter((item) => item.nextPaymentAt <= monthEnd)
       .reduce((sum, item) => sum + (item.isTrial ? 0 : item.price), 0);
   }, [subscriptions, now]);
 
@@ -304,8 +316,6 @@ export default function HomeScreen() {
       </Screen>
     );
   }
-
-  const needsOnboarding = !profile?.onboardingCompleted;
 
   return (
     <View style={styles.root}>
@@ -564,10 +574,6 @@ export default function HomeScreen() {
         ]}
         onClose={() => setIsRecordDialogOpen(false)}
       />
-
-      {/* Онбординг показывается поверх дашборда, пока в профиле не отмечено,
-          что пользователь его прошёл. */}
-      {needsOnboarding && uid ? <OnboardingFlow uid={uid} /> : null}
     </View>
   );
 }

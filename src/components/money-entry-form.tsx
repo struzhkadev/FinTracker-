@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,8 +13,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSheet } from '@/components/calendar-sheet';
-import { MessageDialog } from '@/components/message-dialog';
-import { formatAmount, formatDayAndMonth, parseMoney } from '@/lib/format';
+import { toUserMessage } from '@/lib/errors';
+import { formatAmount, formatDayAndMonth, parseMoney, toCents } from '@/lib/format';
+import { LIMITS } from '@/lib/limits';
+import { goBackOrHome } from '@/lib/navigation';
+import { reportSyncError } from '@/store/sync-error-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /**
@@ -63,6 +66,11 @@ type MoneyEntryFormProps = {
    */
   allowCategorySetup?: boolean;
   /**
+   * Категории ещё загружаются. Без этого флага первые кадры показывали
+   * «Категорий нет» — и пользователь уходил заводить уже существующую.
+   */
+  isLoadingCategories?: boolean;
+  /**
    * Заполнить форму существующей записью — это режим правки. Экраны правки
    * открываются по id и передают сюда то, что прочитали из базы.
    */
@@ -106,6 +114,7 @@ export function MoneyEntryForm({
   onAccentColor,
   allowCustomCategory = false,
   allowCategorySetup = false,
+  isLoadingCategories = false,
   initialValue,
   onSubmit,
 }: MoneyEntryFormProps) {
@@ -124,8 +133,11 @@ export function MoneyEntryForm({
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** Текст ошибки для модального окна: форма при этом остаётся заполненной. */
-  const [saveError, setSaveError] = useState<string | null>(null);
+  /**
+   * Замок от двойного нажатия. `useState` здесь не годится: оба нажатия
+   * приходят в один тик, и `isSaving` не успевает стать `true`.
+   */
+  const isSubmitting = useRef(false);
 
   const parsedAmount = parseMoney(amount);
   const customCategory = useMemo(() => {
@@ -134,9 +146,31 @@ export function MoneyEntryForm({
 
     return { id: CUSTOM_CATEGORY_ID, name, icon: CUSTOM_CATEGORY_ICON };
   }, [isCustomCategory, customCategoryName]);
+  /**
+   * Категория из самой записи — на случай, когда её уже нет в списке: удалили,
+   * это списание подписки (`categoryId: 'subscriptions'`) или старый ключ дохода
+   * (`salary`). Раньше в таких случаях ни один чип не выбирался, а «Сохранить»
+   * оставалась неактивной без единого объяснения.
+   */
+  const historicalCategory = useMemo<MoneyEntryCategory | null>(() => {
+    const name = initialValue?.categoryName.trim();
+    if (!initialValue || !name) return null;
+    return { id: initialValue.categoryId, name, icon: initialValue.categoryIcon };
+  }, [initialValue]);
+
+  /** Список для показа: историческая категория сверху, если её нет в обычном. */
+  const categoryOptions = useMemo(() => {
+    if (!historicalCategory) return categories;
+    if (categories.some((category) => category.id === historicalCategory.id)) return categories;
+    return [historicalCategory, ...categories];
+  }, [categories, historicalCategory]);
+
   const selectedCategory = useMemo(
-    () => customCategory ?? categories.find((category) => category.id === categoryId) ?? null,
-    [categories, categoryId, customCategory],
+    () =>
+      customCategory ??
+      categories.find((category) => category.id === categoryId) ??
+      (categoryId === historicalCategory?.id ? historicalCategory : null),
+    [categories, categoryId, customCategory, historicalCategory],
   );
   const canSave = parsedAmount !== null && selectedCategory !== null && !isSaving;
 
@@ -149,31 +183,53 @@ export function MoneyEntryForm({
     return new Date(today.getFullYear(), today.getMonth(), today.getDate() - option.daysAgo, 12);
   }, [customDate, dateKey]);
 
-  function handleSave() {
-    if (!canSave || parsedAmount === null || !selectedCategory) return;
+  /**
+   * Почему сохранить нельзя. Проверки повторяют правила Firestore: без них
+   * запись уходит на сервер, отбивается и откатывается уже после закрытия формы.
+   */
+  function validationMessage(amountValue: number, category: MoneyEntryCategory): string | null {
+    if (amountValue > LIMITS.moneyAmount) {
+      return `Слишком большая сумма: максимум ${formatAmount(LIMITS.moneyAmount)}.`;
+    }
+    if (category.name.length > LIMITS.categoryName) {
+      return `Название категории длиннее ${LIMITS.categoryName} символов — сервер такую запись не примет.`;
+    }
+    return null;
+  }
 
+  function handleSave() {
+    if (isSubmitting.current || parsedAmount === null || !selectedCategory) return;
+
+    const problem = validationMessage(parsedAmount, selectedCategory);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+
+    isSubmitting.current = true;
     setIsSaving(true);
     setError(null);
 
     // Не ждём ответа сервера. Firestore завершает промис setDoc только после
     // подтверждения: без сети запись остаётся в локальной очереди, промис не
     // завершается — и окно висело бы на «Сохраняем…» вечно. Запись уже
-    // применена локально, поэтому закрываем форму сразу, а ошибку доступа
-    // (если она придёт позже) показываем диалогом.
+    // применена локально, поэтому закрываем форму сразу.
+    //
+    // Ошибку показываем через общий канал, а не локальным диалогом: к моменту
+    // отказа (например, `permission-denied` от правил) форма уже размонтирована,
+    // и `setState` в неё не сработал бы — запись исчезла бы молча.
     void onSubmit({
-      amount: parsedAmount,
+      amount: toCents(parsedAmount),
       categoryId: selectedCategory.id,
       categoryName: selectedCategory.name,
       categoryIcon: selectedCategory.icon,
       comment,
       date: selectedDate,
     }).catch((cause: unknown) => {
-      const message = cause instanceof Error ? cause.message : 'Не удалось сохранить запись.';
-      setSaveError(message);
+      reportSyncError(toUserMessage(cause, 'Не удалось сохранить запись.'));
     });
 
-    setIsSaving(false);
-    router.back();
+    goBackOrHome(router);
   }
 
   return (
@@ -182,7 +238,10 @@ export function MoneyEntryForm({
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => goBackOrHome(router)}
+            style={styles.back}>
             <Text style={[styles.backText, { color: accentColor }]}>← Назад</Text>
           </Pressable>
           <Text style={styles.title}>{title}</Text>
@@ -208,9 +267,11 @@ export function MoneyEntryForm({
           <View style={styles.card}>
             <Text style={styles.label}>{categoryLabel}</Text>
 
-            {categories.length > 0 ? (
+            {isLoadingCategories && categories.length === 0 ? (
+              <Text style={styles.hint}>Загружаем список…</Text>
+            ) : categoryOptions.length > 0 ? (
               <View style={styles.chips}>
-                {categories.map((category) => {
+                {categoryOptions.map((category) => {
                   const selected = !isCustomCategory && category.id === categoryId;
                   return (
                     <Pressable
@@ -292,6 +353,7 @@ export function MoneyEntryForm({
               placeholder={commentPlaceholder}
               placeholderTextColor={palette.textMuted}
               style={styles.input}
+              maxLength={LIMITS.comment}
               returnKeyType="done"
             />
           </View>
@@ -374,13 +436,6 @@ export function MoneyEntryForm({
           }}
         />
       ) : null}
-
-      <MessageDialog
-        visible={saveError !== null}
-        title="Запись не сохранена"
-        message={saveError ?? ''}
-        onClose={() => setSaveError(null)}
-      />
     </SafeAreaView>
   );
 }

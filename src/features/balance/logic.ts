@@ -10,6 +10,7 @@
 import { isoDate } from '@/features/analytics/logic';
 import type { Expense } from '@/features/expenses/types';
 import type { Income } from '@/features/incomes/types';
+import { toCents } from '@/lib/format';
 
 export type OperationKind = 'income' | 'expense';
 
@@ -129,7 +130,9 @@ export function liveBalance(
   const incomeTotal = incomes.reduce((sum, item) => sum + item.amount, 0);
   const expenseTotal = expenses.reduce((sum, item) => sum + item.amount, 0);
 
-  return (startingBalance ?? 0) + incomeTotal - expenseTotal;
+  // Округление до копеек: суммы хранятся как float, и без него остаток мог
+  // стать «−0,00 BYN» из-за накопленной погрешности.
+  return toCents((startingBalance ?? 0) + incomeTotal - expenseTotal);
 }
 
 /** Категории, которые реально встречаются в ленте — из них собираем фильтр. */
