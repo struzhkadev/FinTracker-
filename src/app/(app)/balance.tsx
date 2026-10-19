@@ -39,6 +39,7 @@ import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
+import { showToast } from '@/store/toast-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /**
@@ -190,6 +191,8 @@ export default function BalanceScreen() {
         : deleteExpense(uid, operation.id);
 
     void removal.catch((cause: unknown) => reportFailure(cause, 'удалить запись'));
+
+    showToast(operation.kind === 'income' ? 'Доход удалён' : 'Расход удалён');
   }
 
   function handleSaveMoney(value: { startingBalance: number; monthlyIncome: number | null }) {

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatAmount, formatMoney } from '@/lib/format';
+import { formatAmount, formatMoney, formatSignedAmount } from '@/lib/format';
 import type { MonthSummary } from '@/features/money/logic';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -55,7 +55,7 @@ export function BalanceCard({
         <View style={styles.divider} />
         <Metric label="Расходы" value={formatAmount(summary.outcome)} />
         <View style={styles.divider} />
-        <Metric label="Осталось" value={formatAmount(summary.left)} />
+        <Metric label="Осталось" value={formatSignedAmount(summary.left)} />
       </View>
 
       {/* Расшифровка «Расходов»: без неё непонятно, откуда взялась сумма. */}

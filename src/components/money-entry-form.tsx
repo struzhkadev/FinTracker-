@@ -18,6 +18,7 @@ import { formatAmount, formatDayAndMonth, parseMoney, toCents } from '@/lib/form
 import { LIMITS } from '@/lib/limits';
 import { goBackOrHome } from '@/lib/navigation';
 import { reportSyncError } from '@/store/sync-error-store';
+import { showToast } from '@/store/toast-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /**
@@ -228,6 +229,11 @@ export function MoneyEntryForm({
     }).catch((cause: unknown) => {
       reportSyncError(toUserMessage(cause, 'Не удалось сохранить запись.'));
     });
+
+    // Подтверждение: форма закрывается сразу, и без него человек не понимает,
+    // что запись прошла. Показываем сумму — так видно, что сохранилось именно
+    // то, что он ввёл.
+    showToast(`Записано · ${formatAmount(toCents(parsedAmount))}`);
 
     goBackOrHome(router);
   }

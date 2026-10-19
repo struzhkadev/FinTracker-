@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { MessageDialog } from '@/components/message-dialog';
+import { AppToast } from '@/components/toast';
 import { AppTabBar } from '@/components/tab-bar';
 import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
 import { useSubscriptionCharges } from '@/features/subscriptions/use-subscription-charges';
@@ -100,6 +101,8 @@ export default function AppLayout() {
       {showTabBar ? <AppTabBar /> : null}
 
       {onboarding === 'pending' && uid ? <OnboardingFlow uid={uid} /> : null}
+
+      <AppToast />
 
       <MessageDialog
         visible={syncError !== null}
