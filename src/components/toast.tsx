@@ -31,7 +31,8 @@ export function AppToast() {
     const timer = setTimeout(() => {
       Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }).start(
         ({ finished }) => {
-          if (finished) hide();
+          // Тост могли заменить новым: тогда старый таймер не должен гасить новый.
+          if (finished && useToastStore.getState().seq === seq) hide();
         },
       );
     }, VISIBLE_MS);

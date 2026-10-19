@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSheet } from '@/components/calendar-sheet';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { toUserMessage } from '@/lib/errors';
 import { formatAmount, formatDayAndMonth, parseMoney, toCents } from '@/lib/format';
 import { LIMITS } from '@/lib/limits';
@@ -67,6 +69,11 @@ type MoneyEntryFormProps = {
    */
   allowCategorySetup?: boolean;
   /**
+   * Категория, которую предлагаем сразу — из последней такой операции.
+   * Люди тратят на одно и то же, и выбирать категорию каждый раз незачем.
+   */
+  defaultCategoryId?: string | null;
+  /**
    * Категории ещё загружаются. Без этого флага первые кадры показывали
    * «Категорий нет» — и пользователь уходил заводить уже существующую.
    */
@@ -115,6 +122,7 @@ export function MoneyEntryForm({
   onAccentColor,
   allowCustomCategory = false,
   allowCategorySetup = false,
+  defaultCategoryId,
   isLoadingCategories = false,
   initialValue,
   onSubmit,
@@ -124,7 +132,9 @@ export function MoneyEntryForm({
   const [amount, setAmount] = useState(() =>
     initialValue ? formatAmount(initialValue.amount) : '',
   );
-  const [categoryId, setCategoryId] = useState<string | null>(initialValue?.categoryId ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(
+    initialValue?.categoryId ?? defaultCategoryId ?? null,
+  );
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [comment, setComment] = useState(initialValue?.comment ?? '');
@@ -174,6 +184,8 @@ export function MoneyEntryForm({
     [categories, categoryId, customCategory, historicalCategory],
   );
   const canSave = parsedAmount !== null && selectedCategory !== null && !isSaving;
+  /** Спрашиваем подтверждение выхода, если в форме что-то введено. */
+  const [isConfirmingExit, setIsConfirmingExit] = useState(false);
 
   const selectedDate = useMemo(() => {
     if (customDate) return customDate;
@@ -183,6 +195,54 @@ export function MoneyEntryForm({
     // Полдень вместо полуночи: при переводе в UTC дата не «уедет» на сутки назад.
     return new Date(today.getFullYear(), today.getMonth(), today.getDate() - option.daysAgo, 12);
   }, [customDate, dateKey]);
+
+  /**
+   * Есть ли в форме несохранённое.
+   *
+   * Для новой записи — любое заполненное поле. В режиме правки сравниваем с
+   * исходными значениями: открыл запись, ничего не менял, «Назад» — закрывается
+   * сразу, без лишнего вопроса.
+   */
+  const hasInput = useMemo(() => {
+    if (!initialValue) {
+      return parsedAmount !== null || selectedCategory !== null || comment.trim().length > 0;
+    }
+
+    const isSameDay = (left: Date, right: Date): boolean =>
+      left.getFullYear() === right.getFullYear() &&
+      left.getMonth() === right.getMonth() &&
+      left.getDate() === right.getDate();
+
+    const amountChanged =
+      parsedAmount !== null && toCents(parsedAmount) !== toCents(initialValue.amount);
+
+    return (
+      amountChanged ||
+      (selectedCategory?.id ?? null) !== initialValue.categoryId ||
+      comment.trim() !== initialValue.comment.trim() ||
+      !isSameDay(selectedDate, initialValue.date)
+    );
+  }, [initialValue, parsedAmount, selectedCategory, comment, selectedDate]);
+
+  function requestExit() {
+    if (hasInput) {
+      setIsConfirmingExit(true);
+      return;
+    }
+
+    goBackOrHome(router);
+  }
+
+  // Системная «Назад» тоже не должна молча стирать введённое.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!hasInput) return false;
+      setIsConfirmingExit(true);
+      return true;
+    });
+
+    return () => subscription.remove();
+  }, [hasInput]);
 
   /**
    * Почему сохранить нельзя. Проверки повторяют правила Firestore: без них
@@ -246,7 +306,7 @@ export function MoneyEntryForm({
         <View style={styles.header}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => goBackOrHome(router)}
+            onPress={requestExit}
             style={styles.back}>
             <Text style={[styles.backText, { color: accentColor }]}>← Назад</Text>
           </Pressable>
@@ -442,6 +502,20 @@ export function MoneyEntryForm({
           }}
         />
       ) : null}
+
+      <ConfirmDialog
+        visible={isConfirmingExit}
+        title="Выйти без сохранения?"
+        message="В форме есть данные. Если выйти сейчас, они не сохранятся."
+        confirmLabel="Выйти"
+        cancelLabel="Остаться"
+        destructive
+        onConfirm={() => {
+          setIsConfirmingExit(false);
+          goBackOrHome(router);
+        }}
+        onCancel={() => setIsConfirmingExit(false)}
+      />
     </SafeAreaView>
   );
 }

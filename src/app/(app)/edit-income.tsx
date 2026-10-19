@@ -8,7 +8,7 @@ import { StateScreen } from '@/components/state-screen';
 import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
 import { getIncome, updateIncome } from '@/features/incomes/repository';
-import { INCOME_CATEGORIES, type Income } from '@/features/incomes/types';
+import type { Income } from '@/features/incomes/types';
 import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { palette } from '@/theme/palette';
@@ -57,13 +57,10 @@ export default function EditIncomeScreen() {
     };
   }, [uid, id]);
 
-  const categories = useMemo(() => {
-    if (sources.length === 0) {
-      return INCOME_CATEGORIES.map((item) => ({ id: item.key, name: item.name, icon: item.icon }));
-    }
-
-    return sources.map((item) => ({ id: item.id, name: item.name, icon: item.icon }));
-  }, [sources]);
+  const categories = useMemo(
+    () => sources.map((item) => ({ id: item.id, name: item.name, icon: item.icon })),
+    [sources],
+  );
 
   const handleSubmit = useCallback(
     async (value: MoneyEntryValue) => {
@@ -116,12 +113,12 @@ export default function EditIncomeScreen() {
       amountLabel="Сумма"
       categoryLabel="Источник"
       categories={categories}
-      emptyCategoriesHint="Список источников дохода пуст."
+      emptyCategoriesHint="Источников дохода нет. Без источника доход не сохранить — добавьте его на экране категорий."
       commentPlaceholder="Например, зарплата за октябрь"
       saveLabel="Сохранить изменения"
       accentColor={palette.success}
       onAccentColor={palette.card}
-      allowCustomCategory
+      allowCategorySetup
       initialValue={{
         amount: income.amount,
         categoryId: income.categoryKey,

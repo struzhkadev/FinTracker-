@@ -11,17 +11,18 @@ import {
 } from 'react-native';
 
 import { ActionDialog } from '@/components/action-dialog';
+import { HintCard } from '@/components/hint-card';
 import { ProgressBar } from '@/components/progress-bar';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { liveBalance, toOperations } from '@/features/balance/logic';
 import { buildMonthSummary } from '@/features/money/logic';
 import { isSameMonth } from '@/features/analytics/logic';
-import { subscribeToExpenses } from '@/features/expenses/repository';
+import { createExpense, subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
 import { daysUntil, formatIsoDate, type Category, type Goal } from '@/features/finance/model';
-import { subscribeToIncomes } from '@/features/incomes/repository';
+import { createIncome, subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
 import { FreeMoneySheet } from '@/features/home/components/free-money-sheet';
 import {
@@ -37,8 +38,9 @@ import {
   subscribeToUserProfile,
   type UserProfile,
 } from '@/features/user/user-document';
-import { formatAmount, formatDayAndMonth, formatDays, formatMoney, formatSignedMoney } from '@/lib/format';
+import { formatAmount, formatDays, formatMoney, formatRelativeDay, formatSignedMoney } from '@/lib/format';
 import { toUserMessage } from '@/lib/errors';
+import { showToast } from '@/store/toast-store';
 import { useAuthStore } from '@/store/auth-store';
 import { reportSyncError } from '@/store/sync-error-store';
 import { radius, spacing, useTheme } from '@/theme';
@@ -166,6 +168,20 @@ export default function HomeScreen() {
     [expenses, incomes],
   );
 
+  /**
+   * Последняя операция — для «как в последний раз».
+   *
+   * Списания подписок пропускаем: их нельзя «повторить» вручную, они приходят
+   * из графика подписок и живут со служебной категорией.
+   */
+  const latestOperation = useMemo(() => {
+    const repeatable = toOperations(
+      expenses.filter((item) => item.source !== 'subscription'),
+      incomes,
+    );
+    return repeatable[0] ?? null;
+  }, [expenses, incomes]);
+
   // Отложенное в целях — деньги уже распределённые, поэтому из «свободных» их
   // вычитаем. Считаем только цели в валюте профиля: разные валюты не сложить.
   const goalsSaved = useMemo(
@@ -286,6 +302,51 @@ export default function HomeScreen() {
     setIsRecordDialogOpen(true);
   }
 
+  /**
+   * «Как вчера»: копия последней операции на сегодня.
+   *
+   * Люди записывают одно и то же — кофе, проезд, продукты. Повтор в один тап
+   * экономит три-четыре нажатия и не требует искать категорию заново.
+   */
+  function repeatLast() {
+    setIsRecordDialogOpen(false);
+    if (!uid || !latestOperation) return;
+
+    const amount = latestOperation.amount;
+
+    if (latestOperation.kind === 'expense') {
+      const source = expenses.find((item) => item.id === latestOperation.id);
+      if (!source) return;
+
+      void createExpense(uid, {
+        amount,
+        categoryId: source.categoryId,
+        categoryName: source.categoryName,
+        categoryIcon: source.categoryIcon,
+        comment: source.comment,
+        spentAt: new Date(),
+      }).catch((cause: unknown) => {
+        reportSyncError(toUserMessage(cause, 'Не удалось повторить расход.'));
+      });
+    } else {
+      const source = incomes.find((item) => item.id === latestOperation.id);
+      if (!source) return;
+
+      void createIncome(uid, {
+        amount,
+        categoryKey: source.categoryKey,
+        categoryName: source.categoryName,
+        categoryIcon: source.categoryIcon,
+        comment: source.comment,
+        receivedAt: new Date(),
+      }).catch((cause: unknown) => {
+        reportSyncError(toUserMessage(cause, 'Не удалось повторить доход.'));
+      });
+    }
+
+    showToast(`Записано · ${formatAmount(amount)}`);
+  }
+
   const goal = goals[0] ?? null;
 
   // Человеческая строка вместо ряда цифр: подробности — в шторке по тапу.
@@ -401,7 +462,19 @@ export default function HomeScreen() {
             </Section>
           ) : null}
 
-          {/* Скоро списания: две ближайшие строки и переход в раздел. */}
+          {/* Скоро списания: две ближайшие строки и переход в раздел. Если
+              подписок нет — подсказка, иначе блок исчезал бы молча. */}
+          {upcomingPayments.length === 0 ? (
+            <Section title="Скоро списания">
+              <HintCard
+                icon="💳"
+                text="Подписок пока нет. Добавьте их — и здесь появятся ближайшие списания, чтобы не забыть об оплате."
+                actionLabel="Добавить подписку"
+                onPress={() => router.push('/subscriptions')}
+              />
+            </Section>
+          ) : null}
+
           {upcomingPayments.length > 0 ? (
             <Section title="Скоро списания">
               <View style={styles.list}>
@@ -489,19 +562,28 @@ export default function HomeScreen() {
                 </Pressable>
               </>
             ) : (
-              <Pressable
-                accessibilityRole="button"
+              <HintCard
+                icon="🎯"
+                text="Цели пока нет. Поставьте её — и здесь появится прогресс: сколько уже отложено и сколько осталось."
+                actionLabel="Поставить цель"
                 onPress={() => router.push('/goals')}
-                style={styles.sectionLink}>
-                <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
-                  Поставить цель →
-                </Text>
-              </Pressable>
+              />
             )}
           </Section>
 
-          {/* Последние операции: короткая лента и переход на Баланс. Заглушек
-              на дашборде нет — если записей не было, блок не показывается. */}
+          {/* Последние операции: короткая лента и переход на Баланс. Если
+              записей нет — подсказка с первым действием вместо пустоты. */}
+          {recentOperations.length === 0 ? (
+            <Section title="Последние операции">
+              <HintCard
+                icon="🧾"
+                text="Записей пока нет. Внесите первую трату или доход — они появятся здесь, а Баланс начнёт считать остаток."
+                actionLabel="Записать"
+                onPress={askWhatToRecord}
+              />
+            </Section>
+          ) : null}
+
           {recentOperations.length > 0 ? (
             <Section title="Последние операции">
               <View style={styles.list}>
@@ -522,7 +604,7 @@ export default function HomeScreen() {
                         {operation.title}
                       </Text>
                       <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                        {formatDayAndMonth(operation.date)}
+                        {formatRelativeDay(operation.date)}
                       </Text>
                     </View>
 
@@ -571,6 +653,16 @@ export default function HomeScreen() {
         actions={[
           { key: 'expense', label: 'Расход', onPress: () => router.push('/add-expense') },
           { key: 'income', label: 'Доход', onPress: () => router.push('/add-income') },
+          // Быстрый повтор: чаще всего записывают то же, что и в прошлый раз.
+          ...(latestOperation
+            ? [
+                {
+                  key: 'repeat',
+                  label: `Как в последний раз · ${formatAmount(latestOperation.amount)} ${latestOperation.title}`,
+                  onPress: repeatLast,
+                },
+              ]
+            : []),
         ]}
         onClose={() => setIsRecordDialogOpen(false)}
       />

@@ -101,6 +101,26 @@ export function formatDayAndMonth(date: Date): string {
   return `${date.getDate()} ${MONTHS_GENITIVE[date.getMonth()]}`;
 }
 
+/**
+ * «Сегодня», «Вчера» или «25 апреля».
+ *
+ * Для ленты операций: свежие записи читаются как «что было недавно», а не как
+ * бухгалтерский регистр. Дату оставляем только для более старых дней.
+ */
+export function formatRelativeDay(date: Date, today: Date = new Date()): string {
+  const isSameDay = (left: Date, right: Date): boolean =>
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() &&
+    left.getDate() === right.getDate();
+
+  if (isSameDay(date, today)) return 'Сегодня';
+
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (isSameDay(date, yesterday)) return 'Вчера';
+
+  return formatDayAndMonth(date);
+}
+
 /** 25 апреля 2026 — когда без года дата уже непонятна (пробный период, график платежей). */
 export function formatFullDate(date: Date): string {
   return `${formatDayAndMonth(date)} ${date.getFullYear()}`;

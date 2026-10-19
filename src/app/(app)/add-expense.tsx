@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { MoneyEntryForm, type MoneyEntryValue } from '@/components/money-entry-form';
-import { createExpense } from '@/features/expenses/repository';
+import { createExpense, subscribeToExpenses } from '@/features/expenses/repository';
 import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
 import { useAuthStore } from '@/store/auth-store';
@@ -13,12 +13,17 @@ import { palette } from '@/theme/palette';
  * Категории берутся из тех, что пользователь выбрал в онбординге
  * (users/{uid}/categories): расход без категории не сохранится,
  * иначе отчёт «по категориям» потеряет строку.
+ *
+ * Категория последней траты подставляется сразу: люди тратят на одно и то же,
+ * и выбирать «Продукты» каждый раз — лишний тап на самой частой операции.
  */
 export default function AddExpenseScreen() {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const [categories, setCategories] = useState<Category[]>([]);
   /** Категории приходят подпиской: до первого снимка нельзя писать «их нет». */
   const [isLoadingCategories, setIsLoadingCategories] = useState(true);
+  /** Категория последней траты — её и предлагаем. */
+  const [lastCategoryId, setLastCategoryId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!uid) return;
@@ -31,8 +36,25 @@ export default function AddExpenseScreen() {
     });
   }, [uid]);
 
-  const handleSubmit = useCallback(
-    async (value: MoneyEntryValue) => {
+  useEffect(() => {
+    if (!uid) return;
+
+    // Список приходит свежими сверху — первой берём самую новую ручную трату.
+    // Списания подписок пропускаем: у них служебная категория «Подписки»,
+    // которой нет в списке, и форма открылась бы с нерабочей кнопкой.
+    return subscribeToExpenses(uid, (items) => {
+      const lastManual = items.find((item) => item.source !== 'subscription');
+      setLastCategoryId(lastManual?.categoryId ?? null);
+    });
+  }, [uid]);
+
+  // Категория могла быть удалена: подставляем только существующую.
+  const defaultCategoryId =
+    lastCategoryId && categories.some((category) => category.id === lastCategoryId)
+      ? lastCategoryId
+      : null;
+
+  const handleSubmit = useCallback(async (value: MoneyEntryValue) => {
       if (!uid) {
         throw new Error('Сессия истекла. Войдите заново.');
       }
@@ -68,6 +90,7 @@ export default function AddExpenseScreen() {
       accentColor={palette.accent}
       onAccentColor={palette.card}
       allowCategorySetup
+      defaultCategoryId={defaultCategoryId}
       onSubmit={handleSubmit}
     />
   );

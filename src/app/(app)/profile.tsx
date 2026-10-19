@@ -4,6 +4,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 're
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { HintCard } from '@/components/hint-card';
 import { TabIcon, type TabIconName } from '@/components/tab-icons';
 import { signOut } from '@/features/auth/google-sign-in';
 import { subscribeToUserProfile } from '@/features/user/user-document';
@@ -66,12 +67,13 @@ type SectionProps = {
   iconBackground: string;
   title: string;
   subtitle: string;
-  isOpen: boolean;
-  onToggle: () => void;
+  /** Разделы без раскрытия (`isOpen` не передан) показывают содержимое всегда. */
+  isOpen?: boolean;
+  onToggle?: () => void;
   children: React.ReactNode;
 };
 
-/** Раскрывающийся раздел: шапка с иконкой и содержимое под ней. */
+/** Раздел профиля: шапка с иконкой и содержимое под ней. */
 function Section({
   icon,
   iconColor,
@@ -82,12 +84,17 @@ function Section({
   onToggle,
   children,
 }: SectionProps) {
+  // Без обработчика раздел некуда раскрывать: он всегда открыт и без шеврона.
+  const collapsible = onToggle !== undefined;
+  const expanded = collapsible ? isOpen === true : true;
+
   return (
     <View style={styles.card}>
       <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: isOpen }}
+        accessibilityRole={collapsible ? 'button' : undefined}
+        accessibilityState={collapsible ? { expanded } : undefined}
         onPress={onToggle}
+        disabled={!collapsible}
         style={({ pressed }) => [styles.sectionHeader, pressed && styles.pressed]}>
         <View style={[styles.sectionIcon, { backgroundColor: iconBackground }]}>
           <TabIcon name={icon} size={20} color={iconColor} />
@@ -98,10 +105,10 @@ function Section({
           <Text style={styles.sectionSubtitle}>{subtitle}</Text>
         </View>
 
-        <Text style={[styles.chevron, isOpen && styles.chevronOpen]}>›</Text>
+        {collapsible ? <Text style={[styles.chevron, expanded && styles.chevronOpen]}>›</Text> : null}
       </Pressable>
 
-      {isOpen ? <View style={styles.sectionBody}>{children}</View> : null}
+      {expanded ? <View style={styles.sectionBody}>{children}</View> : null}
     </View>
   );
 }
@@ -131,6 +138,8 @@ export default function ProfileScreen() {
   const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
   /** Состояние связи с базой: онлайн или данные из локального кэша. */
   const [syncState, setSyncState] = useState<'loading' | 'online' | 'offline'>('loading');
+  /** Не заполнены остаток и доход — без них не считаются «свободно» и прогноз. */
+  const [needsMoney, setNeedsMoney] = useState(false);
 
   useEffect(() => {
     const uid = user?.uid;
@@ -138,6 +147,11 @@ export default function ProfileScreen() {
 
     return subscribeToUserProfile(uid, (snapshot) => {
       setSyncState(!snapshot.profile ? 'loading' : snapshot.fromCache ? 'offline' : 'online');
+      setNeedsMoney(
+        !snapshot.profile ||
+          snapshot.profile.currentBalance === null ||
+          snapshot.profile.monthlyIncome === null,
+      );
     });
   }, [user?.uid]);
 
@@ -213,26 +227,44 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {/* Мягкая подсказка: без остатка и дохода не посчитать «свободно» и
+            прогноз. Не блокируем — просто говорим, что даст заполнение. */}
+        {needsMoney ? (
+          <HintCard
+            icon="📝"
+            text="Не заполнены остаток и доход. Укажите их — приложение посчитает, сколько денег свободно, и сможет прогнозировать месяц."
+            actionLabel="Указать в Балансе"
+            onPress={() => router.push('/balance')}
+          />
+        ) : null}
+
+        {/* Категории — отдельный блок, а не пункт настроек: это рабочий
+            инструмент, которым пользуются постоянно, а не разовая настройка.
+            В самих настройках оставлены заглушки. */}
         <Section
-          icon="sliders"
-          iconColor={palette.accent}
-          iconBackground={palette.accentSofter}
-          title="Настройки"
-          subtitle="Категории, валюта, данные"
-          isOpen={isSettingsOpen}
-          onToggle={() => setIsSettingsOpen((value) => !value)}>
-          {/* Первый пункт активен: за ним стоит экран управления категориями. */}
+          icon="wallet"
+          iconColor={palette.success}
+          iconBackground={palette.successSoft}
+          title="Категории"
+          subtitle="Расходы и источники дохода">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Категории расходов и доходов"
+            accessibilityLabel="Открыть категории расходов и доходов"
             onPress={() => router.push('/categories')}
             style={styles.row}>
             <Text style={styles.rowLabel}>Категории расходов и доходов</Text>
             <Text style={styles.rowChevron}>›</Text>
           </Pressable>
+        </Section>
 
-          <View style={styles.divider} />
-
+        <Section
+          icon="sliders"
+          iconColor={palette.accent}
+          iconBackground={palette.accentSofter}
+          title="Настройки"
+          subtitle="Валюта, данные"
+          isOpen={isSettingsOpen}
+          onToggle={() => setIsSettingsOpen((value) => !value)}>
           {SETTINGS_ITEMS.map((item, index) => (
             <View key={item.key}>
               {index > 0 ? <View style={styles.divider} /> : null}

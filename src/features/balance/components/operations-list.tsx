@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 
-import { formatDayAndMonth, formatSignedMoney } from '@/lib/format';
+import { formatRelativeDay, formatSignedMoney } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 import type { DayGroup, Operation } from '../logic';
@@ -29,7 +29,7 @@ export function OperationsList({ groups, onDelete, onPress }: OperationsListProp
       {groups.map((group) => (
         <View key={group.key} style={styles.group}>
           <View style={styles.groupHeader}>
-            <Text style={styles.groupDate}>{formatDayAndMonth(group.date)}</Text>
+            <Text style={styles.groupDate}>{formatRelativeDay(group.date)}</Text>
             {/* Итог дня показываем только там, где операций больше одной: */}
             {/* иначе он повторяет сумму единственной строки. */}
             {group.operations.length > 1 ? (

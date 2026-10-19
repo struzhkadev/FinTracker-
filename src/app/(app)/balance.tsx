@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
@@ -64,6 +64,8 @@ export default function BalanceScreen() {
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
   const [kind, setKind] = useState<FilterKind>('all');
   const [category, setCategory] = useState<string | null>(null);
+  /** Поиск по уже загруженной ленте: без запросов к базе, работает офлайн. */
+  const [query, setQuery] = useState('');
   /** Операция, о удалении которой спрашиваем подтверждение. */
   const [pendingDelete, setPendingDelete] = useState<Operation | null>(null);
   const [isEditingBalance, setIsEditingBalance] = useState(false);
@@ -137,8 +139,8 @@ export default function BalanceScreen() {
   );
 
   const groups = useMemo(
-    () => groupByDay(filterOperations(operations, kind, category)),
-    [operations, kind, category],
+    () => groupByDay(filterOperations(operations, kind, category, query)),
+    [operations, kind, category, query],
   );
 
   // В копилку идут только цели в валюте профиля: суммировать разные валюты
@@ -248,6 +250,16 @@ export default function BalanceScreen() {
           onCategoryChange={setCategory}
         />
 
+        {/* Поиск по ленте: по категории, комментарию и сумме. */}
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Поиск: категория, комментарий или сумма"
+          placeholderTextColor={palette.textMuted}
+          style={styles.search}
+          returnKeyType="search"
+        />
+
         {groups.length > 0 ? (
           <OperationsList
             groups={groups}
@@ -262,11 +274,19 @@ export default function BalanceScreen() {
           />
         ) : (
           <EmptyState
-            title={hasAnyOperations ? 'За этот месяц пусто' : 'Операций пока нет'}
+            title={
+              query.trim()
+                ? 'Ничего не найдено'
+                : hasAnyOperations
+                  ? 'За этот месяц пусто'
+                  : 'Операций пока нет'
+            }
             description={
-              hasAnyOperations
-                ? 'Выберите другой месяц или снимите фильтр по категории.'
-                : 'Добавьте первый доход или расход — баланс и отчёты наполнятся сами.'
+              query.trim()
+                ? 'Попробуйте другой запрос, снимите фильтры или выберите другой месяц.'
+                : hasAnyOperations
+                  ? 'Выберите другой месяц или снимите фильтр по категории.'
+                  : 'Добавьте первый доход или расход — баланс и отчёты наполнятся сами.'
             }
           />
         )}
@@ -336,6 +356,16 @@ export default function BalanceScreen() {
 }
 
 const styles = StyleSheet.create({
+  search: {
+    height: 46,
+    paddingHorizontal: 14,
+    borderRadius: radii.button,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
+    color: palette.text,
+    fontSize: 14,
+  },
   safeArea: {
     flex: 1,
     backgroundColor: palette.background,

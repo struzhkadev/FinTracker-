@@ -1,7 +1,9 @@
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { HintCard } from '@/components/hint-card';
 import { MessageDialog } from '@/components/message-dialog';
 import { BAR_COLORS, BarList } from '@/features/analytics/components/bar-list';
 import { MonthBars } from '@/features/analytics/components/month-bars';
@@ -47,6 +49,7 @@ const DYNAMIC_MONTHS = 6;
 
 export default function AnalyticsScreen() {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
+  const router = useRouter();
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
@@ -307,11 +310,12 @@ export default function AnalyticsScreen() {
         </View>
 
         {expenses.length === 0 ? (
-          <View style={styles.notice}>
-            <Text style={styles.noticeText}>
-              Расходов пока нет. Добавьте первую трату — отчёты ниже наполнятся сами.
-            </Text>
-          </View>
+          <HintCard
+            icon="📊"
+            text="Пока нечего считать. Запишите первую трату — здесь появятся разбивка по категориям, динамика и календарь списаний."
+            actionLabel="Записать расход"
+            onPress={() => router.push('/add-expense')}
+          />
         ) : null}
 
         {/* 3. Подписки за месяц: оплаченное плюс предстоящее */}
