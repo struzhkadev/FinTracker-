@@ -1,65 +1,23 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HintCard } from '@/components/hint-card';
 import { TabIcon, type TabIconName } from '@/components/tab-icons';
 import { signOut } from '@/features/auth/google-sign-in';
-import { subscribeToUserProfile } from '@/features/user/user-document';
+import { CURRENCIES, findCurrency } from '@/features/finance/currencies';
+import { cancelScheduledNotifications, ensurePermission } from '@/features/notifications/service';
+import {
+  subscribeToUserProfile,
+  updateCurrency,
+  updateNotificationSettings,
+} from '@/features/user/user-document';
 import { toUserMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth-store';
 import { reportSyncError } from '@/store/sync-error-store';
 import { palette, radii, softShadow } from '@/theme/palette';
-
-/** Пункты настроек. Логики пока нет — по макету они выглядят неактивными. */
-const SETTINGS_ITEMS: readonly { key: string; label: string; hint: string }[] = [
-  { key: 'currency', label: 'Валюта и формат сумм', hint: 'скоро' },
-  { key: 'theme', label: 'Тема оформления', hint: 'скоро' },
-  { key: 'export', label: 'Экспорт данных', hint: 'скоро' },
-  { key: 'about', label: 'О приложении', hint: '0.1.0' },
-];
-
-type NotificationKey = 'subscriptions' | 'analytics' | 'balance' | 'goals';
-
-/** Категории уведомлений: каждая со своим цветом иконки, как в макете. */
-const NOTIFICATION_CHANNELS: readonly {
-  key: NotificationKey;
-  label: string;
-  icon: TabIconName;
-  color: string;
-  background: string;
-}[] = [
-  {
-    key: 'subscriptions',
-    label: 'О подписках',
-    icon: 'subscriptions',
-    color: palette.violet,
-    background: palette.violetSoft,
-  },
-  {
-    key: 'analytics',
-    label: 'Об аналитике',
-    icon: 'analytics',
-    color: palette.accent,
-    background: palette.accentSofter,
-  },
-  {
-    key: 'balance',
-    label: 'О балансе',
-    icon: 'wallet',
-    color: palette.success,
-    background: palette.successSoft,
-  },
-  {
-    key: 'goals',
-    label: 'О целях',
-    icon: 'target',
-    color: palette.warning,
-    background: palette.warningSoft,
-  },
-];
 
 type SectionProps = {
   icon: TabIconName;
@@ -124,15 +82,16 @@ export default function ProfileScreen() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
 
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const [allNotifications, setAllNotifications] = useState(true);
-  const [channels, setChannels] = useState<Record<NotificationKey, boolean>>({
-    subscriptions: true,
-    analytics: true,
-    balance: true,
-    goals: true,
-  });
+  /** Валюта профиля и состояние её переключения. */
+  const [isCurrencyOpen, setIsCurrencyOpen] = useState(false);
+  const [currency, setCurrency] = useState('BYN');
+  const [isChangingCurrency, setIsChangingCurrency] = useState(false);
+  /** Один переключатель на все напоминания; значение живёт в профиле. */
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [isChangingNotifications, setIsChangingNotifications] = useState(false);
+  /** Система не даёт показывать уведомления — предлагаем открыть настройки. */
+  const [isPermissionDenied, setIsPermissionDenied] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   /** Спрашиваем подтверждение выхода своим окном, а не системным. */
   const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
@@ -152,8 +111,35 @@ export default function ProfileScreen() {
           snapshot.profile.currentBalance === null ||
           snapshot.profile.monthlyIncome === null,
       );
+      setNotificationsEnabled(snapshot.profile?.notificationsEnabled ?? false);
+      setCurrency(snapshot.profile?.currency ?? 'BYN');
     });
   }, [user?.uid]);
+
+  /**
+   * Смена валюты.
+   *
+   * Меняем значение сразу, чтобы не ждать сети, а если запись не пройдёт —
+   * возвращаем прежнюю, чтобы подпись не расходилась с профилем.
+   */
+  async function selectCurrency(code: string) {
+    const uid = user?.uid;
+    if (!uid || code === currency || isChangingCurrency) return;
+
+    const previous = currency;
+    setIsChangingCurrency(true);
+    setCurrency(code);
+
+    try {
+      await updateCurrency(uid, code);
+      setIsCurrencyOpen(false);
+    } catch (cause) {
+      setCurrency(previous);
+      reportSyncError(toUserMessage(cause, 'Не удалось сохранить валюту.'));
+    } finally {
+      setIsChangingCurrency(false);
+    }
+  }
 
   const displayName = user?.displayName ?? 'Пользователь';
   const email = user?.email ?? '—';
@@ -161,8 +147,44 @@ export default function ProfileScreen() {
   const initials = displayName.trim().charAt(0).toUpperCase() || '?';
   const isVerified = user?.emailVerified ?? false;
 
-  function toggleChannel(key: NotificationKey) {
-    setChannels((current) => ({ ...current, [key]: !current[key] }));
+  /**
+   * Переключатель напоминаний.
+   *
+   * При включении первым делом спрашиваем разрешение системы: без него
+   * уведомления не покажутся, и включать «в пустоту» нельзя. При выключении
+   * снимаем всё запланированное, чтобы уже назначенные напоминания не пришли.
+   */
+  async function toggleNotifications(next: boolean) {
+    const uid = user?.uid;
+    if (!uid || isChangingNotifications) return;
+
+    setIsChangingNotifications(true);
+
+    try {
+      if (!next) {
+        setNotificationsEnabled(false);
+        await updateNotificationSettings(uid, false);
+        await cancelScheduledNotifications();
+        return;
+      }
+
+      const permission = await ensurePermission();
+
+      if (!permission.granted) {
+        // Отказ системы: переключатель остаётся выключенным, а человеку
+        // объясняем, где это менять — сам он туда не догадается.
+        setIsPermissionDenied(true);
+        return;
+      }
+
+      setNotificationsEnabled(true);
+      await updateNotificationSettings(uid, true);
+    } catch (cause) {
+      setNotificationsEnabled(!next);
+      reportSyncError(toUserMessage(cause, 'Не удалось сохранить настройку уведомлений.'));
+    } finally {
+      setIsChangingNotifications(false);
+    }
   }
 
   function confirmSignOut() {
@@ -238,45 +260,68 @@ export default function ProfileScreen() {
           />
         ) : null}
 
-        {/* Категории — отдельный блок, а не пункт настроек: это рабочий
-            инструмент, которым пользуются постоянно, а не разовая настройка.
-            В самих настройках оставлены заглушки. */}
-        <Section
-          icon="wallet"
-          iconColor={palette.success}
-          iconBackground={palette.successSoft}
-          title="Категории"
-          subtitle="Расходы и источники дохода">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Открыть категории расходов и доходов"
-            onPress={() => router.push('/categories')}
-            style={styles.row}>
-            <Text style={styles.rowLabel}>Категории расходов и доходов</Text>
-            <Text style={styles.rowChevron}>›</Text>
-          </Pressable>
-        </Section>
+        {/* Категории — обычный блок-ссылка, как «Уведомления» и «Выйти»:
+            нажал карточку — открылся экран категорий. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Категории расходов и доходов"
+          onPress={() => router.push('/categories')}
+          style={({ pressed }) => [styles.card, styles.link, pressed && styles.pressed]}>
+          <View style={[styles.sectionIcon, { backgroundColor: palette.successSoft }]}>
+            <TabIcon name="wallet" size={20} color={palette.success} />
+          </View>
+          <View style={styles.sectionText}>
+            <Text style={styles.sectionTitle}>Категории</Text>
+            <Text style={styles.sectionSubtitle}>Расходы и источники дохода</Text>
+          </View>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
 
+        {/* Валюта: переключение меняет только формат сумм, данные не трогаем. */}
         <Section
           icon="sliders"
           iconColor={palette.accent}
           iconBackground={palette.accentSofter}
-          title="Настройки"
-          subtitle="Валюта, данные"
-          isOpen={isSettingsOpen}
-          onToggle={() => setIsSettingsOpen((value) => !value)}>
-          {SETTINGS_ITEMS.map((item, index) => (
-            <View key={item.key}>
-              {index > 0 ? <View style={styles.divider} /> : null}
-              {/* Пункты пока неактивны: логики за ними нет. */}
-              <View style={styles.row}>
-                <Text style={styles.rowLabelMuted}>{item.label}</Text>
-                <View style={styles.soonChip}>
-                  <Text style={styles.soonText}>{item.hint}</Text>
-                </View>
+          title="Валюта"
+          subtitle={`${currency} — ${findCurrency(currency)?.name ?? 'валюта профиля'}`}
+          isOpen={isCurrencyOpen}
+          onToggle={() => setIsCurrencyOpen((value) => !value)}>
+          {CURRENCIES.map((item, index) => {
+            const selected = item.code === currency;
+
+            return (
+              <View key={item.code}>
+                {index > 0 ? <View style={styles.divider} /> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  disabled={isChangingCurrency}
+                  onPress={() => selectCurrency(item.code)}
+                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                  <View
+                    style={[
+                      styles.currencySymbolBox,
+                      selected && { backgroundColor: palette.accentSoft },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.currencySymbol,
+                        selected && { color: palette.accent },
+                      ]}>
+                      {item.symbol}
+                    </Text>
+                  </View>
+                  <Text style={[styles.rowLabel, selected && styles.rowLabelSelected]}>
+                    {item.name}
+                  </Text>
+                  <Text style={[styles.currencyCode, selected && { color: palette.accent }]}>
+                    {item.code}
+                  </Text>
+                  {selected ? <Text style={styles.currencyCheck}>✓</Text> : null}
+                </Pressable>
               </View>
-            </View>
-          ))}
+            );
+          })}
         </Section>
 
         <Section
@@ -284,40 +329,33 @@ export default function ProfileScreen() {
           iconColor={palette.violet}
           iconBackground={palette.violetSoft}
           title="Уведомления"
-          subtitle="Настройка оповещений"
+          subtitle="Напоминания о деньгах"
           isOpen={isNotificationsOpen}
           onToggle={() => setIsNotificationsOpen((value) => !value)}>
-          {/* Выключенный общий переключатель убирает категории: так пользователь
-              видит, что настраивать больше нечего. */}
-          {allNotifications
-            ? NOTIFICATION_CHANNELS.map((channel, index) => (
-                <View key={channel.key}>
-                  {index > 0 ? <View style={styles.divider} /> : null}
-                  <View style={styles.row}>
-                    <View style={[styles.rowIcon, { backgroundColor: channel.background }]}>
-                      <TabIcon name={channel.icon} size={18} color={channel.color} />
-                    </View>
-                    <Text style={styles.rowLabel}>{channel.label}</Text>
-                    <Switch
-                      value={channels[channel.key]}
-                      onValueChange={() => toggleChannel(channel.key)}
-                      trackColor={{ true: palette.accent, false: palette.border }}
-                      thumbColor="#FFFFFF"
-                    />
-                  </View>
-                </View>
-              ))
-            : null}
+          {/* Описание вместо набора галочек: человеку важно знать, что именно
+              придёт, а не настраивать каналы, которых у него не было. */}
+          <View style={styles.notificationInfo}>
+            <Text style={styles.notificationInfoText}>
+              Подписки: списание прошло, заканчивается пробный период, кончается доступ по
+              отменённой. Деньги: лимит на исходе, цель накоплена или её срок подходит,
+              свободные деньги ушли в минус, запись долго не отправляется.
+            </Text>
+            <Text style={styles.notificationInfoText}>
+              Итоги: сводка за неделю, сверка остатка в начале месяца и вечернее напоминание
+              записать траты. Не чаще одного уведомления в день.
+            </Text>
+          </View>
 
           <View style={styles.divider} />
           <View style={styles.row}>
-            <View style={[styles.rowIcon, { backgroundColor: palette.neutralSoft }]}>
-              <TabIcon name="bell" size={18} color={palette.textMuted} />
+            <View style={[styles.rowIcon, { backgroundColor: palette.violetSoft }]}>
+              <TabIcon name="bell" size={18} color={palette.violet} />
             </View>
-            <Text style={styles.rowLabel}>Все уведомления приложения</Text>
+            <Text style={styles.rowLabel}>Получать уведомления</Text>
             <Switch
-              value={allNotifications}
-              onValueChange={setAllNotifications}
+              value={notificationsEnabled}
+              onValueChange={toggleNotifications}
+              disabled={isChangingNotifications}
               trackColor={{ true: palette.accent, false: palette.border }}
               thumbColor="#FFFFFF"
             />
@@ -377,6 +415,21 @@ export default function ProfileScreen() {
           void performSignOut();
         }}
         onCancel={() => setIsConfirmingSignOut(false)}
+      />
+
+      {/* Разрешение выключено на уровне системы — программно вернуть его нельзя,
+          поэтому ведём в настройки Android. */}
+      <ConfirmDialog
+        visible={isPermissionDenied}
+        title="Уведомления выключены в системе"
+        message="Разрешите их в настройках Android — иначе напоминания не смогут появиться."
+        confirmLabel="Открыть настройки"
+        cancelLabel="Не сейчас"
+        onConfirm={() => {
+          setIsPermissionDenied(false);
+          void Linking.openSettings();
+        }}
+        onCancel={() => setIsPermissionDenied(false)}
       />
     </SafeAreaView>
   );
@@ -521,6 +574,17 @@ const styles = StyleSheet.create({
     marginHorizontal: 14,
     backgroundColor: palette.border,
   },
+  notificationInfo: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 4,
+    gap: 8,
+  },
+  notificationInfoText: {
+    color: palette.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -540,26 +604,38 @@ const styles = StyleSheet.create({
     color: palette.text,
     fontSize: 14,
   },
-  rowChevron: {
-    color: palette.textMuted,
-    fontSize: 20,
+  rowLabelSelected: {
     fontWeight: '600',
   },
-  rowLabelMuted: {
-    flex: 1,
-    color: palette.textMuted,
-    fontSize: 14,
-  },
-  soonChip: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: radii.chip,
+  currencySymbolBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: palette.neutralSoft,
   },
-  soonText: {
+  currencySymbol: {
+    color: palette.text,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  currencyCode: {
     color: palette.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
+  },
+  currencyCheck: {
+    color: palette.accent,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  /** Блок-ссылка: та же карточка, что и у «Выйти», но без своей подложки. */
+  link: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
   },
   logout: {
     flexDirection: 'row',

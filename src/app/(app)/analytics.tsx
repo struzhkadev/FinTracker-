@@ -165,9 +165,9 @@ export default function AnalyticsScreen() {
   /**
    * Календарь списаний собирается из журнала расходов, а не из прогноза.
    *
-   * Закрашенные кружки — реальные списания месяца (записи журнала), обведённые —
-   * те, что ещё предстоят до конца месяца. Итог календаря поэтому совпадает с
-   * цифрой «оплачено + предстоит» в карточке подписок.
+   * Кружок означает «в этот день было или будет списание» — и до сегодня, и
+   * после. Обведённым остаётся только сегодняшний день, поэтому форма одна, а
+   * цветов два: залитый — платёж, контур — «мы здесь».
    */
   const calendarPayments = useMemo(() => {
     const calendarExpenses = expensesOfMonth(expenses, calendarMonth);
@@ -483,7 +483,7 @@ export default function AnalyticsScreen() {
             now={now}
             note={
               calendarPayments.length > 0
-                ? `Итого за месяц: ${formatMoney(paymentsTotal(calendarPayments), currency)}. Закрашенные дни — уже списано, обведённые — предстоит.`
+                ? `Итого за месяц: ${formatMoney(paymentsTotal(calendarPayments), currency)}. Закрашенные дни — списания, обведённый — сегодня.`
                 : undefined
             }
           />

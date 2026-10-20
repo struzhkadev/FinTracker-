@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatMoney } from '@/lib/format';
+import { formatDayAndMonth, formatMoney } from '@/lib/format';
 import { palette } from '@/theme/palette';
 
 import { endOfMonth, startOfMonth, type CalendarPayment } from '../logic';
@@ -17,24 +18,33 @@ type PaymentsCalendarProps = {
 };
 
 /**
- * Календарь списаний: сетка месяца, где отмечены дни платежей, и список
- * «15-го — Netflix» под ней.
+ * Календарь списаний: сетка месяца, где кружок означает списание.
+ *
+ * Список платежей не висит под сеткой постоянно — он занимал пол-экрана и
+ * повторял то, что и так видно по кружкам. Вместо этого по нажатию на день
+ * внизу появляется подсказка: что именно списали в этот день и сколько.
  *
  * Неделя начинается с понедельника: так к нему привыкли, а `getDay()` в JS
  * считает воскресенье первым — отсюда сдвиг `(day + 6) % 7`.
  */
 export function PaymentsCalendar({ month, payments, currency, now, note }: PaymentsCalendarProps) {
+  /** День, по которому нажали; null — подсказка скрыта. */
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+
   const first = startOfMonth(month);
   const leading = (first.getDay() + 6) % 7;
   const daysInMonth = endOfMonth(month).getDate();
-  const paidDays = new Set(
-    payments.filter((payment) => !payment.isProjected).map((payment) => payment.day),
-  );
-  const upcomingDays = new Set(
-    payments.filter((payment) => payment.isProjected).map((payment) => payment.day),
-  );
   const isCurrentMonth =
     month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
+
+  const paymentsByDay = new Map<number, CalendarPayment[]>();
+  for (const payment of payments) {
+    const list = paymentsByDay.get(payment.day) ?? [];
+    list.push(payment);
+    paymentsByDay.set(payment.day, list);
+  }
+
+  const selectedPayments = selectedDay === null ? null : paymentsByDay.get(selectedDay) ?? [];
 
   const cells: (number | null)[] = [
     ...Array.from({ length: leading }, () => null),
@@ -53,56 +63,73 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
 
       <View style={styles.grid}>
         {cells.map((day, index) => {
-          const isPaid = day !== null && paidDays.has(day);
-          const isUpcoming = day !== null && upcomingDays.has(day);
+          if (day === null) return <View key={index} style={styles.cell} />;
+
+          const hasPayment = paymentsByDay.has(day);
           const isToday = isCurrentMonth && day === now.getDate();
+          const isSelected = selectedDay === day;
+
+          const circle = (
+            <View
+              style={[
+                styles.day,
+                // Одна фигура и два цвета: залитый круг — день со списанием (и
+                // прошедший, и будущий), обводка — только «сегодня». Если
+                // списание приходится на сегодня, круг всё равно обведён:
+                // платеж видно в «Подписках» и в напоминании.
+                isToday ? styles.dayToday : hasPayment ? styles.dayPayment : null,
+              ]}>
+              <Text
+                style={[
+                  styles.dayText,
+                  isToday && styles.dayTextToday,
+                  !isToday && hasPayment && styles.dayTextPayment,
+                ]}
+                numberOfLines={1}>
+                {day}
+              </Text>
+            </View>
+          );
 
           return (
             <View key={index} style={styles.cell}>
-              {day === null ? null : (
-                <View
-                  style={[
-                    styles.day,
-                    // Сегодня — только обводка, даже если на этот день приходится
-                    // списание: залитый круг читался бы как «сегодня оплата».
-                    // Оплаченное — залитый круг, предстоящее — обведённый.
-                    isToday
-                      ? styles.dayToday
-                      : isPaid
-                        ? styles.dayPayment
-                        : isUpcoming
-                          ? styles.dayUpcoming
-                          : null,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.dayText,
-                      !isToday && isPaid && styles.dayTextPayment,
-                      isToday && styles.dayTextToday,
-                      !isToday && isUpcoming && styles.dayTextUpcoming,
-                    ]}
-                    numberOfLines={1}>
-                    {day}
-                  </Text>
-                </View>
+              {hasPayment ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Списания ${formatDayAndMonth(
+                    new Date(month.getFullYear(), month.getMonth(), day),
+                  )}`}
+                  // Повторное нажатие закрывает подсказку: экран не обрастает
+                  // постоянным блоком, который нужно куда-то девать.
+                  onPress={() => setSelectedDay(isSelected ? null : day)}
+                  hitSlop={6}>
+                  {circle}
+                </Pressable>
+              ) : (
+                circle
               )}
             </View>
           );
         })}
       </View>
 
-      {payments.length > 0 ? (
-        <View style={styles.list}>
-          {payments.map((payment) => (
-            <View key={payment.id} style={styles.row}>
-              <Text style={styles.dayLabel}>{payment.day}-го</Text>
-              <Text style={styles.name} numberOfLines={1}>
+      {selectedPayments && selectedPayments.length > 0 ? (
+        <View style={styles.hint}>
+          <Text style={styles.hintDate}>
+            {formatDayAndMonth(new Date(month.getFullYear(), month.getMonth(), selectedDay ?? 1))}
+          </Text>
+          {selectedPayments.map((payment) => (
+            <View key={payment.id} style={styles.hintRow}>
+              <Text style={styles.hintName} numberOfLines={1}>
                 {payment.name}
+                {payment.isProjected ? ' · предстоит' : ''}
               </Text>
-              <Text style={styles.amount}>{formatMoney(payment.amount, currency)}</Text>
+              <Text style={styles.hintAmount}>{formatMoney(payment.amount, currency)}</Text>
             </View>
           ))}
         </View>
+      ) : payments.length > 0 ? (
+        <Text style={styles.hintIdle}>Нажмите на закрашенный день — покажу, что списали.</Text>
       ) : (
         <Text style={styles.empty}>В этом месяце списаний нет.</Text>
       )}
@@ -138,18 +165,14 @@ const styles = StyleSheet.create({
   day: {
     width: 30,
     height: 30,
-    // Большой радиус даёт круг, а `overflow: hidden` был лишним: на Android он
-    // обрезал цифру внутри. Без клипа радиус скругляет фон, а текст остаётся.
-    borderRadius: 999,
+    // Ровно половина стороны — это и есть круг. Без клипа: на Android
+    // `overflow: 'hidden'` обрезал цифру внутри залитого дня.
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dayPayment: {
     backgroundColor: palette.accent,
-  },
-  dayUpcoming: {
-    borderWidth: 2,
-    borderColor: palette.accent,
   },
   dayToday: {
     borderWidth: 2,
@@ -163,36 +186,39 @@ const styles = StyleSheet.create({
     color: palette.accent,
     fontWeight: '700',
   },
-  dayTextUpcoming: {
-    color: palette.accent,
-    fontWeight: '700',
-  },
   dayTextPayment: {
     color: palette.card,
     fontWeight: '700',
   },
-  list: {
-    gap: 8,
+  hint: {
+    gap: 6,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: palette.accentSofter,
   },
-  row: {
+  hintDate: {
+    color: palette.accent,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  hintRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  dayLabel: {
-    width: 44,
-    color: palette.textMuted,
-    fontSize: 13,
-  },
-  name: {
+  hintName: {
     flex: 1,
     color: palette.text,
     fontSize: 14,
   },
-  amount: {
+  hintAmount: {
     color: palette.text,
     fontSize: 14,
     fontWeight: '600',
+  },
+  hintIdle: {
+    color: palette.textMuted,
+    fontSize: 12,
   },
   empty: {
     color: palette.textMuted,

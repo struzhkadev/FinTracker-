@@ -36,6 +36,14 @@ export type UserProfile = {
    */
   currentBalance: number | null;
   onboardingCompleted: boolean;
+  /**
+   * Один переключатель на все напоминания — не набор категорий.
+   *
+   * Раздельные галочки по типам создавали видимость контроля: человек выключал
+   * «об аналитике» и всё равно получал сводку, потому что она тоже аналитика.
+   * Сейчас либо напоминания есть, либо их нет целиком.
+   */
+  notificationsEnabled: boolean;
   createdAt: unknown;
 };
 
@@ -60,6 +68,9 @@ function toProfile(uid: string, data: Record<string, unknown> | undefined): User
     monthlyIncome: toNullableNumber(data.monthlyIncome),
     currentBalance: toNullableNumber(data.currentBalance),
     onboardingCompleted: (data.onboardingCompleted as boolean) ?? false,
+    // По умолчанию выключено: просить разрешение и слать уведомления без
+    // явного согласия нельзя.
+    notificationsEnabled: (data.notificationsEnabled as boolean) ?? false,
     createdAt: data.createdAt,
   };
 }
@@ -151,4 +162,27 @@ export async function updateMoneySettings(
     { currentBalance: values.currentBalance, monthlyIncome: values.monthlyIncome },
     { merge: true },
   );
+}
+
+/** Единственный переключатель напоминаний: включены все или ни одного. */
+export async function updateNotificationSettings(
+  uid: string,
+  enabled: boolean,
+): Promise<void> {
+  await setDoc(
+    doc(db, USERS_COLLECTION, uid),
+    { notificationsEnabled: enabled },
+    { merge: true },
+  );
+}
+
+/**
+ * Смена валюты профиля.
+ *
+ * Меняется только формат отображения сумм: числа в записях остаются как есть,
+ * поэтому переключение не портит историю. Курсы не пересчитываем — это отдельная
+ * и не всегда желаемая операция.
+ */
+export async function updateCurrency(uid: string, currency: string): Promise<void> {
+  await setDoc(doc(db, USERS_COLLECTION, uid), { currency }, { merge: true });
 }

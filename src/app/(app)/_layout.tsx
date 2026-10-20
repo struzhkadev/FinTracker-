@@ -1,20 +1,31 @@
-import { Slot, usePathname, useRouter } from 'expo-router';
+import { Slot, usePathname, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { MessageDialog } from '@/components/message-dialog';
 import { AppToast } from '@/components/toast';
 import { AppTabBar } from '@/components/tab-bar';
+import { getNotificationsModule } from '@/features/notifications/native';
+import { configureNotificationHandler } from '@/features/notifications/service';
+import { useNotificationScheduler } from '@/features/notifications/use-notification-scheduler';
 import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
 import { useSubscriptionCharges } from '@/features/subscriptions/use-subscription-charges';
 import { subscribeToUserProfile } from '@/features/user/user-document';
 import { toUserMessage } from '@/lib/errors';
+import { mmkv } from '@/lib/storage';
 import { useAuthStore } from '@/store/auth-store';
 import { reportSyncError, useSyncErrorStore } from '@/store/sync-error-store';
 import { palette } from '@/theme/palette';
 
+// Обработчик показывания ставим один раз до первого рендера: без него система
+// проглатывает напоминание, пришедшее на открытое приложение.
+configureNotificationHandler();
+
 /** Вкладки: по ним переходят `replace`, поэтому истории у них нет. */
 const TAB_ROUTES = new Set(['/', '/analytics', '/balance', '/subscriptions', '/profile']);
+
+/** Ключ «этот ответ на уведомление уже обработан». */
+const HANDLED_RESPONSE_KEY = 'notif.handledResponse';
 
 /**
  * Состояние онбординга.
@@ -41,6 +52,12 @@ export default function AppLayout() {
   const pathname = usePathname();
   const router = useRouter();
   const [onboarding, setOnboarding] = useState<OnboardingState>('loading');
+  /** Единственный переключатель напоминаний из профиля. */
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  /** Начальный остаток: нужен, чтобы понять, ушли ли свободные деньги в минус. */
+  const [startingBalance, setStartingBalance] = useState<number | null>(null);
+  /** Валюта профиля: цели в других валютах не складываем с остатком. */
+  const [currency, setCurrency] = useState('BYN');
   /**
    * Ошибки синхронизации со всех экранов: запись могла быть отклонена сервером
    * уже после того, как форма закрылась, и локальный диалог её бы не показал.
@@ -60,6 +77,9 @@ export default function AppLayout() {
       uid,
       (snapshot) => {
         setOnboarding(snapshot.profile?.onboardingCompleted === true ? 'done' : 'pending');
+        setNotificationsEnabled(snapshot.profile?.notificationsEnabled ?? false);
+        setStartingBalance(snapshot.profile?.currentBalance ?? null);
+        setCurrency(snapshot.profile?.currency ?? 'BYN');
       },
       (error: unknown) => {
         // Профиль не прочитался — показать онбординг нельзя, но и оставлять
@@ -70,6 +90,65 @@ export default function AppLayout() {
       },
     );
   }, [uid]);
+
+  /**
+   * Напоминания.
+   *
+   * Планировщик включается только когда человек сам включил уведомления в
+   * профиле и онбординг пройден: до этого ни разрешение, ни подписки на данные
+   * не нужны.
+   */
+  useNotificationScheduler(
+    uid,
+    notificationsEnabled && onboarding === 'done',
+    startingBalance,
+    currency,
+  );
+
+  /**
+   * Переход по нажатию на уведомление.
+   *
+   * Слушаем два случая: приложение было открыто (слушатель) и приложение было
+   * закрыто — тогда система отдаёт последний ответ уже после запуска.
+   */
+  useEffect(() => {
+    let isActive = true;
+    const notifications = getNotificationsModule();
+    if (!notifications) return;
+
+    function goToTarget(target: unknown) {
+      if (typeof target !== 'string') return;
+      // Вкладки живут без истории, поэтому по ним переходим заменой, как и
+      // таббар, — иначе «назад» пришлось бы листать те же экраны.
+      if (TAB_ROUTES.has(target)) {
+        router.replace(target as Href);
+        return;
+      }
+      router.push(target as Href);
+    }
+
+    const subscription = notifications.addNotificationResponseReceivedListener((response) => {
+      goToTarget(response.notification.request.content.data?.target);
+    });
+
+    void notifications.getLastNotificationResponseAsync().then((response) => {
+      if (!isActive || !response) return;
+
+      // `getLastNotificationResponseAsync` отдаёт последний ответ при каждом
+      // запуске. Без этой метки приложение после одного нажатия на уведомление
+      // открывало бы тот же экран при каждом старте.
+      const identifier = response.notification.request.identifier;
+      if (mmkv.getString(HANDLED_RESPONSE_KEY) === identifier) return;
+      mmkv.set(HANDLED_RESPONSE_KEY, identifier);
+
+      goToTarget(response.notification.request.content.data?.target);
+    });
+
+    return () => {
+      isActive = false;
+      subscription.remove();
+    };
+  }, [router]);
 
   /**
    * Системная кнопка «Назад».
