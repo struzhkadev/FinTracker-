@@ -10,56 +10,8 @@ import { activeInMonth, isBillable, monthlyCost } from '@/features/subscriptions
 import type { Subscription } from '@/features/subscriptions/types';
 import type { Expense } from '@/features/expenses/types';
 import type { Income } from '@/features/incomes/types';
-
-/** Сокращения для оси графиков. */
-export const MONTHS_SHORT = [
-  'янв',
-  'фев',
-  'мар',
-  'апр',
-  'май',
-  'июн',
-  'июл',
-  'авг',
-  'сен',
-  'окт',
-  'ноя',
-  'дек',
-] as const;
-
-const MONTHS_NOMINATIVE = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-] as const;
-
-/** «в октябре», «в сентябре» — для сравнения месяцев. */
-const MONTHS_PREPOSITIONAL = [
-  'январе',
-  'феврале',
-  'марте',
-  'апреле',
-  'мае',
-  'июне',
-  'июле',
-  'августе',
-  'сентябре',
-  'октябре',
-  'ноябре',
-  'декабре',
-] as const;
-
-/** Ключ слайса подписок в разбивке по категориям. */
-/** Ключ слайса подписок больше не нужен: списания приходят обычными расходами. */
+import { formatMonthInSentence, formatMonthTitle, shortMonthLabels } from '@/i18n/dates';
+import type { Language } from '@/i18n/types';
 
 // ─── Даты ────────────────────────────────────────────────────────────────────
 
@@ -78,11 +30,6 @@ export function endOfMonth(date: Date): Date {
 
 export function isSameMonth(left: Date, right: Date): boolean {
   return left.getFullYear() === right.getFullYear() && left.getMonth() === right.getMonth();
-}
-
-/** «Октябрь 2026» — заголовок выбранного месяца. */
-export function monthTitle(date: Date): string {
-  return `${MONTHS_NOMINATIVE[date.getMonth()]} ${date.getFullYear()}`;
 }
 
 /** «2026-10-05» — только для экспорта, чтобы таблицу читали любые редакторы. */
@@ -221,14 +168,16 @@ export function monthlySeries(
   subscriptions: Subscription[],
   months: number,
   selectedMonth: Date,
+  language: Language = 'ru',
 ): MonthPoint[] {
   const points: MonthPoint[] = [];
+  const shortMonths = shortMonthLabels(language);
 
   for (let step = months - 1; step >= 0; step -= 1) {
     const monthStart = shiftMonth(selectedMonth, -step);
     points.push({
       monthStart,
-      label: MONTHS_SHORT[monthStart.getMonth()],
+      label: shortMonths[monthStart.getMonth()] ?? '',
       amount:
         sumExpenses(expensesOfMonth(expenses, monthStart)) +
         subscriptionMonthlyTotal(activeInMonth(subscriptions, monthStart)),
@@ -407,17 +356,22 @@ export type MonthComparison = {
   previousMonth: string;
 };
 
-export function compareMonths(expenses: Expense[], selectedMonth: Date): MonthComparison {
+export function compareMonths(
+  expenses: Expense[],
+  selectedMonth: Date,
+  language: Language = 'ru',
+): MonthComparison {
   const current = sumExpenses(expensesOfMonth(expenses, selectedMonth));
-  const previousMonth = shiftMonth(selectedMonth, -1);
-  const previous = sumExpenses(expensesOfMonth(expenses, previousMonth));
+  const previousDate = shiftMonth(selectedMonth, -1);
+  const previous = sumExpenses(expensesOfMonth(expenses, previousDate));
 
   return {
     current,
     previous,
     changePercent: previous > 0 ? ((current - previous) / previous) * 100 : null,
-    currentMonth: MONTHS_PREPOSITIONAL[selectedMonth.getMonth()],
-    previousMonth: MONTHS_PREPOSITIONAL[previousMonth.getMonth()],
+    // Месяц уже в нужном падеже: по-русски «в октябре», по-английски «in October».
+    currentMonth: formatMonthInSentence(selectedMonth, language),
+    previousMonth: formatMonthInSentence(previousDate, language),
   };
 }
 
@@ -483,8 +437,13 @@ function csvMoney(value: number): string {
 }
 
 /**
- * CSV за месяц. Разделитель — точка с запятой: Excel в русской локали ждёт
- * именно его, а запятая занята десятичным разделителем.
+ * CSV за месяц.
+ *
+ * Файл намеренно не зависит от языка интерфейса: разделитель — точка с запятой,
+ * десятичный разделитель — запятая, заголовки русские. Именно так Excel с
+ * русской локалью открывает его без мастера импорта. Это выгрузка данных, а не
+ * экран, поэтому язык сюда не пробрасывается: иначе сменился бы формат файла,
+ * а не только подписи.
  */
 export function buildMonthCsv(
   monthExpenses: Expense[],
@@ -494,7 +453,7 @@ export function buildMonthCsv(
 ): string {
   const lines: string[] = [];
 
-  lines.push(`Отчёт за ${monthTitle(selectedMonth)}`);
+  lines.push(`Отчёт за ${formatMonthTitle(selectedMonth)}`);
   lines.push('');
   lines.push(['Дата', 'Категория', 'Комментарий', `Сумма, ${currency}`].join(';'));
 

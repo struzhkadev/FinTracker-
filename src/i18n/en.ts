@@ -225,6 +225,69 @@ export const en: Record<TranslationKey, string> = {
   'analytics.calendar.empty': 'No charges this month.',
   'analytics.calendar.day': '{day}',
 
+  'analytics.notice': 'No spending yet. Add your first expense — the reports below will fill in.',
+  'analytics.monthsHint': '{count} mo.',
+
+  // Big numbers above the reports
+  'analytics.subscriptionsMonth': 'Subscriptions this month',
+  'analytics.subscriptionsHint':
+    '{paid} paid + {upcoming} upcoming. Spending shows paid charges only.',
+  'analytics.subscriptionsEmpty': 'No active subscriptions — add some in Subscriptions.',
+  'analytics.forecast': 'Forecast to the end of the month',
+  'analytics.forecastNoIncome':
+    'Income is not set, so there is nothing to compare with. You can set it in your profile.',
+  'analytics.forecastOver': 'That is {amount} more than your income.',
+  'analytics.forecastWithin': 'Income {amount} — you are within it so far.',
+  'analytics.forecastDetail': 'Spent {spent}, pace {rate} per day, {days} left.',
+  'analytics.monthSpent': 'Spending this month',
+  'analytics.monthSpentHint': 'Subscriptions on schedule: {amount} — not included in the total.',
+
+  // Income and spending by category
+  'analytics.incomeAndExpenses': 'Income and spending',
+  'analytics.income': 'Income',
+  'analytics.expenses': 'Spending',
+  'analytics.overspent': 'Overspent by {amount}: spending and subscriptions are above income.',
+  'analytics.left': '{amount} left after spending and subscriptions.',
+  'analytics.noMoney': 'No income or spending this month.',
+  'analytics.incomeByCategory': 'Income by category',
+  'analytics.noIncome': 'No income this month. Add some with the “+ Income” button.',
+  'analytics.expensesByCategory': 'Spending by category',
+  'analytics.noExpenses':
+    'No spending yet. Subscriptions land here as their own category — together with spending they show the full picture.',
+  'analytics.withinLimit': '{amount} of {limit} · {percent}% of the limit',
+  'analytics.noLimit': '{amount} · no limit set yet',
+
+  // Spending over time
+  'analytics.dynamics': 'Spending over time',
+  'analytics.dynamicsMax': 'Highest in the period: {amount}',
+  'analytics.dynamicsEmpty': 'Nothing to compare yet — there is no data for previous months.',
+
+  // Month comparison
+  'analytics.comparison': 'Month comparison',
+  'analytics.comparisonEmpty': 'No spending in {month} — nothing to compare with.',
+  'analytics.comparisonBefore': 'In {month} you spent ',
+  'analytics.comparisonMore': '{percent}% more',
+  'analytics.comparisonLess': '{percent}% less',
+  'analytics.comparisonAfter': ' than in {month}. Was {previous}, now {current}.',
+
+  // Average expense
+  'analytics.average': 'Average expense by category',
+  'analytics.averageCount': 'across {count} expenses',
+  'analytics.averageEmpty':
+    'At least two expenses in one category are needed to compute the average.',
+
+  // Charge calendar and export
+  'analytics.calendar': 'Charge calendar',
+  'analytics.calendarNote':
+    'Total for the month: {total}. Filled days are already charged, outlined days are upcoming.',
+  'analytics.export': 'Export the report',
+  'analytics.exportHint':
+    '{count} in {month}. The file opens in a spreadsheet: date, category, comment, amount.',
+  'analytics.shareCsv': 'Share CSV',
+  'analytics.shareTitle': 'Report: {month}',
+  'analytics.shareFailed': 'Could not share',
+  'analytics.shareFailedText': 'Try again.',
+
   // ── Home screen ──────────────────────────────────────────────────────────
   'home.greeting': 'Hi, {name}',
   'home.friendName': 'friend',

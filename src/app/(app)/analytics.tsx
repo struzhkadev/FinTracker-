@@ -26,7 +26,6 @@ import {
   incomeBreakdown,
   incomesOfMonth,
   isSameMonth,
-  monthTitle,
   paymentsTotal,
   shiftMonth,
   startOfMonth,
@@ -36,7 +35,7 @@ import {
 } from '@/features/analytics/logic';
 import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
-import { subscribeToExpenses } from '@/features/expenses/repository';
+import { SUBSCRIPTION_CATEGORY_ID, subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
@@ -45,7 +44,9 @@ import { activeInMonth } from '@/features/subscriptions/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile } from '@/features/user/user-document';
-import { formatAmount, formatMoney } from '@/lib/format';
+import { presetLabel, useTranslation } from '@/i18n';
+import { formatMonthInSentence, formatMonthTitle } from '@/i18n/dates';
+import { formatAmount, formatDays, formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -53,6 +54,7 @@ import { palette, radii, softShadow } from '@/theme/palette';
 const DYNAMIC_MONTHS = 6;
 
 export default function AnalyticsScreen() {
+  const { t, plural, language } = useTranslation();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -128,8 +130,8 @@ export default function AnalyticsScreen() {
   // Ряд считается той же формулой, что и «Расходы» ниже — вместе с подписками,
   // иначе столбик месяца не сходился бы с цифрой над графиком.
   const series = useMemo(
-    () => monthlyOutcomeSeries(expenses, subscriptions, DYNAMIC_MONTHS, selectedMonth),
-    [expenses, subscriptions, selectedMonth],
+    () => monthlyOutcomeSeries(expenses, subscriptions, DYNAMIC_MONTHS, selectedMonth, language),
+    [expenses, subscriptions, selectedMonth, language],
   );
 
   // Лимиты расходных категорий: id → сумма. Нужны, чтобы показать «55 из 60».
@@ -140,6 +142,13 @@ export default function AnalyticsScreen() {
           .filter((item) => item.kind === 'expense' && item.limit !== null)
           .map((item) => [item.id, item.limit ?? 0]),
       ),
+    [categories],
+  );
+  // Ключи перевода категорий: в записях лежит денормализованное название на
+  // языке ввода, а ключ — только в самой категории. Старые категории ключа не
+  // имеют, тогда показываем сохранённое название (см. docs/03-localization.md).
+  const presetKeyByCategoryId = useMemo(
+    () => new Map(categories.map((item) => [item.id, item.presetKey])),
     [categories],
   );
   const forecast = useMemo(
@@ -159,10 +168,20 @@ export default function AnalyticsScreen() {
     [incomes, expenses, subscriptions, income, selectedMonth],
   );
   const comparison = useMemo(
-    () => compareMonths(expenses, selectedMonth),
-    [expenses, selectedMonth],
+    () => compareMonths(expenses, selectedMonth, language),
+    [expenses, selectedMonth, language],
   );
   const averages = useMemo(() => averageChecks(monthExpenses), [monthExpenses]);
+
+  /** Название расходной категории для отчёта: пресет переводим, своё — как есть. */
+  const expenseCategoryLabel = useCallback(
+    (idOrName: string, fallback: string) => {
+      // Списания подписок идут служебной категорией: её нет в коллекции категорий.
+      if (idOrName === SUBSCRIPTION_CATEGORY_ID) return t('category.subscriptions');
+      return presetLabel(presetKeyByCategoryId.get(idOrName) ?? null, fallback, t);
+    },
+    [presetKeyByCategoryId, t],
+  );
 
   /**
    * Календарь списаний собирается из журнала расходов, а не из прогноза.
@@ -178,7 +197,8 @@ export default function AnalyticsScreen() {
       .map((expense) => ({
         id: expense.id,
         day: expense.spentAt.getDate(),
-        name: expense.comment || expense.categoryName,
+        // В комментарии списания лежит название подписки — это данные, не переводим.
+        name: expense.comment || expenseCategoryLabel(expense.categoryId, expense.categoryName),
         amount: expense.amount,
         isProjected: false,
       }));
@@ -194,7 +214,7 @@ export default function AnalyticsScreen() {
     );
 
     return [...paid, ...upcoming].sort((left, right) => left.day - right.day);
-  }, [expenses, subscriptions, calendarMonth, now]);
+  }, [expenses, subscriptions, calendarMonth, now, expenseCategoryLabel]);
 
   const goToMonth = useCallback(
     (offset: number) => {
@@ -212,28 +232,35 @@ export default function AnalyticsScreen() {
 
     try {
       await Share.share({
-        title: `Отчёт за ${monthTitle(selectedMonth)}`,
+        title: t('analytics.shareTitle', {
+          month: formatMonthTitle(selectedMonth, language),
+        }),
         message: csv,
       });
     } catch {
-      Alert.alert('Не удалось поделиться', 'Попробуйте ещё раз.');
+      Alert.alert(t('analytics.shareFailed'), t('analytics.shareFailedText'));
     }
-  }, [monthExpenses, selectedMonth, currency, subscriptionsMonthly]);
+  }, [monthExpenses, selectedMonth, currency, subscriptionsMonthly, t, language]);
 
   const barItems = breakdown.map((slice, index) => {
     // Лимит лежит в самой категории — находим её по id из слайса.
     const limit = limitsByCategory.get(slice.key) ?? null;
     const overLimit = limit !== null && slice.amount > limit;
+    const percent = limit ? Math.round((slice.amount / limit) * 100) : 0;
 
     return {
       key: slice.key,
-      label: slice.name,
+      label: expenseCategoryLabel(slice.key, slice.name),
       icon: slice.icon,
       // Без лимита не рисуем полоску и пишем прямо, что лимита нет: иначе бар
       // выглядит как «использование бюджета», которого не задавали.
       value: limit
-        ? `${formatMoney(slice.amount, currency)} из ${formatAmount(limit)} · ${Math.round((slice.amount / limit) * 100)}% лимита`
-        : `${formatMoney(slice.amount, currency)} · лимита пока что нет`,
+        ? t('analytics.withinLimit', {
+            amount: formatMoney(slice.amount, currency, language),
+            limit: formatAmount(limit, language),
+            percent,
+          })
+        : t('analytics.noLimit', { amount: formatMoney(slice.amount, currency, language) }),
       share: limit ? Math.min(1, slice.amount / limit) : null,
       // Перерасход лимита видно сразу: строка становится красной.
       color: overLimit ? palette.danger : BAR_COLORS[index % BAR_COLORS.length],
@@ -246,17 +273,17 @@ export default function AnalyticsScreen() {
   const comparisonItems = [
     {
       key: 'income',
-      label: 'Доходы',
+      label: t('analytics.income'),
       icon: '📈',
-      value: formatMoney(summary.income, currency),
+      value: formatMoney(summary.income, currency, language),
       share: comparisonMax > 0 ? summary.income / comparisonMax : 0,
       color: palette.success,
     },
     {
       key: 'expenses',
-      label: 'Расходы',
+      label: t('analytics.expenses'),
       icon: '📉',
-      value: formatMoney(summary.outcome, currency),
+      value: formatMoney(summary.outcome, currency, language),
       share: comparisonMax > 0 ? summary.outcome / comparisonMax : 0,
       color: palette.danger,
     },
@@ -264,9 +291,10 @@ export default function AnalyticsScreen() {
 
   const incomeBarItems = incomeSlices.map((slice, index) => ({
     key: slice.key,
-    label: slice.name,
+    // У дохода ключ источника лежит в самой записи: `salary` → `income.salary`.
+    label: presetLabel(`income.${slice.key}`, slice.name, t),
     icon: slice.icon,
-    value: `${formatMoney(slice.amount, currency)} · ${Math.round(slice.share * 100)}%`,
+    value: `${formatMoney(slice.amount, currency, language)} · ${Math.round(slice.share * 100)}%`,
     share: slice.share,
     color: BAR_COLORS[index % BAR_COLORS.length],
   }));
@@ -275,35 +303,39 @@ export default function AnalyticsScreen() {
 
   const forecastHint =
     forecast.income === null
-      ? 'Доход не указан, сравнить не с чем. Его можно задать в профиле.'
+      ? t('analytics.forecastNoIncome')
       : forecast.overBy !== null
-        ? `Это на ${formatMoney(forecast.overBy, currency)} больше дохода.`
-        : `Доход ${formatMoney(forecast.income, currency)} — пока укладываетесь.`;
+        ? t('analytics.forecastOver', {
+            amount: formatMoney(forecast.overBy, currency, language),
+          })
+        : t('analytics.forecastWithin', {
+            amount: formatMoney(forecast.income, currency, language),
+          });
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.title}>Аналитика</Text>
-            <Text style={styles.subtitle}>{monthTitle(selectedMonth)}</Text>
+            <Text style={styles.title}>{t('tabs.analytics')}</Text>
+            <Text style={styles.subtitle}>{formatMonthTitle(selectedMonth, language)}</Text>
           </View>
         </View>
 
         <View style={styles.monthSwitcher}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Предыдущий месяц"
+            accessibilityLabel={t('calendar.prev')}
             onPress={() => goToMonth(-1)}
             style={styles.monthButton}>
             <Text style={styles.monthButtonText}>‹</Text>
           </Pressable>
 
-          <Text style={styles.monthLabel}>{monthTitle(selectedMonth)}</Text>
+          <Text style={styles.monthLabel}>{formatMonthTitle(selectedMonth, language)}</Text>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Следующий месяц"
+            accessibilityLabel={t('calendar.next')}
             disabled={isCurrentMonth}
             onPress={() => goToMonth(1)}
             style={[styles.monthButton, isCurrentMonth && styles.monthButtonDisabled]}>
@@ -313,41 +345,54 @@ export default function AnalyticsScreen() {
 
         {expenses.length === 0 ? (
           <View style={styles.notice}>
-            <Text style={styles.noticeText}>
-              Расходов пока нет. Добавьте первую трату — отчёты ниже наполнятся сами.
-            </Text>
+            <Text style={styles.noticeText}>{t('analytics.notice')}</Text>
           </View>
         ) : null}
 
         {/* 3. Подписки за месяц: оплаченное плюс предстоящее */}
         <StatCard
-          label="Подписки за месяц"
-          value={formatMoney(summary.subscriptionsCharged + subscriptionsUpcoming, currency)}
+          label={t('analytics.subscriptionsMonth')}
+          value={formatMoney(
+            summary.subscriptionsCharged + subscriptionsUpcoming,
+            currency,
+            language,
+          )}
           hint={
             summary.subscriptionsCharged + subscriptionsUpcoming > 0
-              ? `${formatMoney(summary.subscriptionsCharged, currency)} оплачено + ${formatMoney(subscriptionsUpcoming, currency)} предстоит. В расходах — только оплаченное.`
-              : 'Активных подписок нет — добавьте их в разделе «Подписки».'
+              ? t('analytics.subscriptionsHint', {
+                  paid: formatMoney(summary.subscriptionsCharged, currency, language),
+                  upcoming: formatMoney(subscriptionsUpcoming, currency, language),
+                })
+              : t('analytics.subscriptionsEmpty')
           }
         />
 
         {/* 4. Прогноз до конца месяца (для текущего месяца) */}
         {isCurrentMonth ? (
           <StatCard
-            label="Прогноз до конца месяца"
-            value={formatMoney(forecast.projected, currency)}
+            label={t('analytics.forecast')}
+            value={formatMoney(forecast.projected, currency, language)}
             tone={forecast.overBy !== null ? 'danger' : 'accent'}
-            hint={`${forecastHint} Потрачено ${formatMoney(forecast.spent, currency)}, темп ${formatMoney(forecast.dailyRate, currency)} в день, осталось ${forecast.daysLeft} дн.`}
+            hint={`${forecastHint} ${t('analytics.forecastDetail', {
+              spent: formatMoney(forecast.spent, currency, language),
+              rate: formatMoney(forecast.dailyRate, currency, language),
+              days: formatDays(forecast.daysLeft, language),
+            })}`}
           />
         ) : (
           <StatCard
-            label="Расходы за месяц"
-            value={formatMoney(monthTotal, currency)}
-            hint={`По графику подписок: ${formatMoney(subscriptionsMonthly, currency)} — в итог не входит.`}
+            label={t('analytics.monthSpent')}
+            value={formatMoney(monthTotal, currency, language)}
+            hint={t('analytics.monthSpentHint', {
+              amount: formatMoney(subscriptionsMonthly, currency, language),
+            })}
           />
         )}
 
         {/* 1. Доходы и расходы по категориям */}
-        <SectionCard title="Доходы и расходы" hint={monthTitle(selectedMonth)}>
+        <SectionCard
+          title={t('analytics.incomeAndExpenses')}
+          hint={formatMonthTitle(selectedMonth, language)}>
           {summary.income > 0 || summary.outcome > 0 ? (
             <View style={styles.summaryBlock}>
               <BarList items={comparisonItems} />
@@ -357,59 +402,62 @@ export default function AnalyticsScreen() {
                   { color: summary.left < 0 ? palette.danger : palette.success },
                 ]}>
                 {summary.left < 0
-                  ? `Перерасход ${formatMoney(Math.abs(summary.left), currency)}: траты и подписки больше доходов.`
-                  : `Осталось ${formatMoney(summary.left, currency)} после трат и подписок.`}
+                  ? t('analytics.overspent', {
+                      amount: formatMoney(Math.abs(summary.left), currency, language),
+                    })
+                  : t('analytics.left', {
+                      amount: formatMoney(summary.left, currency, language),
+                    })}
               </Text>
             </View>
           ) : (
-            <EmptyHint>За этот месяц нет ни доходов, ни расходов.</EmptyHint>
+            <EmptyHint>{t('analytics.noMoney')}</EmptyHint>
           )}
 
           <View style={styles.subsection}>
-            <Text style={styles.subsectionTitle}>Доходы по категориям</Text>
+            <Text style={styles.subsectionTitle}>{t('analytics.incomeByCategory')}</Text>
             {incomeBarItems.length > 0 ? (
               <BarList items={incomeBarItems} />
             ) : (
-              <EmptyHint>
-                Доходов за этот месяц нет. Добавьте поступление кнопкой «+ Доход».
-              </EmptyHint>
+              <EmptyHint>{t('analytics.noIncome')}</EmptyHint>
             )}
           </View>
 
           <View style={styles.subsection}>
-            <Text style={styles.subsectionTitle}>Расходы по категориям</Text>
+            <Text style={styles.subsectionTitle}>{t('analytics.expensesByCategory')}</Text>
             {barItems.length > 0 ? (
               <BarList items={barItems} />
             ) : (
-              <EmptyHint>
-                Трат нет. Подписки попадают сюда отдельной категорией — вместе с тратами
-                они дают полную картину.
-              </EmptyHint>
+              <EmptyHint>{t('analytics.noExpenses')}</EmptyHint>
             )}
           </View>
         </SectionCard>
 
         {/* 2. Динамика расходов по месяцам */}
-        <SectionCard title="Динамика расходов" hint={`${DYNAMIC_MONTHS} мес.`}>
+        <SectionCard
+          title={t('analytics.dynamics')}
+          hint={t('analytics.monthsHint', { count: DYNAMIC_MONTHS })}>
           <MonthBars
             points={series}
             caption={
               seriesMax > 0
-                ? `Больше всего за период: ${formatMoney(seriesMax, currency)}`
-                : 'Пока нечего сравнивать — данных за прошлые месяцы нет.'
+                ? t('analytics.dynamicsMax', {
+                    amount: formatMoney(seriesMax, currency, language),
+                  })
+                : t('analytics.dynamicsEmpty')
             }
           />
         </SectionCard>
 
         {/* 8. Сравнение месяцев */}
-        <SectionCard title="Сравнение месяцев">
+        <SectionCard title={t('analytics.comparison')}>
           {comparison.changePercent === null ? (
             <EmptyHint>
-              В {comparison.previousMonth} трат не было — сравнивать не с чем.
+              {t('analytics.comparisonEmpty', { month: comparison.previousMonth })}
             </EmptyHint>
           ) : (
             <Text style={styles.comparisonText}>
-              В {comparison.currentMonth} вы потратили{' '}
+              {t('analytics.comparisonBefore', { month: comparison.currentMonth })}
               <Text
                 style={[
                   styles.comparisonAccent,
@@ -418,59 +466,66 @@ export default function AnalyticsScreen() {
                       comparison.changePercent > 0 ? palette.danger : palette.success,
                   },
                 ]}>
-                на {Math.abs(Math.round(comparison.changePercent))}%{' '}
-                {comparison.changePercent > 0 ? 'больше' : 'меньше'}
+                {comparison.changePercent > 0
+                  ? t('analytics.comparisonMore', {
+                      percent: Math.abs(Math.round(comparison.changePercent)),
+                    })
+                  : t('analytics.comparisonLess', {
+                      percent: Math.abs(Math.round(comparison.changePercent)),
+                    })}
               </Text>
-              , чем в {comparison.previousMonth}. Было{' '}
-              {formatMoney(comparison.previous, currency)}, стало{' '}
-              {formatMoney(comparison.current, currency)}.
+              {t('analytics.comparisonAfter', {
+                month: comparison.previousMonth,
+                previous: formatMoney(comparison.previous, currency, language),
+                current: formatMoney(comparison.current, currency, language),
+              })}
             </Text>
           )}
         </SectionCard>
 
         {/* 9. Средний чек по категории */}
-        <SectionCard title="Средний чек по категории">
+        <SectionCard title={t('analytics.average')}>
           {averages.length > 0 ? (
             <View style={styles.averageList}>
               {averages.map((item) => (
                 <View key={item.key} style={styles.averageRow}>
                   <Text style={styles.averageName} numberOfLines={1}>
-                    {item.icon} {item.name}
+                    {item.icon} {expenseCategoryLabel(item.key, item.name)}
                   </Text>
                   <View style={styles.averageValues}>
                     <Text style={styles.averageValue}>
-                      {formatMoney(item.average, currency)}
+                      {formatMoney(item.average, currency, language)}
                     </Text>
-                    <Text style={styles.averageCount}>по {item.count} тратам</Text>
+                    <Text style={styles.averageCount}>
+                      {t('analytics.averageCount', { count: item.count })}
+                    </Text>
                   </View>
                 </View>
               ))}
             </View>
           ) : (
-            <EmptyHint>
-              Нужно хотя бы две траты в одной категории — тогда посчитаем средний чек.
-            </EmptyHint>
+            <EmptyHint>{t('analytics.averageEmpty')}</EmptyHint>
           )}
         </SectionCard>
 
         {/* 5. Календарь списаний — листается отдельно, включая будущие месяцы */}
         <SectionCard
-          title="Календарь списаний"
+          title={t('analytics.calendar')}
           action={
             <View style={styles.calendarPager}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Предыдущий месяц"
+                accessibilityLabel={t('calendar.prev')}
                 onPress={() => setCalendarMonth((current) => shiftMonth(current, -1))}
                 style={styles.pagerButton}>
                 <Text style={styles.pagerText}>‹</Text>
               </Pressable>
 
-              <Text style={styles.pagerLabel}>{monthTitle(calendarMonth)}</Text>
+              <Text style={styles.pagerLabel}>{formatMonthTitle(calendarMonth, language)}</Text>
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Следующий месяц"
+                accessibilityLabel={t('calendar.next')}
                 onPress={() => setCalendarMonth((current) => shiftMonth(current, 1))}
                 style={styles.pagerButton}>
                 <Text style={styles.pagerText}>›</Text>
@@ -484,17 +539,21 @@ export default function AnalyticsScreen() {
             now={now}
             note={
               calendarPayments.length > 0
-                ? `Итого за месяц: ${formatMoney(paymentsTotal(calendarPayments), currency)}. Закрашенные дни — уже списано, обведённые — предстоит.`
+                ? t('analytics.calendarNote', {
+                    total: formatMoney(paymentsTotal(calendarPayments), currency, language),
+                  })
                 : undefined
             }
           />
         </SectionCard>
 
         {/* 10. Экспорт отчёта */}
-        <SectionCard title="Экспорт отчёта" hint="CSV">
+        <SectionCard title={t('analytics.export')} hint="CSV">
           <Text style={styles.exportHint}>
-            {monthExpenses.length} трат за {monthTitle(selectedMonth).toLowerCase()}. Файл
-            откроется в таблицах: дата, категория, комментарий, сумма.
+            {t('analytics.exportHint', {
+              count: plural('expenses', monthExpenses.length),
+              month: formatMonthInSentence(selectedMonth, language),
+            })}
           </Text>
 
           <Pressable
@@ -506,7 +565,7 @@ export default function AnalyticsScreen() {
               monthExpenses.length === 0 && styles.exportButtonDisabled,
               pressed && styles.exportButtonPressed,
             ]}>
-            <Text style={styles.exportButtonText}>Поделиться CSV</Text>
+            <Text style={styles.exportButtonText}>{t('analytics.shareCsv')}</Text>
           </Pressable>
         </SectionCard>
       </ScrollView>

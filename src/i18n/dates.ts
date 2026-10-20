@@ -152,3 +152,14 @@ export function formatDayAndMonth(date: Date, language: Language = 'ru'): string
 export function formatMonthTitle(date: Date, language: Language = 'ru'): string {
   return `${monthName(language, date.getMonth(), 'title')} ${date.getFullYear()}`;
 }
+
+/**
+ * «октябре 2026» / «October 2026» — месяц внутри фразы.
+ *
+ * По-русски это предложный падеж («В октябре вы потратили…»), по-английски
+ * форма та же, что в заголовке. Год приклеен сюда же: без него фраза
+ * «в октябре» не говорит, о каком годе речь.
+ */
+export function formatMonthInSentence(date: Date, language: Language = 'ru'): string {
+  return `${monthName(language, date.getMonth(), 'inSentence')} ${date.getFullYear()}`;
+}

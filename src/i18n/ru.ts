@@ -240,6 +240,70 @@ export const ru = {
   'analytics.calendar.empty': 'В этом месяце списаний нет.',
   'analytics.calendar.day': '{day}-го',
 
+  'analytics.notice': 'Расходов пока нет. Добавьте первую трату — отчёты ниже наполнятся сами.',
+  'analytics.monthsHint': '{count} мес.',
+
+  // Крупные цифры над отчётами
+  'analytics.subscriptionsMonth': 'Подписки за месяц',
+  'analytics.subscriptionsHint':
+    '{paid} оплачено + {upcoming} предстоит. В расходах — только оплаченное.',
+  'analytics.subscriptionsEmpty':
+    'Активных подписок нет — добавьте их в разделе «Подписки».',
+  'analytics.forecast': 'Прогноз до конца месяца',
+  'analytics.forecastNoIncome':
+    'Доход не указан, сравнить не с чем. Его можно задать в профиле.',
+  'analytics.forecastOver': 'Это на {amount} больше дохода.',
+  'analytics.forecastWithin': 'Доход {amount} — пока укладываетесь.',
+  'analytics.forecastDetail': 'Потрачено {spent}, темп {rate} в день, осталось {days}.',
+  'analytics.monthSpent': 'Расходы за месяц',
+  'analytics.monthSpentHint': 'По графику подписок: {amount} — в итог не входит.',
+
+  // Доходы и расходы по категориям
+  'analytics.incomeAndExpenses': 'Доходы и расходы',
+  'analytics.income': 'Доходы',
+  'analytics.expenses': 'Расходы',
+  'analytics.overspent': 'Перерасход {amount}: траты и подписки больше доходов.',
+  'analytics.left': 'Осталось {amount} после трат и подписок.',
+  'analytics.noMoney': 'За этот месяц нет ни доходов, ни расходов.',
+  'analytics.incomeByCategory': 'Доходы по категориям',
+  'analytics.noIncome': 'Доходов за этот месяц нет. Добавьте поступление кнопкой «+ Доход».',
+  'analytics.expensesByCategory': 'Расходы по категориям',
+  'analytics.noExpenses':
+    'Трат нет. Подписки попадают сюда отдельной категорией — вместе с тратами они дают полную картину.',
+  'analytics.withinLimit': '{amount} из {limit} · {percent}% лимита',
+  'analytics.noLimit': '{amount} · лимита пока что нет',
+
+  // Динамика расходов
+  'analytics.dynamics': 'Динамика расходов',
+  'analytics.dynamicsMax': 'Больше всего за период: {amount}',
+  'analytics.dynamicsEmpty': 'Пока нечего сравнивать — данных за прошлые месяцы нет.',
+
+  // Сравнение месяцев
+  'analytics.comparison': 'Сравнение месяцев',
+  'analytics.comparisonEmpty': 'В {month} трат не было — сравнивать не с чем.',
+  'analytics.comparisonBefore': 'В {month} вы потратили ',
+  'analytics.comparisonMore': 'на {percent}% больше',
+  'analytics.comparisonLess': 'на {percent}% меньше',
+  'analytics.comparisonAfter': ', чем в {month}. Было {previous}, стало {current}.',
+
+  // Средний чек
+  'analytics.average': 'Средний чек по категории',
+  'analytics.averageCount': 'по {count} тратам',
+  'analytics.averageEmpty':
+    'Нужно хотя бы две траты в одной категории — тогда посчитаем средний чек.',
+
+  // Календарь списаний и экспорт
+  'analytics.calendar': 'Календарь списаний',
+  'analytics.calendarNote':
+    'Итого за месяц: {total}. Закрашенные дни — уже списано, обведённые — предстоит.',
+  'analytics.export': 'Экспорт отчёта',
+  'analytics.exportHint':
+    '{count} в {month}. Файл откроется в таблицах: дата, категория, комментарий, сумма.',
+  'analytics.shareCsv': 'Поделиться CSV',
+  'analytics.shareTitle': 'Отчёт: {month}',
+  'analytics.shareFailed': 'Не удалось поделиться',
+  'analytics.shareFailedText': 'Попробуйте ещё раз.',
+
   // ── Главный экран ────────────────────────────────────────────────────────
   'home.greeting': 'Привет, {name}',
   'home.friendName': 'друг',

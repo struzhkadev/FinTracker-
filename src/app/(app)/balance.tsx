@@ -9,7 +9,6 @@ import {
   expensesOfMonth,
   incomesOfMonth,
   isSameMonth,
-  monthTitle,
   shiftMonth,
   startOfMonth,
 } from '@/features/analytics/logic';
@@ -36,6 +35,7 @@ import { buildMonthSummary } from '@/features/money/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
+import { formatMonthTitle } from '@/i18n/dates';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
@@ -221,7 +221,7 @@ export default function BalanceScreen() {
             <Text style={styles.monthButtonText}>‹</Text>
           </Pressable>
 
-          <Text style={styles.monthLabel}>{monthTitle(selectedMonth)}</Text>
+          <Text style={styles.monthLabel}>{formatMonthTitle(selectedMonth)}</Text>
 
           <Pressable
             accessibilityRole="button"

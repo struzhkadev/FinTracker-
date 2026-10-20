@@ -23,6 +23,7 @@ import type { Expense } from '@/features/expenses/types';
 import type { Income } from '@/features/incomes/types';
 import { activeInMonth } from '@/features/subscriptions/logic';
 import type { Subscription } from '@/features/subscriptions/types';
+import type { Language } from '@/i18n/types';
 
 export type MonthSummary = {
   /** Фактические поступления за месяц. */
@@ -91,6 +92,7 @@ export function monthlyOutcomeSeries(
   subscriptions: Subscription[],
   months: number,
   selectedMonth: Date,
+  language: Language = 'ru',
 ): MonthPoint[] {
-  return buildSeries(expenses, subscriptions, months, selectedMonth);
+  return buildSeries(expenses, subscriptions, months, selectedMonth, language);
 }

@@ -86,43 +86,64 @@ export default function Screen() {
 
 ## Что осталось перевести
 
-Главный экран переведён целиком: `src/app/(app)/index.tsx`, диалог «Что
-записать?» (`components/action-dialog.tsx`), расшифровка «Свободно сейчас»
-(`features/home/components/free-money-sheet.tsx`) и календарь выбора даты
-(`components/calendar-sheet.tsx`) — он открывается с быстрой записи на Главной.
-Вместе с ними переведены подписи, которыми они пользуются:
+Готово:
+
+- главная — `src/app/(app)/index.tsx`, диалог «Что записать?»
+  (`components/action-dialog.tsx`), расшифровка «Свободно сейчас»
+  (`features/home/components/free-money-sheet.tsx`) и календарь выбора даты
+  (`components/calendar-sheet.tsx`);
+- аналитика — `src/app/(app)/analytics.tsx` целиком: крупные цифры, разбивки
+  по категориям, динамика, сравнение месяцев, средний чек, календарь списаний
+  и блок экспорта.
+
+Вместе с экранами переведены подписи, которыми они пользуются:
 
 - `cardLabels()` в `features/subscriptions/logic.ts` — нижняя строка карточки
   подписки (язык — необязательный последний аргумент, как в `@/lib/format`);
-- `operationTitle()` в `features/balance/logic.ts` — названия последних операций
+- `operationTitle()` в `features/balance/logic.ts` — названия операций
   по ключу пресета;
-- `formatIsoDate(iso, language)` в `features/finance/model.ts` — срок цели.
+- `formatIsoDate(iso, language)` в `features/finance/model.ts` — срок цели;
+- названия месяцев и подписи графика — в `@/i18n/dates`: `formatMonthTitle`,
+  `formatMonthInSentence` («в октябре 2026» / «in October 2026»),
+  `shortMonthLabels`. Локальные массивы месяцев убраны, `monthTitle()` из
+  `features/analytics/logic.ts` тоже — экраны берут даты из `@/i18n/dates`;
+- `monthlySeries()` и `compareMonths()` принимают `language`.
 
 Функции, порождающие подписи, принимают `language` последним необязательным
 аргументом. Экран, который их вызывает, передаёт язык из `useTranslation()`,
 а ещё не переведённые экраны продолжают работать по-русски.
 
+Названия категорий в отчётах («Расходы по категориям», «Средний чек»)
+переводятся по `presetKey`, поэтому в `analytics.tsx` есть резолвер
+`expenseCategoryLabel()`: он же подставляет `category.subscriptions` для
+служебной категории списаний.
+
+Отдельно про экспорт: CSV остаётся русским и не зависит от языка интерфейса —
+разделитель `;`, десятичная запятая, русские заголовки. Так файл открывается в
+Excel с русской локалью без мастера импорта; это выгрузка данных, а не экран
+(см. `buildMonthCsv`).
+
 Дальше по порядку:
 
-1. `src/app/(app)/analytics.tsx` — ключи нужны новые (блоки отчётов);
-2. `src/app/(app)/subscriptions.tsx` + `features/subscriptions/components/*`
+1. `src/app/(app)/subscriptions.tsx` + `features/subscriptions/components/*`
    (`add-subscription-sheet`, `details-sheet`, `tip-card`, `category-filter`):
    `summary-card` и `cardLabels` уже переведены;
-3. `src/app/(app)/balance.tsx` + `features/balance/components/*` — лента
-   операций и шторки; `operationTitle` уже готов, как и `@/lib/format`;
-4. `src/app/(app)/goals.tsx` + `features/goals/components/goal-sheet.tsx`;
-5. `src/app/(app)/categories.tsx` + `features/categories/components/category-sheet.tsx`;
-6. `add-expense.tsx`, `add-income.tsx` и `edit-expense.tsx`, `edit-income.tsx`
+2. `src/app/(app)/balance.tsx` + `features/balance/components/*` — лента
+   операций и шторки; `operationTitle` уже готов, месяц экран уже берёт из
+   `@/i18n/dates`;
+3. `src/app/(app)/goals.tsx` + `features/goals/components/goal-sheet.tsx`;
+4. `src/app/(app)/categories.tsx` + `features/categories/components/category-sheet.tsx`;
+5. `add-expense.tsx`, `add-income.tsx` и `edit-expense.tsx`, `edit-income.tsx`
    (используют `MoneyEntryForm` — она уже переведена, нужны заголовки и подписи
    полей). Важно: `MoneyEntryCategory` пока несёт только `name`, поэтому чипсы
    категорий остаются русскими. Передавать надо ещё и `presetKey`, показывать
    `presetLabel(...)`, а в `categoryName` по-прежнему писать `name` из документа —
    иначе в базе окажется название на языке ввода, и оно «застынет».
-7. `components/confirm-dialog.tsx` (у него русские значения по умолчанию),
+6. `components/confirm-dialog.tsx` (у него русские значения по умолчанию),
    `features/balance/components/money-sheet.tsx`;
-8. логика, порождающая подписи: `features/subscriptions/logic.ts`
+7. логика, порождающая подписи: `features/subscriptions/logic.ts`
    (`CATEGORY_LABELS`, `SORT_OPTIONS`, тексты советов — `cardLabels` уже
-   переведён), `features/money/logic.ts`.
+   переведён).
 
 ## Как добавить третий язык
 
