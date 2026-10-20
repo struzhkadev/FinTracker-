@@ -61,6 +61,18 @@ export default function Screen() {
 У старых документов ключа нет — тогда показывается сохранённое название.
 Миграция не нужна.
 
+Проверку «ключ это или текст пользователя» делает `presetLabel(key, fallback, t)`
+из `@/i18n` (внутри — `isTranslationKey`): ключ переводит, старый документ без
+ключа показывает как есть. Он же нужен там, где ключ собирается из данных:
+`operationTitle()` в `features/balance/logic.ts` берёт `income.salary` из
+`categoryKey` и `presetKey` категории расхода — по `categoryId`.
+
+Старые категории (созданные до появления `presetKey`) в английском интерфейсе
+так и остаются на языке ввода — например «Жильё» в ленте операций. Данные
+при этом верные, ключа просто нет. Лечится не переводом, а разовым бэкфиллом
+`presetKey` по названию и иконке из `DEFAULT_CATEGORIES`: `updateCategory`
+ключ не пишет, поэтому «пересохранить категорию» не поможет.
+
 ## Чек-лист перевода экрана
 
 1. Найти русские литералы: `Select-String -Path <файл> -Pattern "[А-Яа-яЁё]"`
@@ -74,26 +86,43 @@ export default function Screen() {
 
 ## Что осталось перевести
 
-Ключи главного экрана уже добавлены (`home.*`, 41 ключ) — осталось заменить
-литералы в `src/app/(app)/index.tsx`.
+Главный экран переведён целиком: `src/app/(app)/index.tsx`, диалог «Что
+записать?» (`components/action-dialog.tsx`), расшифровка «Свободно сейчас»
+(`features/home/components/free-money-sheet.tsx`) и календарь выбора даты
+(`components/calendar-sheet.tsx`) — он открывается с быстрой записи на Главной.
+Вместе с ними переведены подписи, которыми они пользуются:
+
+- `cardLabels()` в `features/subscriptions/logic.ts` — нижняя строка карточки
+  подписки (язык — необязательный последний аргумент, как в `@/lib/format`);
+- `operationTitle()` в `features/balance/logic.ts` — названия последних операций
+  по ключу пресета;
+- `formatIsoDate(iso, language)` в `features/finance/model.ts` — срок цели.
+
+Функции, порождающие подписи, принимают `language` последним необязательным
+аргументом. Экран, который их вызывает, передаёт язык из `useTranslation()`,
+а ещё не переведённые экраны продолжают работать по-русски.
 
 Дальше по порядку:
 
 1. `src/app/(app)/analytics.tsx` — ключи нужны новые (блоки отчётов);
 2. `src/app/(app)/subscriptions.tsx` + `features/subscriptions/components/*`
-   (`add-subscription-sheet`, `details-sheet`, `summary-card`, `tip-card`,
-   `category-filter`);
-3. `src/app/(app)/balance.tsx` + `features/balance/components/*`;
+   (`add-subscription-sheet`, `details-sheet`, `tip-card`, `category-filter`):
+   `summary-card` и `cardLabels` уже переведены;
+3. `src/app/(app)/balance.tsx` + `features/balance/components/*` — лента
+   операций и шторки; `operationTitle` уже готов, как и `@/lib/format`;
 4. `src/app/(app)/goals.tsx` + `features/goals/components/goal-sheet.tsx`;
 5. `src/app/(app)/categories.tsx` + `features/categories/components/category-sheet.tsx`;
-6. `edit-expense.tsx`, `edit-income.tsx` (используют `MoneyEntryForm` —
-   она уже переведена, нужны только заголовки);
-7. `components/action-dialog.tsx`, `components/calendar-sheet.tsx`,
-   `features/home/components/free-money-sheet.tsx`,
+6. `add-expense.tsx`, `add-income.tsx` и `edit-expense.tsx`, `edit-income.tsx`
+   (используют `MoneyEntryForm` — она уже переведена, нужны заголовки и подписи
+   полей). Важно: `MoneyEntryCategory` пока несёт только `name`, поэтому чипсы
+   категорий остаются русскими. Передавать надо ещё и `presetKey`, показывать
+   `presetLabel(...)`, а в `categoryName` по-прежнему писать `name` из документа —
+   иначе в базе окажется название на языке ввода, и оно «застынет».
+7. `components/confirm-dialog.tsx` (у него русские значения по умолчанию),
    `features/balance/components/money-sheet.tsx`;
 8. логика, порождающая подписи: `features/subscriptions/logic.ts`
-   (`CATEGORY_LABELS`, `SORT_OPTIONS`, тексты советов),
-   `features/balance/logic.ts`, `features/money/logic.ts`.
+   (`CATEGORY_LABELS`, `SORT_OPTIONS`, тексты советов — `cardLabels` уже
+   переведён), `features/money/logic.ts`.
 
 ## Как добавить третий язык
 

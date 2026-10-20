@@ -1,6 +1,7 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { MonthSummary } from '@/features/money/logic';
+import { useTranslation } from '@/i18n';
 import { formatAmount, formatMoney } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -36,13 +37,15 @@ export function FreeMoneySheet({
   summary,
   onClose,
 }: FreeMoneySheetProps) {
+  const { t, language } = useTranslation();
+
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Закрыть"
+          accessibilityLabel={t('common.close')}
           onPress={onClose}
         />
 
@@ -53,62 +56,62 @@ export function FreeMoneySheet({
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
             bounces={false}>
-            <Text style={styles.title}>Свободно сейчас</Text>
-            <Text style={styles.total}>{formatMoney(free, currency)}</Text>
-            <Text style={styles.subtitle}>
-              Столько можно тратить, не трогая отложенное на цели и помня о том, что ещё спишут.
-            </Text>
+            <Text style={styles.title}>{t('home.hero.label')}</Text>
+            <Text style={styles.total}>{formatMoney(free, currency, language)}</Text>
+            <Text style={styles.subtitle}>{t('home.free.subtitle')}</Text>
 
-            <Text style={styles.groupTitle}>Как получилось</Text>
+            <Text style={styles.groupTitle}>{t('home.free.howTitle')}</Text>
 
             <Row
-              label="Баланс"
-              hint="Все доходы минус все траты и списания подписок."
-              value={formatMoney(balance, currency)}
+              label={t('home.free.balance')}
+              hint={t('home.free.balanceHint')}
+              value={formatMoney(balance, currency, language)}
             />
             <Row
-              label="Минус отложено в целях"
-              hint="Деньги, которые ты уже распределил и не планируешь тратить."
-              value={`− ${formatMoney(goalsSaved, currency)}`}
+              label={t('home.free.goalsMinus')}
+              hint={t('home.free.goalsMinusHint')}
+              value={`− ${formatMoney(goalsSaved, currency, language)}`}
             />
             <Row
-              label="Минус списания до конца месяца"
-              hint="Подписки по графику: с сегодняшнего дня до последнего дня месяца."
-              value={`− ${formatMoney(upcoming, currency)}`}
+              label={t('home.free.upcomingMinus')}
+              hint={t('home.free.upcomingMinusHint')}
+              value={`− ${formatMoney(upcoming, currency, language)}`}
             />
 
             <View style={styles.divider} />
 
             <Row
-              label="Свободно"
-              hint="Баланс минус отложенное и минус предстоящие списания."
-              value={formatMoney(free, currency)}
+              label={t('home.free.free')}
+              hint={t('home.free.freeHint')}
+              value={formatMoney(free, currency, language)}
               strong
             />
 
-            <Text style={styles.groupTitle}>Этот месяц</Text>
+            <Text style={styles.groupTitle}>{t('home.free.monthTitle')}</Text>
 
             <Row
-              label="Доходы"
-              hint="Фактические поступления за месяц, а не план."
-              value={`+ ${formatMoney(summary.income, currency)}`}
+              label={t('home.free.income')}
+              hint={t('home.free.incomeHint')}
+              value={`+ ${formatMoney(summary.income, currency, language)}`}
             />
             <Row
-              label="Траты"
-              hint="Записанные траты; списания подписок уже внутри."
-              value={`− ${formatMoney(summary.outcome, currency)}`}
+              label={t('home.free.outcome')}
+              hint={t('home.free.outcomeHint')}
+              value={`− ${formatMoney(summary.outcome, currency, language)}`}
             />
             <Row
-              label="Осталось за месяц"
-              hint="Доходы минус траты за этот месяц."
-              value={formatMoney(summary.left, currency)}
+              label={t('home.free.left')}
+              hint={t('home.free.leftHint')}
+              value={formatMoney(summary.left, currency, language)}
               strong={summary.left < 0}
             />
 
             {summary.subscriptionsCharged > 0 ? (
               <Text style={styles.note}>
-                Из трат {formatAmount(summary.subscriptionsCharged)} — списания подписок. Ещё{' '}
-                {formatAmount(summary.subscriptionsPlanned)} они стоят по графику в месяц.
+                {t('home.free.note', {
+                  charged: formatAmount(summary.subscriptionsCharged, language),
+                  planned: formatAmount(summary.subscriptionsPlanned, language),
+                })}
               </Text>
             ) : null}
 
@@ -116,7 +119,7 @@ export function FreeMoneySheet({
               accessibilityRole="button"
               onPress={onClose}
               style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
-              <Text style={styles.closeLabel}>Понятно</Text>
+              <Text style={styles.closeLabel}>{t('common.gotIt')}</Text>
             </Pressable>
           </ScrollView>
         </View>

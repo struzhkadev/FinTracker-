@@ -6,6 +6,8 @@
  * состояние фильтра и сортировки и передаёт его сюда.
  */
 import { addMonths } from '@/features/finance/model';
+import { translate } from '@/i18n';
+import type { Language } from '@/i18n/types';
 import { formatDayAndMonth, formatDays, formatFullDate, formatMoney } from '@/lib/format';
 
 import type {
@@ -153,18 +155,29 @@ export function remainingShare(subscription: Subscription, now: Date): number {
  * `primary` — то, что слева у иконки календаря, `secondary` — дата справа.
  * Дата справа нужна только там, где слева счёт дней: если в `primary` уже есть
  * дата, дублировать её справа незачем (так это устроено в референсе).
+ *
+ * Язык — необязательный последний аргумент: так же, как у функций `@/lib/format`,
+ * чтобы ещё не переведённые экраны продолжали работать по-русски.
  */
 export function cardLabels(
   subscription: Subscription,
   now: Date,
+  language: Language = 'ru',
 ): { primary: string; secondary: string | null } {
   if (subscription.isCancelled) {
-    return { primary: `Доступ до ${formatFullDate(subscription.endsAt)}`, secondary: null };
+    return {
+      primary: translate(language, 'subscriptions.card.accessUntil', {
+        date: formatFullDate(subscription.endsAt, language),
+      }),
+      secondary: null,
+    };
   }
 
   if (subscription.isTrial) {
     return {
-      primary: `Пробный период до ${formatFullDate(subscription.endsAt)}`,
+      primary: translate(language, 'subscriptions.card.trialUntil', {
+        date: formatFullDate(subscription.endsAt, language),
+      }),
       secondary: null,
     };
   }
@@ -173,17 +186,29 @@ export function cardLabels(
   // Период кончился, а продления не было: подписка не работает, но и не
   // отменена. Это тупик, и человек должен видеть сразу два выхода.
   if (left < 0) {
-    return { primary: '⚠️ Подписка истекла — продлите или отмените', secondary: null };
+    return { primary: translate(language, 'subscriptions.card.expired'), secondary: null };
   }
   // День оплаты: подписка продлится сама, деньги спишутся с карты — об этом
   // стоит предупредить, а не спрашивать разрешения.
-  if (left === 0) return { primary: '⚠️ Оплата сегодня!', secondary: null };
-
-  if (left <= 14) {
-    return { primary: `Осталось ${formatDays(left)}`, secondary: formatFullDate(subscription.endsAt) };
+  if (left === 0) {
+    return { primary: translate(language, 'subscriptions.card.dueToday'), secondary: null };
   }
 
-  return { primary: `Списывается ${formatDayAndMonth(subscription.nextPaymentAt)}`, secondary: null };
+  if (left <= 14) {
+    return {
+      primary: translate(language, 'subscriptions.card.daysLeft', {
+        days: formatDays(left, language),
+      }),
+      secondary: formatFullDate(subscription.endsAt, language),
+    };
+  }
+
+  return {
+    primary: translate(language, 'subscriptions.card.chargedOn', {
+      date: formatDayAndMonth(subscription.nextPaymentAt, language),
+    }),
+    secondary: null,
+  };
 }
 
 /**

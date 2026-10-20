@@ -12,6 +12,8 @@
  * src/features/subscriptions. Держать вторую копию типа `Subscription`
  * в проекте опасно: два несовместимых набора полей легко перепутать.
  */
+import { monthName } from '@/i18n/dates';
+import type { Language } from '@/i18n/types';
 
 /**
  * Вид категории: расходная или доходная.
@@ -74,21 +76,6 @@ export const DEFAULT_CATEGORIES: {
   { name: 'Прочее', icon: '📦', presetKey: 'category.other' },
 ];
 
-const MONTHS_GENITIVE = [
-  'января',
-  'февраля',
-  'марта',
-  'апреля',
-  'мая',
-  'июня',
-  'июля',
-  'августа',
-  'сентября',
-  'октября',
-  'ноября',
-  'декабря',
-];
-
 /** Date → «2026-11-11». */
 export function toIsoDate(date: Date): string {
   const month = `${date.getMonth() + 1}`.padStart(2, '0');
@@ -96,11 +83,16 @@ export function toIsoDate(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-/** «2026-11-11» → «11 ноября 2026». Без Intl: одинаково на всех платформах. */
-export function formatIsoDate(iso: string): string {
+/**
+ * «2026-11-11» → «11 ноября 2026» / «11 November 2026».
+ *
+ * Язык — необязательный последний аргумент, как во всех функциях
+ * `@/lib/format`: ещё не переведённые экраны продолжают работать по-русски.
+ */
+export function formatIsoDate(iso: string, language: Language = 'ru'): string {
   const [year, month, day] = iso.split('-').map(Number);
   if (!year || !month || !day) return iso;
-  return `${day} ${MONTHS_GENITIVE[month - 1]} ${year}`;
+  return `${day} ${monthName(language, month - 1, 'withDay')} ${year}`;
 }
 
 /**

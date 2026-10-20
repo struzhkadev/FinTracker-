@@ -141,7 +141,7 @@ export default function ProfileScreen() {
 
   function confirmSignOut() {
     Alert.alert(t('profile.signOut.confirmTitle'), t('profile.signOut.confirmText'), [
-      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.stay'), style: 'cancel' },
       {
         text: t('profile.signOut.confirmAction'),
         style: 'destructive',

@@ -8,8 +8,10 @@
  * реализации одного и того же.
  */
 import { isoDate } from '@/features/analytics/logic';
-import type { Expense } from '@/features/expenses/types';
+import type { Expense, ExpenseSource } from '@/features/expenses/types';
+import type { Category } from '@/features/finance/model';
 import type { Income } from '@/features/incomes/types';
+import { presetLabel, type TranslationKey } from '@/i18n';
 
 export type OperationKind = 'income' | 'expense';
 
@@ -26,6 +28,12 @@ export type Operation = {
   icon: string;
   comment: string;
   date: Date;
+  /** Категория расхода — по ней находится ключ перевода пресета; null у дохода. */
+  categoryId: string | null;
+  /** Ключ источника дохода (`salary`, `gift`…); null у расхода. */
+  categoryKey: string | null;
+  /** Запись создал график подписки, а не человек; null у дохода. */
+  source: ExpenseSource | null;
 };
 
 export type DayGroup = {
@@ -61,6 +69,9 @@ function fromExpense(expense: Expense): Operation {
     icon: expense.categoryIcon,
     comment: expense.comment,
     date: expense.spentAt,
+    categoryId: expense.categoryId,
+    categoryKey: null,
+    source: expense.source,
   };
 }
 
@@ -74,7 +85,37 @@ function fromIncome(income: Income): Operation {
     icon: income.categoryIcon,
     comment: income.comment,
     date: income.receivedAt,
+    categoryId: null,
+    categoryKey: income.categoryKey,
+    source: null,
   };
+}
+
+/**
+ * Название операции на языке интерфейса.
+ *
+ * В записи лежит денормализованное название категории на языке ввода, поэтому
+ * показывать его как есть нельзя: у пресета берём ключ перевода (у расхода —
+ * из самой категории по `categoryId`, у дохода — из `categoryKey`), а если
+ * ключа нет, возвращаем сохранённое название. Своя категория и старые записи
+ * без ключа так и остаются текстом пользователя — он его и ввёл.
+ */
+export function operationTitle(
+  operation: Operation,
+  categories: readonly Category[],
+  t: (key: TranslationKey) => string,
+): string {
+  if (operation.kind === 'income') {
+    return presetLabel(`income.${operation.categoryKey ?? ''}`, operation.title, t);
+  }
+
+  // Списание подписки создаёт график, а не человек: это служебная категория.
+  if (operation.source === 'subscription') return t('category.subscriptions');
+
+  const presetKey =
+    categories.find((category) => category.id === operation.categoryId)?.presetKey ?? null;
+
+  return presetLabel(presetKey, operation.title, t);
 }
 
 /** Доходы и расходы одной лентой: свежие сверху. */

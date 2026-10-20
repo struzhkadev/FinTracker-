@@ -1,5 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useTranslation } from '@/i18n';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 type ActionDialogProps = {
@@ -17,13 +18,15 @@ type ActionDialogProps = {
  * например, «что записать — расход или доход».
  */
 export function ActionDialog({ visible, title, message, actions, onClose }: ActionDialogProps) {
+  const { t } = useTranslation();
+
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Закрыть"
+          accessibilityLabel={t('common.close')}
           onPress={onClose}
         />
 
@@ -50,7 +53,7 @@ export function ActionDialog({ visible, title, message, actions, onClose }: Acti
             accessibilityRole="button"
             onPress={onClose}
             style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}>
-            <Text style={styles.cancelLabel}>Отмена</Text>
+            <Text style={styles.cancelLabel}>{t('common.cancel')}</Text>
           </Pressable>
         </View>
       </View>

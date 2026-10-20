@@ -125,7 +125,9 @@ const WEEKDAYS: Record<Language, string[]> = {
 
 export function weekdayLabels(language: Language): string[] {
   return WEEKDAYS[language];
-}export type MonthForm = keyof MonthForms;
+}
+
+export type MonthForm = keyof MonthForms;
 
 export function monthName(language: Language, monthIndex: number, form: MonthForm): string {
   return MONTHS[language][form][monthIndex] ?? '';

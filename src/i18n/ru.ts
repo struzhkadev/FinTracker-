@@ -14,9 +14,15 @@
 export const ru = {
   // ── Общее ────────────────────────────────────────────────────────────────
   'common.back': '← Назад',
-  'common.cancel': 'Остаться',
+  // «Отмена» — выход из диалога без действия, «Остаться» — ответ на
+  // «Выйти из аккаунта?». Это разные кнопки, поэтому и ключи разные.
+  'common.cancel': 'Отмена',
+  'common.stay': 'Остаться',
+  'common.close': 'Закрыть',
+  'common.gotIt': 'Понятно',
   'common.soon': 'скоро',
   'common.viewer': 'Пользователь',
+  'common.goals': 'Цели',
   'common.comment': 'Комментарий',
   'common.when': 'Когда',
   'common.saving': 'Сохраняем…',
@@ -25,6 +31,12 @@ export const ru = {
   'date.today': 'Сегодня',
   'date.yesterday': 'Вчера',
   'date.beforeYesterday': 'Позавчера',
+
+  // ── Календарь ────────────────────────────────────────────────────────────
+  'calendar.close': 'Закрыть календарь',
+  'calendar.prev': 'Предыдущий месяц',
+  'calendar.next': 'Следующий месяц',
+  'calendar.selected': 'Выбрано: {date}',
 
   // ── Форма записи ─────────────────────────────────────────────────────────
   'entry.customSource': 'Свой источник',
@@ -159,6 +171,9 @@ export const ru = {
   'category.mobile': 'Связь',
   'category.clothes': 'Одежда',
   'category.other': 'Прочее',
+  // Служебная категория, под которой видны списания подписок: её создаёт не
+  // пользователь, а график платежей (см. expenses/repository).
+  'category.subscriptions': 'Подписки',
 
   // ── Пресеты: источники дохода ────────────────────────────────────────────
   'income.salary': 'Зарплата',
@@ -215,7 +230,8 @@ export const ru = {
   'onboarding.goal.amountLabel': 'Сколько нужно накопить, {symbol}',
   'onboarding.goal.deadlineLabel': 'Срок',
   'onboarding.goal.dueTo': 'Накопить к {date}',
-  'onboarding.goal.option3m': '3 месяца',  'onboarding.goal.option6m': 'полгода',
+  'onboarding.goal.option3m': '3 месяца',
+  'onboarding.goal.option6m': 'полгода',
   'onboarding.goal.option1y': 'год',
   'onboarding.goal.option2y': '2 года',
   'onboarding.goal.otherDate': 'Другая дата',
@@ -240,7 +256,8 @@ export const ru = {
   'home.upcomingAll': 'Все подписки →',
   'home.goals': 'Цели',
   'home.goalsNoDeadline': 'без срока',
-  'home.goalsLeft': ' · осталось {days} дн.',
+  'home.goalsLeft': ' · осталось {days}',
+  'home.goalProgress': '{saved} из {target}',
   'home.goalsAll': 'Все цели ({count}) →',
   'home.goalsAllPlain': 'Все цели →',
   'home.goalsCreate': 'Поставить цель →',
@@ -265,11 +282,40 @@ export const ru = {
   'home.whatToRecordText': 'Откроется форма ввода с выбором даты.',
   'home.expense': 'Расход',
   'home.income': 'Доход',
-  'common.goals': 'Цели',
+
+  // ── Главный экран: расшифровка «свободно» ────────────────────────────────
+  'home.free.subtitle':
+    'Столько можно тратить, не трогая отложенное на цели и помня о том, что ещё спишут.',
+  'home.free.howTitle': 'Как получилось',
+  'home.free.balance': 'Баланс',
+  'home.free.balanceHint': 'Все доходы минус все траты и списания подписок.',
+  'home.free.goalsMinus': 'Минус отложено в целях',
+  'home.free.goalsMinusHint': 'Деньги, которые ты уже распределил и не планируешь тратить.',
+  'home.free.upcomingMinus': 'Минус списания до конца месяца',
+  'home.free.upcomingMinusHint':
+    'Подписки по графику: с сегодняшнего дня до последнего дня месяца.',
+  'home.free.free': 'Свободно',
+  'home.free.freeHint': 'Баланс минус отложенное и минус предстоящие списания.',
+  'home.free.monthTitle': 'Этот месяц',
+  'home.free.income': 'Доходы',
+  'home.free.incomeHint': 'Фактические поступления за месяц, а не план.',
+  'home.free.outcome': 'Траты',
+  'home.free.outcomeHint': 'Записанные траты; списания подписок уже внутри.',
+  'home.free.left': 'Осталось за месяц',
+  'home.free.leftHint': 'Доходы минус траты за этот месяц.',
+  'home.free.note':
+    'Из трат {charged} — списания подписок. Ещё {planned} они стоят по графику в месяц.',
 
   // ── Подписки ─────────────────────────────────────────────────────────────
   'subscriptions.activeCount': 'Активных подписок:',
   'subscriptions.monthlyTotal': 'Общие расходы в месяц:',
+  // Нижняя строка карточки подписки: она же на Главной в блоке «Скоро списания».
+  'subscriptions.card.accessUntil': 'Доступ до {date}',
+  'subscriptions.card.trialUntil': 'Пробный период до {date}',
+  'subscriptions.card.expired': '⚠️ Подписка истекла — продлите или отмените',
+  'subscriptions.card.dueToday': '⚠️ Оплата сегодня!',
+  'subscriptions.card.daysLeft': 'Осталось {days}',
+  'subscriptions.card.chargedOn': 'Списывается {date}',
 } as const;
 
 export type TranslationKey = keyof typeof ru;

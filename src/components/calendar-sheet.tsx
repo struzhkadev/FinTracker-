@@ -1,25 +1,10 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { monthName, weekdayLabels } from '@/i18n/dates';
+import { useTranslation } from '@/i18n';
 import { formatFullDate } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
-
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
-
-const MONTHS = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-] as const;
 
 type CalendarSheetProps = {
   /** Выбранная дата: по ней открывается нужный месяц. */
@@ -43,6 +28,8 @@ type CalendarSheetProps = {
  * `getDay()` в JS считает воскресенье первым днём.
  */
 export function CalendarSheet({ value, minDate, maxDate, onClose, onSelect }: CalendarSheetProps) {
+  const { t, language } = useTranslation();
+  const weekdays = weekdayLabels(language);
   const [month, setMonth] = useState(() => new Date(value.getFullYear(), value.getMonth(), 1));
   const today = new Date();
 
@@ -82,7 +69,7 @@ export function CalendarSheet({ value, minDate, maxDate, onClose, onSelect }: Ca
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Закрыть календарь"
+          accessibilityLabel={t('calendar.close')}
           onPress={onClose}
         />
 
@@ -92,7 +79,7 @@ export function CalendarSheet({ value, minDate, maxDate, onClose, onSelect }: Ca
           <View style={styles.header}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Предыдущий месяц"
+              accessibilityLabel={t('calendar.prev')}
               accessibilityState={{ disabled: !canGo(-1) }}
               disabled={!canGo(-1)}
               onPress={() => setMonth(new Date(year, monthIndex - 1, 1))}
@@ -101,12 +88,12 @@ export function CalendarSheet({ value, minDate, maxDate, onClose, onSelect }: Ca
             </Pressable>
 
             <Text style={styles.monthLabel}>
-              {MONTHS[monthIndex]} {year}
+              {monthName(language, monthIndex, 'title')} {year}
             </Text>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Следующий месяц"
+              accessibilityLabel={t('calendar.next')}
               accessibilityState={{ disabled: !canGo(1) }}
               disabled={!canGo(1)}
               onPress={() => setMonth(new Date(year, monthIndex + 1, 1))}
@@ -116,7 +103,7 @@ export function CalendarSheet({ value, minDate, maxDate, onClose, onSelect }: Ca
           </View>
 
           <View style={styles.weekdays}>
-            {WEEKDAYS.map((weekday) => (
+            {weekdays.map((weekday) => (
               <Text key={weekday} style={styles.weekday}>
                 {weekday}
               </Text>
@@ -134,7 +121,7 @@ export function CalendarSheet({ value, minDate, maxDate, onClose, onSelect }: Ca
                   {day === null ? null : (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={formatFullDate(new Date(year, monthIndex, day))}
+                      accessibilityLabel={formatFullDate(new Date(year, monthIndex, day), language)}
                       accessibilityState={{ selected, disabled }}
                       disabled={disabled}
                       onPress={() => pick(day)}
@@ -159,7 +146,9 @@ export function CalendarSheet({ value, minDate, maxDate, onClose, onSelect }: Ca
           </View>
 
           <View style={styles.footer}>
-            <Text style={styles.hint}>Выбрано: {formatFullDate(value)}</Text>
+            <Text style={styles.hint}>
+              {t('calendar.selected', { date: formatFullDate(value, language) })}
+            </Text>
 
             <Pressable
               accessibilityRole="button"
@@ -168,7 +157,7 @@ export function CalendarSheet({ value, minDate, maxDate, onClose, onSelect }: Ca
                 pick(today.getDate());
               }}
               style={({ pressed }) => [styles.todayButton, pressed && styles.todayButtonPressed]}>
-              <Text style={styles.todayLabel}>Сегодня</Text>
+              <Text style={styles.todayLabel}>{t('date.today')}</Text>
             </Pressable>
           </View>
         </View>

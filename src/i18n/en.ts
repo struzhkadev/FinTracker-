@@ -10,9 +10,13 @@ import type { TranslationKey } from './ru';
 export const en: Record<TranslationKey, string> = {
   // ── Common ───────────────────────────────────────────────────────────────
   'common.back': '← Back',
-  'common.cancel': 'Stay',
+  'common.cancel': 'Cancel',
+  'common.stay': 'Stay',
+  'common.close': 'Close',
+  'common.gotIt': 'Got it',
   'common.soon': 'soon',
   'common.viewer': 'User',
+  'common.goals': 'Goals',
   'common.comment': 'Comment',
   'common.when': 'When',
   'common.saving': 'Saving…',
@@ -21,6 +25,12 @@ export const en: Record<TranslationKey, string> = {
   'date.today': 'Today',
   'date.yesterday': 'Yesterday',
   'date.beforeYesterday': 'Two days ago',
+
+  // ── Calendar ─────────────────────────────────────────────────────────────
+  'calendar.close': 'Close the calendar',
+  'calendar.prev': 'Previous month',
+  'calendar.next': 'Next month',
+  'calendar.selected': 'Selected: {date}',
 
   // ── Entry form ───────────────────────────────────────────────────────────
   'entry.customSource': 'Custom source',
@@ -149,6 +159,9 @@ export const en: Record<TranslationKey, string> = {
   'category.mobile': 'Mobile',
   'category.clothes': 'Clothes',
   'category.other': 'Other',
+  // Service category for subscription charges: created by the payment schedule,
+  // not by the user (see expenses/repository).
+  'category.subscriptions': 'Subscriptions',
 
   // ── Presets: income sources ──────────────────────────────────────────────
   'income.salary': 'Salary',
@@ -228,7 +241,8 @@ export const en: Record<TranslationKey, string> = {
   'home.upcomingAll': 'All subscriptions →',
   'home.goals': 'Goals',
   'home.goalsNoDeadline': 'no deadline',
-  'home.goalsLeft': ' · {days} days left',
+  'home.goalsLeft': ' · {days} left',
+  'home.goalProgress': '{saved} of {target}',
   'home.goalsAll': 'All goals ({count}) →',
   'home.goalsAllPlain': 'All goals →',
   'home.goalsCreate': 'Set a goal →',
@@ -241,7 +255,7 @@ export const en: Record<TranslationKey, string> = {
   'home.overLimitAlmost': ' — limit almost reached',
   'home.overLimitExceeded': ' — limit exceeded',
   'home.tomorrow': 'Tomorrow',
-  'home.inDays': 'In {days} days',
+  'home.inDays': 'In {days}',
   'home.chargeSoon': '{when} {amount} will be charged — {name}',
   'home.deficit': 'Overspent this month by {amount}',
   'home.noPlan': 'Monthly income is not set — the forecast has no plan',
@@ -253,9 +267,38 @@ export const en: Record<TranslationKey, string> = {
   'home.whatToRecordText': 'An entry form with a date picker will open.',
   'home.expense': 'Expense',
   'home.income': 'Income',
-  'common.goals': 'Goals',
+
+  // ── Home screen: breakdown of the free amount ────────────────────────────
+  'home.free.subtitle':
+    'This is what you can spend without touching money set aside for goals, keeping upcoming charges in mind.',
+  'home.free.howTitle': 'How it adds up',
+  'home.free.balance': 'Balance',
+  'home.free.balanceHint': 'All income minus all spending and subscription charges.',
+  'home.free.goalsMinus': 'Minus money set aside for goals',
+  'home.free.goalsMinusHint': 'Money you have already allocated and do not plan to spend.',
+  'home.free.upcomingMinus': 'Minus charges until the end of the month',
+  'home.free.upcomingMinusHint':
+    'Subscriptions by schedule: from today to the last day of the month.',
+  'home.free.free': 'Free',
+  'home.free.freeHint': 'Balance minus what is set aside and minus upcoming charges.',
+  'home.free.monthTitle': 'This month',
+  'home.free.income': 'Income',
+  'home.free.incomeHint': 'Actual income for the month, not the plan.',
+  'home.free.outcome': 'Spending',
+  'home.free.outcomeHint': 'Recorded spending; subscription charges are already included.',
+  'home.free.left': 'Left for the month',
+  'home.free.leftHint': 'Income minus spending for this month.',
+  'home.free.note':
+    'Of the spending, {charged} are subscription charges. On schedule they cost {planned} per month.',
 
   // ── Subscriptions ────────────────────────────────────────────────────────
   'subscriptions.activeCount': 'Active subscriptions:',
   'subscriptions.monthlyTotal': 'Total per month:',
+  // Bottom line of a subscription card; it is also shown on Home.
+  'subscriptions.card.accessUntil': 'Access until {date}',
+  'subscriptions.card.trialUntil': 'Trial until {date}',
+  'subscriptions.card.expired': '⚠️ Subscription expired — renew or cancel',
+  'subscriptions.card.dueToday': '⚠️ Payment due today!',
+  'subscriptions.card.daysLeft': '{days} left',
+  'subscriptions.card.chargedOn': 'Charged on {date}',
 };

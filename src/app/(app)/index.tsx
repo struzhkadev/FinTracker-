@@ -14,7 +14,7 @@ import { ActionDialog } from '@/components/action-dialog';
 import { ProgressBar } from '@/components/progress-bar';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
-import { liveBalance, toOperations } from '@/features/balance/logic';
+import { liveBalance, operationTitle, toOperations } from '@/features/balance/logic';
 import { buildMonthSummary } from '@/features/money/logic';
 import { isSameMonth } from '@/features/analytics/logic';
 import { subscribeToExpenses } from '@/features/expenses/repository';
@@ -38,6 +38,7 @@ import {
   subscribeToUserProfile,
   type UserProfile,
 } from '@/features/user/user-document';
+import { presetLabel, useTranslation } from '@/i18n';
 import { formatAmount, formatDayAndMonth, formatDays, formatMoney, formatSignedMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { radius, spacing, useTheme } from '@/theme';
@@ -64,6 +65,7 @@ type AttentionItem = {
 export default function HomeScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const { t, language } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const uid = user?.uid ?? null;
 
@@ -120,11 +122,11 @@ export default function HomeScreen() {
     };
   }, [uid]);
 
-  const displayName = profile?.displayName ?? user?.displayName ?? 'Пользователь';
+  const displayName = profile?.displayName ?? user?.displayName ?? t('common.viewer');
   const email = profile?.email ?? user?.email ?? '—';
   const photoURL = profile?.photoURL ?? user?.photoURL ?? null;
   const currency = profile?.currency ?? 'BYN';
-  const firstName = displayName.trim().split(/\s+/)[0] || 'друг';
+  const firstName = displayName.trim().split(/\s+/)[0] || t('home.friendName');
   const initials = displayName.trim().charAt(0).toUpperCase() || '?';
 
   // «Сегодня» фиксируем на момент открытия экрана: границы месяца и подписи
@@ -211,10 +213,13 @@ export default function HomeScreen() {
       items.push({
         key: 'limit',
         icon: isOver ? '🚫' : '📊',
-        text: `${overLimit.item.name}: ${formatAmount(overLimit.spent)} из ${formatAmount(limit)}${
-          isOver ? ' — лимит превышен' : ' — лимит почти исчерпан'
-        }`,
-        action: 'Аналитика',
+        text:
+          t('home.overLimit', {
+            name: presetLabel(overLimit.item.presetKey, overLimit.item.name, t),
+            spent: formatAmount(overLimit.spent, language),
+            limit: formatAmount(limit, language),
+          }) + t(isOver ? 'home.overLimitExceeded' : 'home.overLimitAlmost'),
+        action: t('tabs.analytics'),
         onPress: () => router.push('/analytics'),
       });
     }
@@ -227,13 +232,21 @@ export default function HomeScreen() {
 
     if (soon) {
       const when =
-        soon.days === 0 ? 'Сегодня' : soon.days === 1 ? 'Завтра' : `Через ${formatDays(soon.days)}`;
+        soon.days === 0
+          ? t('date.today')
+          : soon.days === 1
+            ? t('home.tomorrow')
+            : t('home.inDays', { days: formatDays(soon.days, language) });
 
       items.push({
         key: 'charge',
         icon: '💳',
-        text: `${when} спишут ${formatMoney(soon.item.price, currency)} — ${soon.item.name}`,
-        action: 'Подписки',
+        text: t('home.chargeSoon', {
+          when,
+          amount: formatMoney(soon.item.price, currency, language),
+          name: soon.item.name,
+        }),
+        action: t('tabs.subscriptions'),
         onPress: () => router.push('/subscriptions'),
       });
     }
@@ -242,8 +255,10 @@ export default function HomeScreen() {
       items.push({
         key: 'deficit',
         icon: '⚠️',
-        text: `В этом месяце перерасход ${formatMoney(Math.abs(summary.left), currency)}`,
-        action: 'Аналитика',
+        text: t('home.deficit', {
+          amount: formatMoney(Math.abs(summary.left), currency, language),
+        }),
+        action: t('tabs.analytics'),
         onPress: () => router.push('/analytics'),
       });
     }
@@ -252,8 +267,8 @@ export default function HomeScreen() {
       items.push({
         key: 'plan',
         icon: '🎯',
-        text: 'Доход в месяц не указан — прогноз считается без плана',
-        action: 'Указать',
+        text: t('home.noPlan'),
+        action: t('home.setPlan'),
         onPress: () => router.push('/balance'),
       });
     }
@@ -265,14 +280,26 @@ export default function HomeScreen() {
       items.push({
         key: 'goal',
         icon: '🎉',
-        text: `Цель «${reached.title}» накоплена`,
-        action: 'Цели',
+        text: t('home.goalReached', { title: reached.title }),
+        action: t('common.goals'),
         onPress: () => router.push('/goals'),
       });
     }
 
     return items.slice(0, 3);
-  }, [subscriptions, goals, categories, expenses, summary.left, monthlyIncome, currency, now, router]);
+  }, [
+    subscriptions,
+    goals,
+    categories,
+    expenses,
+    summary.left,
+    monthlyIncome,
+    currency,
+    now,
+    router,
+    t,
+    language,
+  ]);
 
   function askWhatToRecord() {
     setIsRecordDialogOpen(true);
@@ -282,8 +309,12 @@ export default function HomeScreen() {
 
   // Человеческая строка вместо ряда цифр: подробности — в шторке по тапу.
   const freeHint = [
-    goalsSaved > 0 ? `${formatAmount(goalsSaved)} уже в целях` : null,
-    upcomingThisMonth > 0 ? `${formatAmount(upcomingThisMonth)} спишут до конца месяца` : null,
+    goalsSaved > 0
+      ? t('home.goalsSaved', { amount: formatAmount(goalsSaved, language) })
+      : null,
+    upcomingThisMonth > 0
+      ? t('home.upcomingToEnd', { amount: formatAmount(upcomingThisMonth, language) })
+      : null,
   ]
     .filter((part): part is string => part !== null)
     .join(' · ');
@@ -301,10 +332,10 @@ export default function HomeScreen() {
 
   const syncLabel =
     syncState === 'loading'
-      ? 'Читаем профиль…'
+      ? t('home.sync.loading')
       : syncState === 'synced'
-        ? 'Профиль синхронизирован с Firestore'
-        : 'Офлайн-режим: показан локальный кэш';
+        ? t('home.sync.synced')
+        : t('home.sync.offline');
   const syncColor =
     syncState === 'synced'
       ? theme.success
@@ -332,7 +363,7 @@ export default function HomeScreen() {
           <View style={styles.header}>
             <View style={styles.headerText}>
               <Text style={[styles.greeting, { color: theme.text }]} numberOfLines={1}>
-                Привет, {firstName}
+                {t('home.greeting', { name: firstName })}
               </Text>
               <Text style={[styles.email, { color: theme.textMuted }]} numberOfLines={1}>
                 {email}
@@ -351,25 +382,25 @@ export default function HomeScreen() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Расшифровать свободную сумму"
+            accessibilityLabel={t('home.hero.a11y')}
             onPress={() => setIsFreeSheetOpen(true)}
             style={({ pressed }) => [
               styles.hero,
               { backgroundColor: theme.primary },
               pressed && styles.heroPressed,
             ]}>
-            <Text style={styles.heroLabel}>Свободно сейчас</Text>
-            <Text style={styles.heroValue}>{formatMoney(freeNow, currency)}</Text>
+            <Text style={styles.heroLabel}>{t('home.hero.label')}</Text>
+            <Text style={styles.heroValue}>{formatMoney(freeNow, currency, language)}</Text>
 
             {/* Одна человеческая строка вместо двух рядов цифр. */}
             {freeHint ? <Text style={styles.heroMetaLabel}>{freeHint}</Text> : null}
 
-            <Text style={styles.heroMore}>Подробнее ›</Text>
+            <Text style={styles.heroMore}>{t('home.hero.more')}</Text>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Записать расход или доход"
+            accessibilityLabel={t('home.addRecordA11y')}
             onPress={askWhatToRecord}
             style={({ pressed }) => [
               styles.quickAdd,
@@ -377,13 +408,13 @@ export default function HomeScreen() {
               pressed && styles.quickAddPressed,
             ]}>
             <Text style={[styles.quickAddText, { color: theme.onPrimary }]}>
-              + Записать расход или доход
+              {t('home.addRecord')}
             </Text>
           </Pressable>
 
           {/* Блок появляется только тогда, когда есть на что обратить внимание. */}
           {attention.length > 0 ? (
-            <Section title="Требует внимания">
+            <Section title={t('home.attention')}>
               <View style={styles.list}>
                 {attention.map((item) => (
                   <Pressable
@@ -410,10 +441,10 @@ export default function HomeScreen() {
 
           {/* Скоро списания: две ближайшие строки и переход в раздел. */}
           {upcomingPayments.length > 0 ? (
-            <Section title="Скоро списания">
+            <Section title={t('home.upcoming')}>
               <View style={styles.list}>
                 {upcomingPayments.map((subscription) => {
-                  const labels = cardLabels(subscription, now);
+                  const labels = cardLabels(subscription, now, language);
 
                   return (
                     <View
@@ -433,7 +464,11 @@ export default function HomeScreen() {
                         </Text>
                       </View>
                       <Text style={[styles.rowAmount, { color: theme.text }]}>
-                        {formatMoney(subscription.isTrial ? 0 : subscription.price, currency)}
+                        {formatMoney(
+                          subscription.isTrial ? 0 : subscription.price,
+                          currency,
+                          language,
+                        )}
                       </Text>
                     </View>
                   );
@@ -445,18 +480,18 @@ export default function HomeScreen() {
                 onPress={() => router.push('/subscriptions')}
                 style={styles.sectionLink}>
                 <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
-                  Все подписки →
+                  {t('home.upcomingAll')}
                 </Text>
               </Pressable>
             </Section>
           ) : null}
 
-          <Section title="Цели">
+          <Section title={t('home.goals')}>
             {goal ? (
               <>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Открыть цели и пополнить накопления"
+                  accessibilityLabel={t('home.goalsOpenA11y')}
                   onPress={() => router.push('/goals')}
                   style={[
                     styles.goal,
@@ -467,7 +502,9 @@ export default function HomeScreen() {
                       {goal.title}
                     </Text>
                     <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                      {goal.deadline ? formatIsoDate(goal.deadline) : 'без срока'}
+                      {goal.deadline
+                        ? formatIsoDate(goal.deadline, language)
+                        : t('home.goalsNoDeadline')}
                     </Text>
                   </View>
 
@@ -476,10 +513,12 @@ export default function HomeScreen() {
                   />
 
                   <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                    {formatMoney(goal.savedAmount, goal.currency)} из{' '}
-                    {formatMoney(goal.targetAmount, goal.currency)}
+                    {t('home.goalProgress', {
+                      saved: formatMoney(goal.savedAmount, goal.currency, language),
+                      target: formatMoney(goal.targetAmount, goal.currency, language),
+                    })}
                     {goal.deadline && daysUntil(goal.deadline) > 0
-                      ? ` · осталось ${daysUntil(goal.deadline)} дн.`
+                      ? t('home.goalsLeft', { days: formatDays(daysUntil(goal.deadline), language) })
                       : ''}
                   </Text>
                 </Pressable>
@@ -487,11 +526,13 @@ export default function HomeScreen() {
                 {/* На Главной одна цель, остальные — за этой ссылкой. */}
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Открыть все цели"
+                  accessibilityLabel={t('home.goalsOpenAllA11y')}
                   onPress={() => router.push('/goals')}
                   style={styles.sectionLink}>
                   <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
-                    {goals.length > 1 ? `Все цели (${goals.length}) →` : 'Все цели →'}
+                    {goals.length > 1
+                      ? t('home.goalsAll', { count: goals.length })
+                      : t('home.goalsAllPlain')}
                   </Text>
                 </Pressable>
               </>
@@ -501,7 +542,7 @@ export default function HomeScreen() {
                 onPress={() => router.push('/goals')}
                 style={styles.sectionLink}>
                 <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
-                  Поставить цель →
+                  {t('home.goalsCreate')}
                 </Text>
               </Pressable>
             )}
@@ -510,13 +551,13 @@ export default function HomeScreen() {
           {/* Последние операции: короткая лента и переход на Баланс. Заглушек
               на дашборде нет — если записей не было, блок не показывается. */}
           {recentOperations.length > 0 ? (
-            <Section title="Последние операции">
+            <Section title={t('home.operations')}>
               <View style={styles.list}>
                 {recentOperations.map((operation) => (
                   <Pressable
                     key={operation.key}
                     accessibilityRole="button"
-                    accessibilityLabel="Открыть все операции"
+                    accessibilityLabel={t('home.operationsOpenA11y')}
                     onPress={() => router.push('/balance')}
                     style={[
                       styles.row,
@@ -526,10 +567,10 @@ export default function HomeScreen() {
 
                     <View style={styles.rowText}>
                       <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                        {operation.title}
+                        {operationTitle(operation, categories, t)}
                       </Text>
                       <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                        {formatDayAndMonth(operation.date)}
+                        {formatDayAndMonth(operation.date, language)}
                       </Text>
                     </View>
 
@@ -540,6 +581,7 @@ export default function HomeScreen() {
                       ]}>
                       {formatSignedMoney(
                         operation.kind === 'income' ? operation.amount : -operation.amount,
+                        language,
                       )}
                     </Text>
                   </Pressable>
@@ -551,7 +593,7 @@ export default function HomeScreen() {
                 onPress={() => router.push('/balance')}
                 style={styles.sectionLink}>
                 <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
-                  Все операции →
+                  {t('home.operationsAll')}
                 </Text>
               </Pressable>
             </Section>
@@ -579,11 +621,11 @@ export default function HomeScreen() {
 
       <ActionDialog
         visible={isRecordDialogOpen}
-        title="Что записать?"
-        message="Откроется форма ввода с выбором даты."
+        title={t('home.whatToRecord')}
+        message={t('home.whatToRecordText')}
         actions={[
-          { key: 'expense', label: 'Расход', onPress: () => router.push('/add-expense') },
-          { key: 'income', label: 'Доход', onPress: () => router.push('/add-income') },
+          { key: 'expense', label: t('home.expense'), onPress: () => router.push('/add-expense') },
+          { key: 'income', label: t('home.income'), onPress: () => router.push('/add-income') },
         ]}
         onClose={() => setIsRecordDialogOpen(false)}
       />

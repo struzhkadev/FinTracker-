@@ -54,6 +54,22 @@ export function isTranslationKey(value: unknown): value is TranslationKey {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ru, value);
 }
 
+/**
+ * Название пресета по ключу из документа.
+ *
+ * В базе у пресета лежит ключ (`category.food`, `income.salary`), у категории,
+ * созданной пользователем, — null. Ключ переводим, свой текст показываем как
+ * есть: он принадлежит пользователю, а не интерфейсу. `fallback` нужен старым
+ * документам, где ключа ещё нет.
+ */
+export function presetLabel(
+  presetKey: string | null | undefined,
+  fallback: string,
+  t: Translator['t'],
+): string {
+  return isTranslationKey(presetKey) ? t(presetKey) : fallback;
+}
+
 export function currentLanguage(): Language {
   return usePreferencesStore.getState().language;
 }
