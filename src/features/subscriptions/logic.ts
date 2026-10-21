@@ -6,7 +6,8 @@
  * состояние фильтра и сортировки и передаёт его сюда.
  */
 import { addMonths } from '@/features/finance/model';
-import { translate } from '@/i18n';
+import { translate, type TranslationKey } from '@/i18n';
+import { formatPlural } from '@/i18n/plurals';
 import type { Language } from '@/i18n/types';
 import { formatDayAndMonth, formatDays, formatFullDate, formatMoney } from '@/lib/format';
 
@@ -18,11 +19,16 @@ import type {
 
 export type SortMode = 'paymentDate' | 'endsAt' | 'priceDesc';
 
-/** Пункты выпадающего меню «Сортировка» — в том порядке, что в референсе. */
-export const SORT_OPTIONS: readonly { mode: SortMode; label: string }[] = [
-  { mode: 'endsAt', label: 'По дате окончания' },
-  { mode: 'priceDesc', label: 'По цене: сначала дорогие' },
-  { mode: 'paymentDate', label: 'По дате списания' },
+/**
+ * Пункты выпадающего меню «Сортировка» — в том порядке, что в референсе.
+ *
+ * Подпись здесь — ключ перевода, а не текст: меню рисует компонент, у которого
+ * есть `t()`. Так же устроены чипсы категорий и типы заметок.
+ */
+export const SORT_OPTIONS: readonly { mode: SortMode; labelKey: TranslationKey }[] = [
+  { mode: 'endsAt', labelKey: 'subscriptions.sort.endsAt' },
+  { mode: 'priceDesc', labelKey: 'subscriptions.sort.priceDesc' },
+  { mode: 'paymentDate', labelKey: 'subscriptions.sort.paymentDate' },
 ];
 
 /** Сортировка по умолчанию: ближайшее списание — самое важное на этом экране. */
@@ -30,22 +36,35 @@ export const DEFAULT_SORT: SortMode = 'paymentDate';
 
 export type CategoryFilter = 'all' | SubscriptionCategory | 'archive';
 
-export const CATEGORY_OPTIONS: readonly { value: CategoryFilter; label: string }[] = [
-  { value: 'all', label: 'Все' },
-  { value: 'entertainment', label: 'Развлечения' },
-  { value: 'software', label: 'Софт' },
-  { value: 'health', label: 'Здоровье' },
-  { value: 'other', label: 'Другое' },
+export const CATEGORY_OPTIONS: readonly { value: CategoryFilter; labelKey: TranslationKey }[] = [
+  { value: 'all', labelKey: 'subscriptions.category.all' },
+  { value: 'entertainment', labelKey: 'subscriptions.category.entertainment' },
+  { value: 'software', labelKey: 'subscriptions.category.software' },
+  { value: 'health', labelKey: 'subscriptions.category.health' },
+  { value: 'other', labelKey: 'subscriptions.category.other' },
   // Архив — не категория, а отдельный срез: сюда попадают отменённые с
   // закончившимся доступом. Живут отдельно, чтобы не мешать в основном списке.
-  { value: 'archive', label: 'Архив' },
+  { value: 'archive', labelKey: 'subscriptions.category.archive' },
 ];
 
-export const CATEGORY_LABELS: Record<SubscriptionCategory, string> = {
-  entertainment: 'Развлечения',
-  software: 'Софт',
-  health: 'Здоровье',
-  other: 'Другое',
+/**
+ * Настоящие категории подписки, без служебных срезов «все» и «архив».
+ *
+ * Нужны там, где пользователь выбирает категорию для записи: срез архива в
+ * документ подписки попасть не должен.
+ */
+export const SUBSCRIPTION_CATEGORIES: readonly SubscriptionCategory[] = [
+  'entertainment',
+  'software',
+  'health',
+  'other',
+];
+
+export const CATEGORY_LABELS: Record<SubscriptionCategory, TranslationKey> = {
+  entertainment: 'subscriptions.category.entertainment',
+  software: 'subscriptions.category.software',
+  health: 'subscriptions.category.health',
+  other: 'subscriptions.category.other',
 };
 
 /** Порог «скоро списание»: за 3 дня и меньше полоска становится жёлтой. */
@@ -271,16 +290,6 @@ export function sortSubscriptions(list: Subscription[], mode: SortMode): Subscri
   }
 }
 
-/** «2 подписки», «3 подписки», «5 подписок». */
-function subscriptionsWord(count: number): string {
-  const lastTwo = count % 100;
-  const last = count % 10;
-  if (lastTwo >= 11 && lastTwo <= 14) return 'подписок';
-  if (last === 1) return 'подписку';
-  if (last >= 2 && last <= 4) return 'подписки';
-  return 'подписок';
-}
-
 /**
  * Текст совета. Он не зашит константой, а считается из данных:
  *
@@ -291,7 +300,12 @@ function subscriptionsWord(count: number): string {
  * Если дублей нет, но есть активный пробный период — предупреждаем о нём:
  * это следующий по вероятности источник неожиданного списания.
  */
-export function buildTip(list: Subscription[], now: Date, currency: string): string {
+export function buildTip(
+  list: Subscription[],
+  now: Date,
+  currency: string,
+  language: Language = 'ru',
+): string {
   const billable = list.filter(isBillable);
 
   const byCategory = new Map<SubscriptionCategory, Subscription[]>();
@@ -311,21 +325,25 @@ export function buildTip(list: Subscription[], now: Date, currency: string): str
       monthlyCost(item) < monthlyCost(min) ? item : min,
     );
     const yearly = monthlyCost(cheapest) * 12;
-    return (
-      `Вы платите за ${largest.length} ${subscriptionsWord(largest.length)} ` +
-      `категории «${CATEGORY_LABELS[cheapest.category]}». ` +
-      `Откажитесь от «${cheapest.name}» и сэкономьте ${formatMoney(yearly, currency)} в год.`
-    );
+
+    return translate(language, 'subscriptions.tip.duplicates', {
+      // «2 подписки» — вместе с числом, поэтому формой занимается formatPlural.
+      count: formatPlural('subscriptions', largest.length, language),
+      category: translate(language, CATEGORY_LABELS[cheapest.category]),
+      name: cheapest.name,
+      amount: formatMoney(yearly, currency, language),
+    });
   }
 
   const trial = list.find((item) => item.isTrial && !item.isCancelled);
   if (trial) {
-    const left = daysBetween(now, trial.endsAt);
-    return (
-      `Пробный период «${trial.name}» закончится через ${formatDays(Math.max(0, left))} — ` +
-      'если сервис не нужен, отмените заранее, чтобы не платить.'
-    );
+    const left = Math.max(0, daysBetween(now, trial.endsAt));
+
+    return translate(language, 'subscriptions.tip.trial', {
+      name: trial.name,
+      days: formatDays(left, language),
+    });
   }
 
-  return 'Дублей по категориям нет и активных пробных периодов тоже — пока всё под контролем.';
+  return translate(language, 'subscriptions.tip.allClear');
 }

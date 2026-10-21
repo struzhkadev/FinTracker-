@@ -14,6 +14,7 @@
 export const ru = {
   // ── Общее ────────────────────────────────────────────────────────────────
   'common.back': '← Назад',
+  'common.backA11y': 'Назад',
   // «Отмена» — выход из диалога без действия, «Остаться» — ответ на
   // «Выйти из аккаунта?». Это разные кнопки, поэтому и ключи разные.
   'common.cancel': 'Отмена',
@@ -380,6 +381,143 @@ export const ru = {
   'subscriptions.card.dueToday': '⚠️ Оплата сегодня!',
   'subscriptions.card.daysLeft': 'Осталось {days}',
   'subscriptions.card.chargedOn': 'Списывается {date}',
+
+  'subscriptions.subtitle': 'Контролируйте свои регулярные платежи и не переплачивайте',
+  'subscriptions.add': 'Добавить подписку',
+  'subscriptions.loading': 'Загружаем подписки…',
+  'subscriptions.loadError': 'Не удалось загрузить подписки',
+  'subscriptions.rulesHint':
+    'Похоже, правила Firestore ещё не разрешают читать подписки. Опубликуйте их:',
+  'subscriptions.archiveEmptyTitle': 'Архив пуст',
+  'subscriptions.archiveEmptyText':
+    'Сюда попадают отменённые подписки, у которых закончился оплаченный доступ. Они пропадают из основного списка, но история платежей остаётся в расходах.',
+  'subscriptions.emptyTitle': 'Пока нет ни одной подписки',
+  'subscriptions.emptyText':
+    'Добавьте первую — приложение посчитает расходы в месяц и напомнит о списании.',
+  'subscriptions.filterEmptyTitle': 'В этой категории пусто',
+  'subscriptions.filterEmptyText': 'Выберите другой фильтр — подписки остались в списке.',
+  'subscriptions.failed': 'Не удалось {action}',
+
+  // Категории: одни и те же подписи у чипсов, карточки и формы.
+  'subscriptions.category.all': 'Все',
+  'subscriptions.category.entertainment': 'Развлечения',
+  'subscriptions.category.software': 'Софт',
+  'subscriptions.category.health': 'Здоровье',
+  'subscriptions.category.other': 'Другое',
+  'subscriptions.category.archive': 'Архив',
+
+  'subscriptions.sort': 'Сортировка',
+  'subscriptions.sortClose': 'Закрыть меню сортировки',
+  'subscriptions.sort.endsAt': 'По дате окончания',
+  'subscriptions.sort.priceDesc': 'По цене: сначала дорогие',
+  'subscriptions.sort.paymentDate': 'По дате списания',
+
+  // Карточка подписки
+  'subscriptions.pausedSuffix': ' · Пауза',
+  'subscriptions.paused': 'Пауза',
+  'subscriptions.trial': 'Trial',
+  'subscriptions.perMonth': '/ мес',
+  'subscriptions.perYear': '/ год',
+  'subscriptions.swipeCancel': 'Отменить',
+
+  // Действия, ошибки и подтверждения
+  'subscriptions.action.changeDate': 'перенести дату',
+  'subscriptions.action.cancel': 'отменить подписку',
+  'subscriptions.action.delete': 'удалить подписку',
+  'subscriptions.action.pause': 'поставить на паузу',
+  'subscriptions.action.note': 'сохранить заметку',
+  'subscriptions.action.reminder': 'сохранить напоминание',
+  'subscriptions.action.create': 'сохранить подписку',
+  'subscriptions.noSession': 'Нет активной сессии',
+  'subscriptions.changeDateTitle': 'Изменить дату списания',
+  'subscriptions.changeDateText': '{name}: сейчас списание {date}. Перенести?',
+  'subscriptions.shiftDays': 'На {days}',
+  'subscriptions.keep': 'Оставить',
+  'subscriptions.cancelTitle': 'Отменить подписку?',
+  'subscriptions.cancelConfirm': 'Отменить',
+  'subscriptions.cancelText': '{name}: списаний больше не будет, доступ сохранится до {date}.',
+
+  // Совет под списком
+  'subscriptions.tip.title': 'Совет',
+  'subscriptions.tip.more': 'Узнать больше',
+  'subscriptions.tipHowTitle': 'Как считается совет',
+  'subscriptions.tipHowText':
+    'Приложение ищет категорию с наибольшим числом платных подписок и предлагает отказаться от самой дешёвой из них — это самая безболезненная экономия. Годовая сумма — это её месячная стоимость × 12.',
+  'subscriptions.tip.duplicates':
+    'Вы платите за {count} категории «{category}». Откажитесь от «{name}» и сэкономьте {amount} в год.',
+  'subscriptions.tip.trial':
+    'Пробный период «{name}» закончится через {days} — если сервис не нужен, отмените заранее, чтобы не платить.',
+  'subscriptions.tip.allClear':
+    'Дублей по категориям нет и активных пробных периодов тоже — пока всё под контролем.',
+
+  // Добавление подписки
+  'subscriptions.add.close': 'Закрыть добавление подписки',
+  'subscriptions.add.title': 'Новая подписка',
+  'subscriptions.add.catalogTitle': 'Выбор сервиса',
+  'subscriptions.add.formTitle': 'Данные подписки',
+  'subscriptions.add.choiceHint':
+    'Выберите готовый сервис — название, тариф и цену подставим сами. Или заполните всё вручную.',
+  'subscriptions.add.pickService': 'Выбрать существующий сервис',
+  'subscriptions.add.customService': 'Добавить свой сервис',
+  'subscriptions.add.customServiceHint': 'Название, категория, цена и дата списания',
+  'subscriptions.add.notInList': 'Своего сервиса нет в списке',
+  'subscriptions.add.fillManually': 'Заполнить вручную',
+  'subscriptions.add.name': 'Название',
+  'subscriptions.add.namePlaceholder': 'Например, Spotify Premium',
+  'subscriptions.add.category': 'Категория',
+  'subscriptions.add.plan': 'Тариф (необязательно)',
+  'subscriptions.add.planPlaceholder': 'Индивидуальный',
+  'subscriptions.add.price': 'Цена',
+  'subscriptions.add.pricePlaceholder': '9,99',
+  'subscriptions.add.perMonth': 'В месяц',
+  'subscriptions.add.perYear': 'В год',
+  'subscriptions.add.nextPayment': 'Следующее списание',
+  'subscriptions.add.inDays': 'Через {days}',
+  'subscriptions.add.less': 'Меньше',
+  'subscriptions.add.more': 'Больше',
+  'subscriptions.add.trial': 'Пробный период',
+  'subscriptions.add.trialHint': 'В списке покажем {zero} и метку Trial до даты окончания',
+  'subscriptions.add.errorName': 'Укажите название подписки',
+  'subscriptions.add.errorPrice': 'Укажите цену числом, например 9,99',
+  'subscriptions.add.saveFailed': 'Не удалось сохранить: {message}',
+  'subscriptions.add.saveFailedPlain': 'Не удалось сохранить подписку',
+
+  // Детали подписки
+  'subscriptions.details.close': 'Закрыть детали подписки',
+  'subscriptions.status.active': 'Активна',
+  'subscriptions.status.soon': 'Скоро списание',
+  'subscriptions.status.cancelled': 'Отменена',
+  'subscriptions.status.expired': 'Истекла — продлите или отмените',
+  'subscriptions.note': 'Заметка',
+  'subscriptions.note.work': 'Работа',
+  'subscriptions.note.personal': 'Личное',
+  'subscriptions.reminder': 'Напомнить о списании',
+  'subscriptions.reminder.1': 'За 1 день',
+  'subscriptions.reminder.3': 'За 3 дня',
+  'subscriptions.daysLeftLabel': 'Осталось до конца подписки',
+  'subscriptions.expiredShort': 'Истекла',
+  'subscriptions.until': 'До {date}',
+  'subscriptions.cost': 'Стоимость',
+  'subscriptions.nextPayment': 'Следующее списание',
+  'subscriptions.history': 'История платежей',
+  'subscriptions.historyEmpty':
+    'Оплат пока не было. Первая запись появится в день списания и попадёт в расходы.',
+  'subscriptions.paidTotal': 'Всего оплачено: {total}',
+  'subscriptions.accessUntil': ' · доступ до {date}',
+  'subscriptions.cancelSection': 'Отмена',
+  'subscriptions.cancelHint':
+    'Отмена оформляется на стороне сервиса: откройте сайт {name} → раздел «Аккаунт» или «Подписка» → «Отменить подписку». Отметка здесь нужна, чтобы приложение перестало напоминать о платеже и не считало его в расходах.',
+  'subscriptions.alreadyCancelled': 'Подписка отменена',
+  'subscriptions.cancelSubscription': 'Отменить подписку',
+  'subscriptions.resume': 'Возобновить',
+  'subscriptions.noPause': 'Сервис не поддерживает паузу — доступна только отмена.',
+  'subscriptions.delete': 'Удалить подписку',
+  'subscriptions.deleteTitle': 'Удалить подписку?',
+  'subscriptions.deleteText':
+    '{name} исчезнет из списка вместе с историей по ней. Это действие нельзя отменить.',
+  'subscriptions.deleteConfirm': 'Удалить',
+  'subscriptions.cancelDetailsText':
+    '{name} останется доступна до {date}. Возврат за текущий оплаченный период сервис обычно не делает.',
 } as const;
 
 export type TranslationKey = keyof typeof ru;

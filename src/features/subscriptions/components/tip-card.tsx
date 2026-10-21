@@ -1,5 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useTranslation } from '@/i18n';
+
 import { palette, radii } from '../palette';
 import { BulbIcon, ChevronRightIcon } from './icons';
 
@@ -11,6 +13,8 @@ type TipCardProps = {
 
 /** Блок совета: лампочка, динамический текст и вторичная прозрачная кнопка. */
 export function TipCard({ text, onLearnMore }: TipCardProps) {
+  const { t } = useTranslation();
+
   return (
     <View style={styles.card}>
       <View style={styles.icon}>
@@ -18,14 +22,14 @@ export function TipCard({ text, onLearnMore }: TipCardProps) {
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.title}>Совет</Text>
+        <Text style={styles.title}>{t('subscriptions.tip.title')}</Text>
         <Text style={styles.text}>{text}</Text>
 
         <Pressable
           accessibilityRole="button"
           onPress={onLearnMore}
           style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}>
-          <Text style={styles.buttonLabel}>Узнать больше</Text>
+          <Text style={styles.buttonLabel}>{t('subscriptions.tip.more')}</Text>
         </Pressable>
       </View>
 

@@ -10,6 +10,7 @@ import type { TranslationKey } from './ru';
 export const en: Record<TranslationKey, string> = {
   // ── Common ───────────────────────────────────────────────────────────────
   'common.back': '← Back',
+  'common.backA11y': 'Back',
   'common.cancel': 'Cancel',
   'common.stay': 'Stay',
   'common.close': 'Close',
@@ -364,4 +365,141 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.card.dueToday': '⚠️ Payment due today!',
   'subscriptions.card.daysLeft': '{days} left',
   'subscriptions.card.chargedOn': 'Charged on {date}',
+
+  'subscriptions.subtitle': 'Keep track of your recurring payments and stop overpaying',
+  'subscriptions.add': 'Add a subscription',
+  'subscriptions.loading': 'Loading subscriptions…',
+  'subscriptions.loadError': 'Could not load subscriptions',
+  'subscriptions.rulesHint':
+    'It looks like the Firestore rules do not allow reading subscriptions yet. Publish them:',
+  'subscriptions.archiveEmptyTitle': 'The archive is empty',
+  'subscriptions.archiveEmptyText':
+    'Cancelled subscriptions whose paid access has ended land here. They leave the main list, but the payment history stays in your expenses.',
+  'subscriptions.emptyTitle': 'No subscriptions yet',
+  'subscriptions.emptyText':
+    'Add the first one — the app will count your monthly spending and remind you about charges.',
+  'subscriptions.filterEmptyTitle': 'Nothing in this category',
+  'subscriptions.filterEmptyText': 'Pick another filter — your subscriptions are still in the list.',
+  'subscriptions.failed': 'Could not {action}',
+
+  // Categories: the same labels on the chips, the card and the form.
+  'subscriptions.category.all': 'All',
+  'subscriptions.category.entertainment': 'Entertainment',
+  'subscriptions.category.software': 'Software',
+  'subscriptions.category.health': 'Health',
+  'subscriptions.category.other': 'Other',
+  'subscriptions.category.archive': 'Archive',
+
+  'subscriptions.sort': 'Sort',
+  'subscriptions.sortClose': 'Close the sort menu',
+  'subscriptions.sort.endsAt': 'By end date',
+  'subscriptions.sort.priceDesc': 'By price: most expensive first',
+  'subscriptions.sort.paymentDate': 'By charge date',
+
+  // Subscription card
+  'subscriptions.pausedSuffix': ' · Paused',
+  'subscriptions.paused': 'Paused',
+  'subscriptions.trial': 'Trial',
+  'subscriptions.perMonth': '/ mo',
+  'subscriptions.perYear': '/ yr',
+  'subscriptions.swipeCancel': 'Cancel',
+
+  // Actions, errors and confirmations
+  'subscriptions.action.changeDate': 'move the date',
+  'subscriptions.action.cancel': 'cancel the subscription',
+  'subscriptions.action.delete': 'delete the subscription',
+  'subscriptions.action.pause': 'pause the subscription',
+  'subscriptions.action.note': 'save the note',
+  'subscriptions.action.reminder': 'save the reminder',
+  'subscriptions.action.create': 'save the subscription',
+  'subscriptions.noSession': 'No active session',
+  'subscriptions.changeDateTitle': 'Change the charge date',
+  'subscriptions.changeDateText': '{name}: currently charged on {date}. Move it?',
+  'subscriptions.shiftDays': 'By {days}',
+  'subscriptions.keep': 'Keep',
+  'subscriptions.cancelTitle': 'Cancel the subscription?',
+  'subscriptions.cancelConfirm': 'Cancel subscription',
+  'subscriptions.cancelText': '{name}: no more charges, access remains until {date}.',
+
+  // Tip under the list
+  'subscriptions.tip.title': 'Tip',
+  'subscriptions.tip.more': 'Learn more',
+  'subscriptions.tipHowTitle': 'How the tip is calculated',
+  'subscriptions.tipHowText':
+    'The app finds the category with the most paid subscriptions and suggests dropping the cheapest one — that is the least painful saving. The yearly amount is its monthly cost × 12.',
+  'subscriptions.tip.duplicates':
+    'You pay for {count} in the “{category}” category. Drop “{name}” and save {amount} a year.',
+  'subscriptions.tip.trial':
+    'The {name} trial ends in {days} — cancel in advance if you do not need it, so you do not pay.',
+  'subscriptions.tip.allClear':
+    'No duplicate categories and no active trials — everything is under control for now.',
+
+  // Adding a subscription
+  'subscriptions.add.close': 'Close the add subscription sheet',
+  'subscriptions.add.title': 'New subscription',
+  'subscriptions.add.catalogTitle': 'Choose a service',
+  'subscriptions.add.formTitle': 'Subscription details',
+  'subscriptions.add.choiceHint':
+    'Pick a ready service — we will fill in the name, plan and price. Or fill everything in manually.',
+  'subscriptions.add.pickService': 'Choose an existing service',
+  'subscriptions.add.customService': 'Add your own service',
+  'subscriptions.add.customServiceHint': 'Name, category, price and charge date',
+  'subscriptions.add.notInList': 'My service is not in the list',
+  'subscriptions.add.fillManually': 'Fill in manually',
+  'subscriptions.add.name': 'Name',
+  'subscriptions.add.namePlaceholder': 'For example, Spotify Premium',
+  'subscriptions.add.category': 'Category',
+  'subscriptions.add.plan': 'Plan (optional)',
+  'subscriptions.add.planPlaceholder': 'Individual',
+  'subscriptions.add.price': 'Price',
+  'subscriptions.add.pricePlaceholder': '9.99',
+  'subscriptions.add.perMonth': 'Per month',
+  'subscriptions.add.perYear': 'Per year',
+  'subscriptions.add.nextPayment': 'Next charge',
+  'subscriptions.add.inDays': 'In {days}',
+  'subscriptions.add.less': 'Less',
+  'subscriptions.add.more': 'More',
+  'subscriptions.add.trial': 'Trial period',
+  'subscriptions.add.trialHint': 'The list will show {zero} and a Trial badge until the end date',
+  'subscriptions.add.errorName': 'Enter the subscription name',
+  'subscriptions.add.errorPrice': 'Enter the price as a number, for example 9.99',
+  'subscriptions.add.saveFailed': 'Could not save: {message}',
+  'subscriptions.add.saveFailedPlain': 'Could not save the subscription',
+
+  // Subscription details
+  'subscriptions.details.close': 'Close the subscription details',
+  'subscriptions.status.active': 'Active',
+  'subscriptions.status.soon': 'Charging soon',
+  'subscriptions.status.cancelled': 'Cancelled',
+  'subscriptions.status.expired': 'Expired — renew or cancel',
+  'subscriptions.note': 'Note',
+  'subscriptions.note.work': 'Work',
+  'subscriptions.note.personal': 'Personal',
+  'subscriptions.reminder': 'Remind me about the charge',
+  'subscriptions.reminder.1': '1 day before',
+  'subscriptions.reminder.3': '3 days before',
+  'subscriptions.daysLeftLabel': 'Left until the subscription ends',
+  'subscriptions.expiredShort': 'Expired',
+  'subscriptions.until': 'Until {date}',
+  'subscriptions.cost': 'Cost',
+  'subscriptions.nextPayment': 'Next charge',
+  'subscriptions.history': 'Payment history',
+  'subscriptions.historyEmpty':
+    'No payments yet. The first entry appears on the charge date and goes into your expenses.',
+  'subscriptions.paidTotal': 'Total paid: {total}',
+  'subscriptions.accessUntil': ' · access until {date}',
+  'subscriptions.cancelSection': 'Cancellation',
+  'subscriptions.cancelHint':
+    'Cancellation happens on the service side: open the {name} website → “Account” or “Subscription” → “Cancel subscription”. The mark here stops the app from reminding you about the payment and counting it as spending.',
+  'subscriptions.alreadyCancelled': 'Subscription cancelled',
+  'subscriptions.cancelSubscription': 'Cancel subscription',
+  'subscriptions.resume': 'Resume',
+  'subscriptions.noPause': 'This service does not support pausing — only cancellation is available.',
+  'subscriptions.delete': 'Delete subscription',
+  'subscriptions.deleteTitle': 'Delete the subscription?',
+  'subscriptions.deleteText':
+    '{name} will disappear from the list together with its history. This action cannot be undone.',
+  'subscriptions.deleteConfirm': 'Delete',
+  'subscriptions.cancelDetailsText':
+    '{name} stays available until {date}. Services usually do not refund the current paid period.',
 };

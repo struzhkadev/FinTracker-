@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native';
 
+import { useTranslation } from '@/i18n';
+
 import {
   CATEGORY_OPTIONS,
   SORT_OPTIONS,
@@ -38,6 +40,7 @@ export function CategoryFilterRow({
   sort,
   onSortChange,
 }: CategoryFilterRowProps) {
+  const { t } = useTranslation();
   const { width: windowWidth } = useWindowDimensions();
   const buttonRef = useRef<View>(null);
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
@@ -72,7 +75,7 @@ export function CategoryFilterRow({
                 pressed && styles.pressed,
               ]}>
               <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>
-                {option.label}
+                {t(option.labelKey)}
               </Text>
             </Pressable>
           );
@@ -83,11 +86,11 @@ export function CategoryFilterRow({
         <View ref={buttonRef} collapsable={false}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Сортировка"
+            accessibilityLabel={t('subscriptions.sort')}
             onPress={openMenu}
             style={({ pressed }) => [styles.sortButton, pressed && styles.pressed]}>
             <SlidersIcon size={15} color={palette.accent} />
-            <Text style={styles.sortLabel}>Сортировка</Text>
+            <Text style={styles.sortLabel}>{t('subscriptions.sort')}</Text>
             <ChevronDownIcon size={15} color={palette.accent} />
           </Pressable>
         </View>
@@ -100,7 +103,7 @@ export function CategoryFilterRow({
             <Pressable
               style={StyleSheet.absoluteFill}
               accessibilityRole="button"
-              accessibilityLabel="Закрыть меню сортировки"
+              accessibilityLabel={t('subscriptions.sortClose')}
               onPress={closeMenu}
             />
 
@@ -121,7 +124,7 @@ export function CategoryFilterRow({
                       {isActive ? <CheckIcon size={15} color={palette.accent} /> : null}
                     </View>
                     <Text style={[styles.menuLabel, isActive && styles.menuLabelActive]}>
-                      {option.label}
+                      {t(option.labelKey)}
                     </Text>
                   </Pressable>
                 );

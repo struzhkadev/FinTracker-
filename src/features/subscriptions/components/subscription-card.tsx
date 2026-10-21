@@ -3,6 +3,7 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 
 import { formatMoney } from '@/lib/format';
+import { useTranslation } from '@/i18n';
 
 import { CATEGORY_LABELS, cardLabels, remainingShare, statusOf } from '../logic';
 import { palette, radii, softShadow } from '../palette';
@@ -88,6 +89,7 @@ export function SubscriptionCard({
   const [appear] = useState(() => new Animated.Value(0));
   /** Ссылка на свайп: после действия карточку нужно вернуть на место. */
   const swipeRef = useRef<Swipeable | null>(null);
+  const { t, language } = useTranslation();
 
   // Появление при смене фильтра или сортировки: карточка выезжает на 10 точек
   // вверх и проявляется. Задержка по индексу даёт эффект последовательного списка.
@@ -117,7 +119,7 @@ export function SubscriptionCard({
           : STATUS_COLORS[status];
 
   const share = remainingShare(subscription, now);
-  const labels = cardLabels(subscription, now);
+  const labels = cardLabels(subscription, now, language);
   const isMuted = subscription.isCancelled || subscription.isPaused;
 
   function pressIn() {
@@ -145,7 +147,7 @@ export function SubscriptionCard({
       }}
       renderRightActions={() => (
         <SwipeAction
-          label="Отменить"
+          label={t('subscriptions.swipeCancel')}
           color={palette.danger}
           side="right"
           onPress={() => {
@@ -183,24 +185,26 @@ export function SubscriptionCard({
                   {subscription.name}
                 </Text>
                 <Text style={styles.category} numberOfLines={1}>
-                  {CATEGORY_LABELS[subscription.category]}
-                  {subscription.isPaused ? ' · Пауза' : ''}
+                  {t(CATEGORY_LABELS[subscription.category])}
+                  {subscription.isPaused ? t('subscriptions.pausedSuffix') : ''}
                 </Text>
               </View>
 
               {subscription.isTrial ? (
                 <View style={styles.trialChip}>
-                  <Text style={styles.trialChipText}>Trial</Text>
+                  <Text style={styles.trialChipText}>{t('subscriptions.trial')}</Text>
                 </View>
               ) : null}
 
               <View style={styles.priceBlock}>
                 <Text style={[styles.price, isMuted && styles.priceMuted]} numberOfLines={1}>
-                  {formatMoney(subscription.isTrial ? 0 : subscription.price, currency)}
+                  {formatMoney(subscription.isTrial ? 0 : subscription.price, currency, language)}
                 </Text>
                 {subscription.isTrial ? null : (
                   <Text style={styles.period}>
-                    {subscription.period === 'month' ? '/ мес' : '/ год'}
+                    {subscription.period === 'month'
+                      ? t('subscriptions.perMonth')
+                      : t('subscriptions.perYear')}
                   </Text>
                 )}
               </View>

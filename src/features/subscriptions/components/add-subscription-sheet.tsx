@@ -12,9 +12,10 @@ import {
 } from 'react-native';
 
 import { addMonths } from '@/features/finance/model';
-import { formatFullDate, formatMoney } from '@/lib/format';
+import { useTranslation } from '@/i18n';
+import { formatDays, formatFullDate, formatMoney } from '@/lib/format';
 
-import { CATEGORY_LABELS, CATEGORY_OPTIONS } from '../logic';
+import { CATEGORY_LABELS, SUBSCRIPTION_CATEGORIES } from '../logic';
 import { palette, radii, softShadow } from '../palette';
 import { badgeFromName, SERVICE_CATALOG, type CatalogService } from '../service-catalog';
 import type { BillingPeriod, NewSubscription, SubscriptionCategory } from '../types';
@@ -29,9 +30,9 @@ const CATEGORY_COLORS: Record<SubscriptionCategory, string> = {
   other: '#475569',
 };
 
-const PERIOD_OPTIONS: readonly { value: BillingPeriod; label: string }[] = [
-  { value: 'month', label: 'В месяц' },
-  { value: 'year', label: 'В год' },
+const PERIOD_OPTIONS: readonly { value: BillingPeriod; labelKey: 'subscriptions.add.perMonth' | 'subscriptions.add.perYear' }[] = [
+  { value: 'month', labelKey: 'subscriptions.add.perMonth' },
+  { value: 'year', labelKey: 'subscriptions.add.perYear' },
 ];
 
 const MIN_DAYS = 1;
@@ -74,6 +75,7 @@ type Step = 'choice' | 'catalog' | 'form';
  * его эффектом не нужно.
  */
 export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheetProps) {
+  const { t, language } = useTranslation();
   const { height: windowHeight } = useWindowDimensions();
 
   const [step, setStep] = useState<Step>('choice');
@@ -125,11 +127,11 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
     const price = parsePrice(priceText);
 
     if (!trimmedName) {
-      setError('Укажите название подписки');
+      setError(t('subscriptions.add.errorName'));
       return;
     }
     if (!Number.isFinite(price) || price < 0) {
-      setError('Укажите цену числом, например 9,99');
+      setError(t('subscriptions.add.errorPrice'));
       return;
     }
 
@@ -155,8 +157,8 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
     } catch (cause) {
       setError(
         cause instanceof Error
-          ? `Не удалось сохранить: ${cause.message}`
-          : 'Не удалось сохранить подписку',
+          ? t('subscriptions.add.saveFailed', { message: cause.message })
+          : t('subscriptions.add.saveFailedPlain'),
       );
     } finally {
       setIsSaving(false);
@@ -175,7 +177,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Закрыть добавление подписки"
+          accessibilityLabel={t('subscriptions.add.close')}
           onPress={onClose}
         />
 
@@ -188,7 +190,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
             ) : (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Назад"
+                accessibilityLabel={t('common.backA11y')}
                 onPress={() => setStep(step === 'form' && !service ? 'choice' : step === 'form' ? 'catalog' : 'choice')}
                 style={styles.headerButton}>
                 <ChevronLeftIcon size={26} color={palette.text} />
@@ -196,12 +198,16 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
             )}
 
             <Text style={styles.title}>
-              {step === 'choice' ? 'Новая подписка' : step === 'catalog' ? 'Выбор сервиса' : 'Данные подписки'}
+              {step === 'choice'
+                ? t('subscriptions.add.title')
+                : step === 'catalog'
+                  ? t('subscriptions.add.catalogTitle')
+                  : t('subscriptions.add.formTitle')}
             </Text>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Закрыть"
+              accessibilityLabel={t('common.close')}
               onPress={onClose}
               style={styles.headerButton}>
               <CloseIcon size={22} color={palette.textMuted} />
@@ -211,10 +217,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {step === 'choice' ? (
               <>
-                <Text style={styles.hint}>
-                  Выберите готовый сервис — название, тариф и цену подставим сами. Или заполните
-                  всё вручную.
-                </Text>
+                <Text style={styles.hint}>{t('subscriptions.add.choiceHint')}</Text>
 
                 <Pressable
                   accessibilityRole="button"
@@ -224,7 +227,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     <Text style={styles.choiceGlyph}>≡</Text>
                   </View>
                   <View style={styles.choiceText}>
-                    <Text style={styles.choiceTitle}>Выбрать существующий сервис</Text>
+                    <Text style={styles.choiceTitle}>{t('subscriptions.add.pickService')}</Text>
                     <Text style={styles.choiceHint}>
                       {SERVICE_CATALOG.map((item) => item.name).join(', ')}
                     </Text>
@@ -239,8 +242,10 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     <PlusIcon size={22} color={palette.accent} />
                   </View>
                   <View style={styles.choiceText}>
-                    <Text style={styles.choiceTitle}>Добавить свой сервис</Text>
-                    <Text style={styles.choiceHint}>Название, категория, цена и дата списания</Text>
+                    <Text style={styles.choiceTitle}>{t('subscriptions.add.customService')}</Text>
+                    <Text style={styles.choiceHint}>
+                      {t('subscriptions.add.customServiceHint')}
+                    </Text>
                   </View>
                 </Pressable>
               </>
@@ -266,8 +271,10 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     <View style={styles.choiceText}>
                       <Text style={styles.choiceTitle}>{item.name}</Text>
                       <Text style={styles.choiceHint}>
-                        {CATEGORY_LABELS[item.category]} · {formatMoney(item.price, 'BYN')}
-                        {item.period === 'month' ? ' / мес' : ' / год'}
+                        {t(CATEGORY_LABELS[item.category])} · {formatMoney(item.price, 'BYN', language)}
+                        {item.period === 'month'
+                          ? t('subscriptions.perMonth')
+                          : t('subscriptions.perYear')}
                       </Text>
                     </View>
                   </Pressable>
@@ -281,8 +288,8 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     <PlusIcon size={22} color={palette.accent} />
                   </View>
                   <View style={styles.choiceText}>
-                    <Text style={styles.choiceTitle}>Своего сервиса нет в списке</Text>
-                    <Text style={styles.choiceHint}>Заполнить вручную</Text>
+                    <Text style={styles.choiceTitle}>{t('subscriptions.add.notInList')}</Text>
+                    <Text style={styles.choiceHint}>{t('subscriptions.add.fillManually')}</Text>
                   </View>
                 </Pressable>
               </>
@@ -290,20 +297,19 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
 
             {step === 'form' ? (
               <>
-                <Field label="Название">
+                <Field label={t('subscriptions.add.name')}>
                   <TextInput
                     value={name}
                     onChangeText={setName}
-                    placeholder="Например, Spotify Premium"
+                    placeholder={t('subscriptions.add.namePlaceholder')}
                     placeholderTextColor={palette.textMuted}
                     style={styles.input}
                   />
                 </Field>
 
-                <Field label="Категория">
+                <Field label={t('subscriptions.add.category')}>
                   <View style={styles.chips}>
-                    {CATEGORY_OPTIONS.filter((option) => option.value !== 'all').map((option) => {
-                      const value = option.value as SubscriptionCategory;
+                    {SUBSCRIPTION_CATEGORIES.map((value) => {
                       const isActive = value === category;
                       return (
                         <Pressable
@@ -312,7 +318,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                           onPress={() => setCategory(value)}
                           style={[styles.chip, isActive && styles.chipActive]}>
                           <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>
-                            {option.label}
+                            {t(CATEGORY_LABELS[value])}
                           </Text>
                         </Pressable>
                       );
@@ -320,22 +326,22 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                   </View>
                 </Field>
 
-                <Field label="Тариф (необязательно)">
+                <Field label={t('subscriptions.add.plan')}>
                   <TextInput
                     value={plan}
                     onChangeText={setPlan}
-                    placeholder="Индивидуальный"
+                    placeholder={t('subscriptions.add.planPlaceholder')}
                     placeholderTextColor={palette.textMuted}
                     style={styles.input}
                   />
                 </Field>
 
-                <Field label="Цена">
+                <Field label={t('subscriptions.add.price')}>
                   <View style={styles.row}>
                     <TextInput
                       value={priceText}
                       onChangeText={setPriceText}
-                      placeholder="9,99"
+                      placeholder={t('subscriptions.add.pricePlaceholder')}
                       placeholderTextColor={palette.textMuted}
                       keyboardType="decimal-pad"
                       style={[styles.input, styles.rowInput]}
@@ -355,7 +361,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                             style={[styles.segment, isActive && styles.segmentActive]}>
                             <Text
                               style={[styles.segmentLabel, isActive && styles.segmentLabelActive]}>
-                              {option.label}
+                              {t(option.labelKey)}
                             </Text>
                           </Pressable>
                         );
@@ -364,11 +370,11 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                   </View>
                 </Field>
 
-                <Field label="Следующее списание">
+                <Field label={t('subscriptions.add.nextPayment')}>
                   <View style={styles.stepper}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Меньше"
+                      accessibilityLabel={t('subscriptions.add.less')}
                       onPress={() => setDays((value) => Math.max(MIN_DAYS, value - DAYS_STEP))}
                       style={styles.stepperButton}>
                       <Text style={styles.stepperGlyph}>−</Text>
@@ -376,14 +382,16 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
 
                     <View style={styles.stepperValueBlock}>
                       <Text style={styles.stepperValue}>
-                        Через {days} {daysWord(days)}
+                        {t('subscriptions.add.inDays', { days: formatDays(days, language) })}
                       </Text>
-                      <Text style={styles.stepperDate}>{formatFullDate(paymentDate)}</Text>
+                      <Text style={styles.stepperDate}>
+                        {formatFullDate(paymentDate, language)}
+                      </Text>
                     </View>
 
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Больше"
+                      accessibilityLabel={t('subscriptions.add.more')}
                       onPress={() => setDays((value) => Math.min(MAX_DAYS, value + DAYS_STEP))}
                       style={styles.stepperButton}>
                       <Text style={styles.stepperGlyph}>+</Text>
@@ -393,9 +401,11 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
 
                 <View style={styles.switchRow}>
                   <View style={styles.choiceText}>
-                    <Text style={styles.choiceTitle}>Пробный период</Text>
+                    <Text style={styles.choiceTitle}>{t('subscriptions.add.trial')}</Text>
                     <Text style={styles.choiceHint}>
-                      В списке покажем 0,00 BYN и метку Trial до даты окончания
+                      {t('subscriptions.add.trialHint', {
+                        zero: formatMoney(0, 'BYN', language),
+                      })}
                     </Text>
                   </View>
                   <Switch
@@ -418,7 +428,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     pressed && styles.pressed,
                   ]}>
                   <Text style={styles.submitLabel}>
-                    {isSaving ? 'Сохраняем…' : 'Добавить подписку'}
+                    {isSaving ? t('common.saving') : t('subscriptions.add')}
                   </Text>
                 </Pressable>
               </>
