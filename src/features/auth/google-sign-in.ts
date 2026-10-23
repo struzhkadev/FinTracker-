@@ -15,6 +15,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 
 import { auth } from '@/lib/firebase';
 import { assertGoogleWebClientId, env } from '@/lib/env';
+import { translateNow } from '@/i18n';
 
 let configured = false;
 
@@ -50,11 +51,13 @@ export async function signInWithGoogle(): Promise<User | null> {
 
   const idToken = response.data.idToken;
   if (!idToken) {
-    throw new Error(
-      'Google не вернул idToken. Проверьте, что EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID — это ' +
-        'именно Web Client ID, и что SHA-1 отладочного ключа добавлен в Firebase Console ' +
-        '(Project settings → Your apps), после чего google-services.json скачан заново.',
+    // Детали — в консоль разработчика: пользователю нужно понять, что делать,
+    // а не читать инструкцию про SHA-1 и Web Client ID.
+    console.warn(
+      '[signInWithGoogle] Google не вернул idToken: проверьте EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ' +
+        'и SHA-1 отладочного ключа в Firebase Console.',
     );
+    throw new Error(translateNow('errors.googleSignInFailed'));
   }
 
   const credential = GoogleAuthProvider.credential(idToken);

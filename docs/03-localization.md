@@ -84,9 +84,9 @@ export default function Screen() {
 5. Проверить: `npx tsc --noEmit`, `npx expo lint`, затем переключить язык
    в профиле и пройти экран.
 
-## Что осталось перевести
+## Что переведено
 
-Готово:
+Переведены все экраны приложения:
 
 - главная — `src/app/(app)/index.tsx`, диалог «Что записать?»
   (`components/action-dialog.tsx`), расшифровка «Свободно сейчас»
@@ -94,7 +94,26 @@ export default function Screen() {
   (`components/calendar-sheet.tsx`);
 - аналитика — `src/app/(app)/analytics.tsx` целиком: крупные цифры, разбивки
   по категориям, динамика, сравнение месяцев, средний чек, календарь списаний
-  и блок экспорта.
+  и блок экспорта;
+- подписки — `subscriptions.tsx` и все компоненты (`summary-card`,
+  `subscription-card`, `details-sheet`, `add-subscription-sheet`, `tip-card`,
+  `category-filter`) вместе с `cardLabels()` и `SORT_OPTIONS`/`CATEGORY_LABELS`
+  из `features/subscriptions/logic.ts`;
+- баланс — `balance.tsx`, `balance-card`, `operations-list`, `balance-filter`,
+  `money-sheet`;
+- цели — `goals.tsx` и `goal-sheet.tsx`;
+- категории — `categories.tsx` и `category-sheet.tsx`;
+- ввод и правка — `add-expense`, `add-income`, `edit-expense`, `edit-income`
+  и общая `MoneyEntryForm`;
+- общие диалоги и заглушки — `confirm-dialog`, `message-dialog`,
+  `state-screen`, тост (`toast.tsx`);
+- уведомления — `features/notifications/plan.ts` (заголовки и тексты всех
+  напоминаний) и имя канала в `service.ts`;
+- тексты ошибок — `lib/errors.ts` (коды Firebase), `store/sync-error-store.ts`,
+  `features/auth/google-sign-in.ts`;
+- онбординг, вход, регистрация, подтверждение почты, профиль — включая новые
+  блоки из последнего merge: валюту, статус синхронизации, уведомления и
+  подсказку про остаток/доход.
 
 Вместе с экранами переведены подписи, которыми они пользуются:
 
@@ -110,40 +129,45 @@ export default function Screen() {
 - `monthlySeries()` и `compareMonths()` принимают `language`.
 
 Функции, порождающие подписи, принимают `language` последним необязательным
-аргументом. Экран, который их вызывает, передаёт язык из `useTranslation()`,
-а ещё не переведённые экраны продолжают работать по-русски.
+аргументом. Экран, который их вызывает, передаёт язык из `useTranslation()`.
+Код вне React (репозитории, планировщик уведомлений, обработчики ошибок) берёт
+язык через `translateNow()`.
 
 Названия категорий в отчётах («Расходы по категориям», «Средний чек»)
 переводятся по `presetKey`, поэтому в `analytics.tsx` есть резолвер
 `expenseCategoryLabel()`: он же подставляет `category.subscriptions` для
 служебной категории списаний.
 
-Отдельно про экспорт: CSV остаётся русским и не зависит от языка интерфейса —
-разделитель `;`, десятичная запятая, русские заголовки. Так файл открывается в
-Excel с русской локалью без мастера импорта; это выгрузка данных, а не экран
-(см. `buildMonthCsv`).
+## Детали, которые важно не потерять
 
-Дальше по порядку:
+- **Чипсы категорий в формах ввода.** `MoneyEntryCategory` несёт `presetKey`;
+  форма показывает `presetLabel(...)`, но в `categoryName` по-прежнему пишет
+  `name` из документа. Иначе в базе окажется название на языке ввода, и оно
+  «застынет». То же правило — для `CategoryInput.presetKey` при добавлении
+  предложенной категории на экране «Категории».
+- **Доходы.** В документе дохода `categoryKey` — это ключ источника
+  (`salary`), а не id категории. `add-income`/`edit-income` переводят id
+  выбранной категории в ключ по её `presetKey` (`income.salary` → `salary`);
+  у своей категории ключа нет, остаётся id, а подпись берётся из `name`.
+- **Свои данные не переводятся.** Переименованная пресетная категория теряет
+  `presetKey` (см. `category-sheet.tsx`): после правки это уже текст
+  пользователя. Старые категории без `presetKey` тоже остаются на языке ввода.
+- **Бэкфилл старых категорий.** У документов, созданных до появления
+  `presetKey`, ключа нет: в английском интерфейсе «Жильё» останется «Жильё».
+  Лечится разовым бэкфиллом `presetKey` по названию и иконке из
+  `DEFAULT_CATEGORIES`; `updateCategory` сам ключ не пишет, поэтому
+  «пересохранить категорию» не поможет.
+- **Уведомления.** Текст фиксируется в момент планирования, поэтому
+  `NotificationInput` несёт `language`, а планировщик пересобирает расписание
+  при смене языка.
+- **CSV остаётся русским** и не зависит от языка интерфейса — разделитель `;`,
+  десятичная запятая, русские заголовки. Так файл открывается в Excel с русской
+  локалью без мастера импорта; это выгрузка данных, а не экран
+  (см. `buildMonthCsv`).
 
-1. `src/app/(app)/subscriptions.tsx` + `features/subscriptions/components/*`
-   (`add-subscription-sheet`, `details-sheet`, `tip-card`, `category-filter`):
-   `summary-card` и `cardLabels` уже переведены;
-2. `src/app/(app)/balance.tsx` + `features/balance/components/*` — лента
-   операций и шторки; `operationTitle` уже готов, месяц экран уже берёт из
-   `@/i18n/dates`;
-3. `src/app/(app)/goals.tsx` + `features/goals/components/goal-sheet.tsx`;
-4. `src/app/(app)/categories.tsx` + `features/categories/components/category-sheet.tsx`;
-5. `add-expense.tsx`, `add-income.tsx` и `edit-expense.tsx`, `edit-income.tsx`
-   (используют `MoneyEntryForm` — она уже переведена, нужны заголовки и подписи
-   полей). Важно: `MoneyEntryCategory` пока несёт только `name`, поэтому чипсы
-   категорий остаются русскими. Передавать надо ещё и `presetKey`, показывать
-   `presetLabel(...)`, а в `categoryName` по-прежнему писать `name` из документа —
-   иначе в базе окажется название на языке ввода, и оно «застынет».
-6. `components/confirm-dialog.tsx` (у него русские значения по умолчанию),
-   `features/balance/components/money-sheet.tsx`;
-7. логика, порождающая подписи: `features/subscriptions/logic.ts`
-   (`CATEGORY_LABELS`, `SORT_OPTIONS`, тексты советов — `cardLabels` уже
-   переведён).
+Непереведёнными осознанно остаются только служебные значения данных (подписи
+по умолчанию у повреждённых документов вроде «Без категории») и сообщения для
+разработчика (`lib/env.ts`, `console.warn`).
 
 ## Как добавить третий язык
 

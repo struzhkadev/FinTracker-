@@ -23,9 +23,45 @@ import {
   type OnboardingState,
   type StepKey,
 } from '@/features/onboarding/types';
+import { toUserMessage } from '@/lib/errors';
 import { parseAmount, parseMoney } from '@/lib/format';
-import { useTranslation } from '@/i18n';
+import { LIMITS } from '@/lib/limits';
+import { useTranslation, type TranslateParams, type TranslationKey } from '@/i18n';
 import { spacing, useTheme } from '@/theme';
+
+type Translate = (key: TranslationKey, params?: TranslateParams) => string;
+
+/**
+ * Проверка черновика перед записью.
+ *
+ * Онбординг уходит одной пачкой (`writeBatch`): отказ на одном документе
+ * отменяет всю пачку, а пользователь остаётся на оверлее без внятной причины.
+ * Поэтому проверяем те же лимиты, что и правила Firestore, до отправки.
+ */
+function draftProblem(draft: OnboardingDraft, t: Translate): string | null {
+  for (const category of draft.categories) {
+    if (category.name.length > LIMITS.categoryName) {
+      return t('onboarding.categoryTooLong', {
+        name: category.name,
+        limit: LIMITS.categoryName,
+      });
+    }
+  }
+
+  if (draft.goal && draft.goal.title.length > LIMITS.goalTitle) {
+    return t('onboarding.goalTitleTooLong', { limit: LIMITS.goalTitle });
+  }
+
+  if (draft.currentBalance !== null && Math.abs(draft.currentBalance) > LIMITS.moneyAmount) {
+    return t('onboarding.balanceTooBig');
+  }
+
+  if (draft.monthlyIncome !== null && draft.monthlyIncome > LIMITS.moneyAmount) {
+    return t('onboarding.incomeTooBig');
+  }
+
+  return null;
+}
 
 /** Собирает черновик онбординга в то, что уйдёт в Firestore. */
 function buildDraft(state: OnboardingState): OnboardingDraft {
@@ -117,14 +153,21 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
   async function handleFinish(nextState: OnboardingState = state) {
     if (isSubmitting) return;
 
+    const draft = buildDraft(nextState);
+    const problem = draftProblem(draft, (key, params) => t(key, params));
+    if (problem) {
+      setError(problem);
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
     try {
-      await completeOnboarding(uid, buildDraft(nextState));
+      await completeOnboarding(uid, draft);
       // Закрывать онбординг вручную не нужно: подписка на users/{uid} увидит
       // onboardingCompleted: true, и главный экран уберёт этот оверлей.
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('onboarding.saveError'));
+      setError(toUserMessage(cause, t('onboarding.saveError')));
       setIsSubmitting(false);
     }
   }

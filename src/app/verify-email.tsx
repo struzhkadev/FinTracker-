@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Screen } from '@/components/screen';
@@ -27,15 +27,36 @@ export default function VerifyEmailScreen() {
 
   const [isChecking, setIsChecking] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+  // Кулдаун стартует с нуля: письмо отправил экран регистрации, а не этот —
+  // иначе вернувшийся через день пользователь минуту не мог запросить новое.
+  const [cooldown, setCooldown] = useState(0);
   const [failures, setFailures] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  /** Компонент ещё жив: `reload()` может ответить после ухода с экрана. */
+  const isMounted = useRef(true);
+  /** Один запрос за раз: иначе медленный `reload()` копится каждые 5 секунд. */
+  const isCheckingRef = useRef(false);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
   const email = user?.email ?? '';
+  /** Ключ пользователя: эффект не должен зависеть от объекта `user` целиком. */
+  const uid = user?.uid ?? null;
 
   const checkVerification = useCallback(
     async (options?: { manual?: boolean }) => {
+      // Накладывать запросы нельзя: при медленной сети `reload()` висит дольше
+      // интервала опроса, и каждые 5 секунд стартовал новый.
+      if (isCheckingRef.current) return;
+      isCheckingRef.current = true;
+
       const manual = options?.manual ?? false;
       if (manual) {
         setIsChecking(true);
@@ -45,6 +66,7 @@ export default function VerifyEmailScreen() {
 
       try {
         const fresh = await reloadUser();
+        if (!isMounted.current) return;
         setFailures(0);
 
         if (!fresh) return;
@@ -57,13 +79,15 @@ export default function VerifyEmailScreen() {
           setMessage(t('verify.notVerified'));
         }
       } catch (cause) {
+        if (!isMounted.current) return;
         if (manual) {
           setError(toAuthErrorMessage(cause, language));
         } else {
           setFailures((value) => value + 1);
         }
       } finally {
-        if (manual) setIsChecking(false);
+        isCheckingRef.current = false;
+        if (manual && isMounted.current) setIsChecking(false);
       }
     },
     [setSession, t, language],
@@ -72,18 +96,22 @@ export default function VerifyEmailScreen() {
   // Пользователь уходит в почту и возвращается — статус проверяем сами,
   // чтобы ему не приходилось нажимать кнопку.
   useEffect(() => {
-    if (!user) return;
+    if (!uid) return;
 
     let cancelled = false;
     const timer = setInterval(() => {
-      if (!cancelled) void checkVerification();
+      if (cancelled) return;
+      // В фоне опрос бессмысленен: пользователь ушёл в почту, и без этого
+      // за 10 минут набегало около 120 запросов к Auth.
+      if (AppState.currentState !== 'active') return;
+      void checkVerification();
     }, POLL_INTERVAL_MS);
 
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [user, checkVerification]);
+  }, [uid, checkVerification]);
 
   useEffect(() => {
     if (cooldown <= 0) return;

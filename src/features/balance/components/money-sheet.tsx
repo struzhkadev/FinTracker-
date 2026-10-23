@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { useTranslation } from '@/i18n';
 import { formatAmount, parseAmount } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -35,25 +36,26 @@ export function MoneySheet({
   onClose,
   onSubmit,
 }: MoneySheetProps) {
+  const { t, language } = useTranslation();
   const [balanceInput, setBalanceInput] = useState(() =>
-    startingBalance === null ? '' : formatAmount(startingBalance),
+    startingBalance === null ? '' : formatAmount(startingBalance, language),
   );
   const [incomeInput, setIncomeInput] = useState(() =>
-    monthlyIncome === null ? '' : formatAmount(monthlyIncome),
+    monthlyIncome === null ? '' : formatAmount(monthlyIncome, language),
   );
   const [error, setError] = useState<string | null>(null);
 
   function handleSubmit() {
     const balance = parseAmount(balanceInput);
     if (balance === null) {
-      setError('Введите остаток числом — можно 0, если остатка нет.');
+      setError(t('money.errorBalance'));
       return;
     }
 
     // Пустой доход — это «не указан», а не ошибка: поле необязательное.
     const income = incomeInput.trim() ? parseAmount(incomeInput) : null;
     if (incomeInput.trim() && income === null) {
-      setError('Доход не разобрать. Введите число или оставьте поле пустым.');
+      setError(t('money.errorIncome'));
       return;
     }
 
@@ -66,16 +68,16 @@ export function MoneySheet({
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Закрыть"
+          accessibilityLabel={t('common.close')}
           onPress={onClose}
         />
 
         <View style={styles.sheet}>
           <View style={styles.handle} />
 
-          <Text style={styles.title}>Остаток и доход</Text>
+          <Text style={styles.title}>{t('money.title')}</Text>
 
-          <Text style={styles.label}>Начальный остаток</Text>
+          <Text style={styles.label}>{t('money.balance')}</Text>
           <View style={styles.inputRow}>
             <TextInput
               value={balanceInput}
@@ -91,11 +93,9 @@ export function MoneySheet({
             />
             <Text style={styles.currency}>{currency}</Text>
           </View>
-          <Text style={styles.hint}>
-            Сумма на момент регистрации. Текущий баланс считается от неё: плюс доходы, минус расходы.
-          </Text>
+          <Text style={styles.hint}>{t('money.balanceHint')}</Text>
 
-          <Text style={styles.label}>Доход в месяц</Text>
+          <Text style={styles.label}>{t('money.income')}</Text>
           <View style={styles.inputRow}>
             <TextInput
               value={incomeInput}
@@ -103,23 +103,25 @@ export function MoneySheet({
                 setIncomeInput(text);
                 setError(null);
               }}
-              placeholder="не указан"
+              placeholder={t('money.incomeUnknown')}
               placeholderTextColor={palette.textMuted}
               keyboardType="decimal-pad"
               style={styles.input}
             />
             <Text style={styles.currency}>{currency}</Text>
           </View>
-          <Text style={styles.hint}>
-            Нужен для «Доступно в этом месяце» и прогноза в аналитике. Можно оставить пустым — тогда
-            эти две цифры просто не показываются.
-          </Text>
+          <Text style={styles.hint}>{t('money.incomeHint')}</Text>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.actions}>
-            <Button label="Отмена" variant="outline" onPress={onClose} style={styles.action} />
-            <Button label="Сохранить" onPress={handleSubmit} style={styles.action} />
+            <Button
+              label={t('common.cancel')}
+              variant="outline"
+              onPress={onClose}
+              style={styles.action}
+            />
+            <Button label={t('common.save')} onPress={handleSubmit} style={styles.action} />
           </View>
         </View>
       </View>

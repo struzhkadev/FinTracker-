@@ -22,6 +22,7 @@ import {
 } from '@react-native-firebase/firestore';
 
 import { createSubscriptionCharge } from '@/features/expenses/repository';
+import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
 
 import { badgeFromName } from './service-catalog';
@@ -56,6 +57,7 @@ type SubscriptionDocument = {
   period?: BillingPeriod;
   nextPaymentAt?: Timestamp;
   endsAt?: Timestamp;
+  anchorDay?: number;
   isTrial?: boolean;
   isCancelled?: boolean;
   isPaused?: boolean;
@@ -83,6 +85,7 @@ function toSubscription(id: string, data: DocumentData): Subscription {
   const name = raw.name ?? 'Подписка';
   // Дата нужна всегда: без неё карточка не построит ни прогресс, ни подпись.
   const fallback = new Date();
+  const nextPaymentAt = toDate(raw.nextPaymentAt, fallback);
 
   return {
     id,
@@ -92,8 +95,13 @@ function toSubscription(id: string, data: DocumentData): Subscription {
     plan: raw.plan ?? '',
     price: typeof raw.price === 'number' ? raw.price : 0,
     period: raw.period === 'year' ? 'year' : 'month',
-    nextPaymentAt: toDate(raw.nextPaymentAt, fallback),
+    nextPaymentAt,
     endsAt: toDate(raw.endsAt, fallback),
+    // У старых документов поля нет — берём день из ближайшего списания.
+    anchorDay:
+      typeof raw.anchorDay === 'number' && raw.anchorDay >= 1 && raw.anchorDay <= 31
+        ? raw.anchorDay
+        : nextPaymentAt.getDate(),
     isTrial: raw.isTrial === true,
     isCancelled: raw.isCancelled === true,
     isPaused: raw.isPaused === true,
@@ -134,7 +142,7 @@ export function subscribeToSubscriptions(
     (snapshot) => {
       onData(snapshot.docs.map((item) => toSubscription(item.id, item.data())));
     },
-    onError,
+    onError ?? reportLoadFailure('data.subscriptions'),
   );
 }
 
@@ -156,6 +164,8 @@ export async function createSubscription(
     nextPaymentAt: paymentDate,
     // Для подписки конец оплаченного периода совпадает со следующим списанием.
     endsAt: paymentDate,
+    // Опорный день: по нему считаются следующие платежи, чтобы 31-е не съезжало.
+    anchorDay: paymentDate.getDate(),
     isTrial: input.isTrial,
     isCancelled: false,
     isPaused: false,
@@ -172,7 +182,11 @@ export async function createSubscription(
   // значит человек оплатил сегодня — сразу пишем расход. Если меньше (например,
   // «истекает через 15 дней»), он платил раньше и вне приложения: тогда первая
   // запись появится в день указанного списания.
-  if (!input.isTrial && paidToday(input.period, input.daysUntilPayment)) {
+  //
+  // Бесплатную подписку (цена 0) не записываем: правило расходов требует
+  // amount > 0, и такая запись отбивалась бы, оставляя подписку «оплаченной»
+  // без расхода. Период при этом всё равно отсчитывается.
+  if (input.price > 0 && !input.isTrial && paidToday(input.period, input.daysUntilPayment)) {
     await createSubscriptionCharge(uid, {
       subscriptionId: reference.id,
       subscriptionName: input.name.trim(),

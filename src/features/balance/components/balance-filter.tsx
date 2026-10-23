@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useTranslation, type TranslationKey } from '@/i18n';
 import { palette, radii } from '@/theme/palette';
 
 import type { CategoryOption, FilterKind } from '../logic';
@@ -12,10 +13,10 @@ type BalanceFilterProps = {
   onCategoryChange: (key: string | null) => void;
 };
 
-const KIND_OPTIONS: { value: FilterKind; label: string }[] = [
-  { value: 'all', label: 'Все' },
-  { value: 'income', label: 'Доходы' },
-  { value: 'expense', label: 'Расходы' },
+const KIND_OPTIONS: { value: FilterKind; labelKey: TranslationKey }[] = [
+  { value: 'all', labelKey: 'balance.filter.all' },
+  { value: 'income', labelKey: 'balance.filter.income' },
+  { value: 'expense', labelKey: 'balance.filter.expense' },
 ];
 
 /**
@@ -32,6 +33,8 @@ export function BalanceFilter({
   category,
   onCategoryChange,
 }: BalanceFilterProps) {
+  const { t } = useTranslation();
+
   return (
     <ScrollView
       horizontal
@@ -40,7 +43,7 @@ export function BalanceFilter({
       {KIND_OPTIONS.map((option) => (
         <Chip
           key={option.value}
-          label={option.label}
+          label={t(option.labelKey)}
           active={option.value === kind}
           onPress={() => onKindChange(option.value)}
         />

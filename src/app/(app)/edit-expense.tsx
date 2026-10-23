@@ -1,13 +1,16 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MoneyEntryForm, type MoneyEntryValue } from '@/components/money-entry-form';
+import { StateScreen } from '@/components/state-screen';
 import { getExpense, updateExpense } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
+import { useTranslation } from '@/i18n';
+import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { palette } from '@/theme/palette';
 
@@ -20,6 +23,7 @@ import { palette } from '@/theme/palette';
  */
 export default function EditExpenseScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
@@ -58,9 +62,10 @@ export default function EditExpenseScreen() {
   const handleSubmit = useCallback(
     async (value: MoneyEntryValue) => {
       if (!uid || !id) {
-        throw new Error('Сессия истекла. Войдите заново.');
+        throw new Error(t('errors.noCurrentUser'));
       }
 
+      // Экран закрывает форма: она уходит назад сразу после отправки.
       await updateExpense(uid, id, {
         amount: value.amount,
         categoryId: value.categoryId,
@@ -69,10 +74,19 @@ export default function EditExpenseScreen() {
         comment: value.comment,
         spentAt: value.date,
       });
-      router.back();
     },
-    [uid, id, router],
+    [uid, id, t],
   );
+
+  /** Без id читать нечего: иначе индикатор загрузки висел бы вечно. */
+  if (!id) {
+    return (
+      <StateScreen
+        message={t('entry.notSelected')}
+        onBack={() => goBackOrHome(router)}
+      />
+    );
+  }
 
   if (isLoading) {
     return (
@@ -84,25 +98,29 @@ export default function EditExpenseScreen() {
 
   if (!expense) {
     return (
-      <SafeAreaView style={styles.state} edges={['top']}>
-        <Text style={styles.stateText}>Запись не найдена — возможно, её удалили.</Text>
-      </SafeAreaView>
+      <StateScreen
+        message={t('entry.notFound')}
+        onBack={() => goBackOrHome(router)}
+      />
     );
   }
 
+  const currentCategory = categories.find((category) => category.id === expense.categoryId);
+
   return (
     <MoneyEntryForm
-      title="Изменить расход"
-      amountLabel="Сумма"
-      categoryLabel="Категория"
+      title={t('entry.editExpense')}
+      amountLabel={t('entry.amount')}
+      categoryLabel={t('entry.category')}
       categories={categories.map((category) => ({
         id: category.id,
         name: category.name,
         icon: category.icon,
+        presetKey: category.presetKey,
       }))}
-      emptyCategoriesHint="Категорий нет. Без категории расход не сохранить — добавьте её на экране категорий."
-      commentPlaceholder="Например, обед с коллегами"
-      saveLabel="Сохранить изменения"
+      emptyCategoriesHint={t('entry.noCategoriesExpense')}
+      commentPlaceholder={t('entry.commentExpensePlaceholder')}
+      saveLabel={t('entry.saveChanges')}
       accentColor={palette.accent}
       onAccentColor={palette.card}
       allowCategorySetup
@@ -113,6 +131,7 @@ export default function EditExpenseScreen() {
         categoryIcon: expense.categoryIcon,
         comment: expense.comment,
         date: expense.spentAt,
+        presetKey: currentCategory?.presetKey ?? null,
       }}
       onSubmit={handleSubmit}
     />

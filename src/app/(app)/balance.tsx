@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { MessageDialog } from '@/components/message-dialog';
 import {
   expensesOfMonth,
   incomesOfMonth,
@@ -21,23 +22,26 @@ import {
   filterOperations,
   groupByDay,
   liveBalance,
+  operationTitle,
   toOperations,
   type FilterKind,
   type Operation,
 } from '@/features/balance/logic';
 import { deleteExpense, subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
-import { subscribeToGoals } from '@/features/finance/collections';
-import type { Goal } from '@/features/finance/model';
+import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
+import type { Category, Goal } from '@/features/finance/model';
 import { deleteIncome, subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
 import { buildMonthSummary } from '@/features/money/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
+import { useTranslation } from '@/i18n';
 import { formatMonthTitle } from '@/i18n/dates';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
+import { showToast } from '@/store/toast-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /**
@@ -50,18 +54,22 @@ import { palette, radii, softShadow } from '@/theme/palette';
  */
 export default function BalanceScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [categoriesList, setCategoriesList] = useState<Category[]>([]);
   const [currency, setCurrency] = useState('BYN');
   const [startingBalance, setStartingBalance] = useState<number | null>(null);
   const [monthlyIncome, setMonthlyIncome] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
   const [kind, setKind] = useState<FilterKind>('all');
   const [category, setCategory] = useState<string | null>(null);
+  /** Поиск по уже загруженной ленте: без запросов к базе, работает офлайн. */
+  const [query, setQuery] = useState('');
   /** Операция, о удалении которой спрашиваем подтверждение. */
   const [pendingDelete, setPendingDelete] = useState<Operation | null>(null);
   const [isEditingBalance, setIsEditingBalance] = useState(false);
@@ -79,6 +87,9 @@ export default function BalanceScreen() {
       // Подписки нужны для итога месяца: это такой же отток денег, как траты.
       subscribeToSubscriptions(uid, setSubscriptions),
       subscribeToGoals(uid, setGoals),
+      // Категории нужны только ради ключей пресетов: по ним лента и фильтр
+      // показывают переведённые названия, а не текст, сохранённый при вводе.
+      subscribeToCategories(uid, setCategoriesList),
       subscribeToUserProfile(uid, (snapshot) => {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
         setStartingBalance(snapshot.profile?.currentBalance ?? null);
@@ -112,6 +123,18 @@ export default function BalanceScreen() {
     [monthExpenses, monthIncomes],
   );
 
+  // Названия операций переводим сразу: лента, фильтр и поиск должны работать
+  // с одной и той же подписью. Свои категории и старые записи без ключа
+  // остаются текстом пользователя — его данные не переводим.
+  const localizedOperations = useMemo(
+    () =>
+      operations.map((operation) => ({
+        ...operation,
+        title: operationTitle(operation, categoriesList, t),
+      })),
+    [operations, categoriesList, t],
+  );
+
   // Итоги в шапке всегда за месяц целиком: фильтр сужает список, но не цифры —
   // иначе «Осталось» переставало бы означать «осталось за месяц». Считаются они
   // тем же модулем, что на Главной и в аналитике, поэтому цифры совпадают.
@@ -130,13 +153,13 @@ export default function BalanceScreen() {
   // Фильтр направления влияет и на список категорий: при выборе «Доходы»
   // показывать расходные категории бессмысленно.
   const categories = useMemo(
-    () => categoryOptions(filterOperations(operations, kind, null)),
-    [operations, kind],
+    () => categoryOptions(filterOperations(localizedOperations, kind, null)),
+    [localizedOperations, kind],
   );
 
   const groups = useMemo(
-    () => groupByDay(filterOperations(operations, kind, category)),
-    [operations, kind, category],
+    () => groupByDay(filterOperations(localizedOperations, kind, category, query)),
+    [localizedOperations, kind, category, query],
   );
 
   // В копилку идут только цели в валюте профиля: суммировать разные валюты
@@ -149,9 +172,12 @@ export default function BalanceScreen() {
   const isCurrentMonth = isSameMonth(selectedMonth, now);
   const hasAnyOperations = expenses.length > 0 || incomes.length > 0;
 
+  /** Ошибка сохранения — показывается своим диалогом, а не системным окном. */
+  const [error, setError] = useState<{ title: string; message: string } | null>(null);
+
   function reportFailure(cause: unknown, action: string) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    Alert.alert(`Не удалось ${action}`, message);
+    setError({ title: t('balance.failed', { action }), message });
   }
 
   function goToMonth(delta: number) {
@@ -185,7 +211,9 @@ export default function BalanceScreen() {
         ? deleteIncome(uid, operation.id)
         : deleteExpense(uid, operation.id);
 
-    void removal.catch((cause: unknown) => reportFailure(cause, 'удалить запись'));
+    void removal.catch((cause: unknown) => reportFailure(cause, t('balance.action.delete')));
+
+    showToast(t(operation.kind === 'income' ? 'balance.deletedIncome' : 'balance.deletedExpense'));
   }
 
   function handleSaveMoney(value: { startingBalance: number; monthlyIncome: number | null }) {
@@ -195,7 +223,7 @@ export default function BalanceScreen() {
     void updateMoneySettings(uid, {
       currentBalance: value.startingBalance,
       monthlyIncome: value.monthlyIncome,
-    }).catch((cause: unknown) => reportFailure(cause, 'сохранить суммы'));
+    }).catch((cause: unknown) => reportFailure(cause, t('balance.action.saveAmounts')));
     setIsEditingBalance(false);
   }
 
@@ -205,6 +233,7 @@ export default function BalanceScreen() {
         <BalanceCard
           balance={balance}
           currency={currency}
+          language={language}
           summary={summary}
           goalsSaved={goalsSaved}
           monthlyIncome={monthlyIncome}
@@ -215,17 +244,17 @@ export default function BalanceScreen() {
         <View style={styles.monthSwitcher}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Предыдущий месяц"
+            accessibilityLabel={t('balance.prevMonth')}
             onPress={() => goToMonth(-1)}
             style={styles.monthButton}>
             <Text style={styles.monthButtonText}>‹</Text>
           </Pressable>
 
-          <Text style={styles.monthLabel}>{formatMonthTitle(selectedMonth)}</Text>
+          <Text style={styles.monthLabel}>{formatMonthTitle(selectedMonth, language)}</Text>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Следующий месяц"
+            accessibilityLabel={t('balance.nextMonth')}
             disabled={isCurrentMonth}
             onPress={() => goToMonth(1)}
             style={[styles.monthButton, isCurrentMonth && styles.monthButtonDisabled]}>
@@ -241,9 +270,20 @@ export default function BalanceScreen() {
           onCategoryChange={setCategory}
         />
 
+        {/* Поиск по ленте: по категории, комментарию и сумме. */}
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('balance.search')}
+          placeholderTextColor={palette.textMuted}
+          style={styles.search}
+          returnKeyType="search"
+        />
+
         {groups.length > 0 ? (
           <OperationsList
             groups={groups}
+            language={language}
             onDelete={handleDelete}
             onPress={(operation) =>
               router.push(
@@ -255,11 +295,19 @@ export default function BalanceScreen() {
           />
         ) : (
           <EmptyState
-            title={hasAnyOperations ? 'За этот месяц пусто' : 'Операций пока нет'}
+            title={
+              query.trim()
+                ? t('balance.emptySearchTitle')
+                : hasAnyOperations
+                  ? t('balance.emptyMonthTitle')
+                  : t('balance.emptyAllTitle')
+            }
             description={
-              hasAnyOperations
-                ? 'Выберите другой месяц или снимите фильтр по категории.'
-                : 'Добавьте первый доход или расход — баланс и отчёты наполнятся сами.'
+              query.trim()
+                ? t('balance.emptySearchText')
+                : hasAnyOperations
+                  ? t('balance.emptyMonthText')
+                  : t('balance.emptyAllText')
             }
           />
         )}
@@ -276,7 +324,9 @@ export default function BalanceScreen() {
             { backgroundColor: palette.accent },
             pressed && styles.addButtonPressed,
           ]}>
-          <Text style={[styles.addButtonText, { color: palette.card }]}>+ Расход</Text>
+          <Text style={[styles.addButtonText, { color: palette.card }]}>
+            {t('balance.addExpense')}
+          </Text>
         </Pressable>
 
         <Pressable
@@ -287,7 +337,9 @@ export default function BalanceScreen() {
             { backgroundColor: palette.successSoft },
             pressed && styles.addButtonPressed,
           ]}>
-          <Text style={[styles.addButtonText, { color: palette.success }]}>+ Доход</Text>
+          <Text style={[styles.addButtonText, { color: palette.success }]}>
+            {t('balance.addIncome')}
+          </Text>
         </Pressable>
       </View>
 
@@ -303,25 +355,49 @@ export default function BalanceScreen() {
 
       <ConfirmDialog
         visible={pendingDelete !== null}
-        title={pendingDelete?.kind === 'income' ? 'Удалить доход?' : 'Удалить расход?'}
+        title={
+          pendingDelete?.kind === 'income'
+            ? t('balance.deleteIncomeTitle')
+            : t('balance.deleteExpenseTitle')
+        }
         message={
           pendingDelete
-            ? `${pendingDelete.title} на ${formatMoney(pendingDelete.amount, currency)}. Запись исчезнет из баланса и из отчётов.`
+            ? t('balance.deleteText', {
+                title: pendingDelete.title,
+                amount: formatMoney(pendingDelete.amount, currency, language),
+              })
             : ''
         }
-        confirmLabel="Удалить"
-        cancelLabel="Оставить"
+        confirmLabel={t('balance.deleteConfirm')}
+        cancelLabel={t('balance.deleteKeep')}
         destructive
         onConfirm={() => {
           if (pendingDelete) performDelete(pendingDelete);
         }}
         onCancel={() => setPendingDelete(null)}
       />
+
+      <MessageDialog
+        visible={error !== null}
+        title={error?.title ?? ''}
+        message={error?.message ?? ''}
+        onClose={() => setError(null)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  search: {
+    height: 46,
+    paddingHorizontal: 14,
+    borderRadius: radii.button,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
+    color: palette.text,
+    fontSize: 14,
+  },
   safeArea: {
     flex: 1,
     backgroundColor: palette.background,

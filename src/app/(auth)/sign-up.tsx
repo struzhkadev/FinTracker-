@@ -15,6 +15,7 @@ import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { signUpWithEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
+import { goBackOrHome } from '@/lib/navigation';
 import { useTranslation } from '@/i18n';
 import { spacing, useTheme } from '@/theme';
 
@@ -75,7 +76,7 @@ export default function SignUpScreen() {
           <Pressable
             accessibilityRole="button"
             disabled={isSubmitting}
-            onPress={() => router.back()}
+            onPress={() => goBackOrHome(router)}
             style={styles.back}>
             <Text style={[styles.link, { color: theme.primary }]}>{t('common.back')}</Text>
           </Pressable>
@@ -154,7 +155,7 @@ export default function SignUpScreen() {
             <Pressable
               accessibilityRole="button"
               disabled={isSubmitting}
-              onPress={() => router.back()}>
+              onPress={() => goBackOrHome(router)}>
               <Text style={[styles.link, { color: theme.primary }]}>{t('signUp.signIn')}</Text>
             </Pressable>
           </View>

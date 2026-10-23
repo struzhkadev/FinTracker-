@@ -1,5 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useTranslation } from '@/i18n';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 type ConfirmDialogProps = {
@@ -25,18 +26,20 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel,
-  cancelLabel = 'Отмена',
+  cancelLabel,
   destructive = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { t } = useTranslation();
+
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Закрыть"
+          accessibilityLabel={t('common.close')}
           onPress={onCancel}
         />
 
@@ -49,7 +52,7 @@ export function ConfirmDialog({
               accessibilityRole="button"
               onPress={onCancel}
               style={({ pressed }) => [styles.button, styles.cancel, pressed && styles.pressed]}>
-              <Text style={styles.cancelLabel}>{cancelLabel}</Text>
+              <Text style={styles.cancelLabel}>{cancelLabel ?? t('common.cancel')}</Text>
             </Pressable>
 
             <Pressable

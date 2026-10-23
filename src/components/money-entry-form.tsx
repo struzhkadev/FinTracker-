@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,8 +14,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSheet } from '@/components/calendar-sheet';
-import { formatAmount, formatDayAndMonth, parseMoney } from '@/lib/format';
-import { useTranslation } from '@/i18n';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { toUserMessage } from '@/lib/errors';
+import { presetLabel, useTranslation } from '@/i18n';
+import { formatAmount, formatDayAndMonth, parseMoney, toCents } from '@/lib/format';
+import { LIMITS } from '@/lib/limits';
+import { goBackOrHome } from '@/lib/navigation';
+import { reportSyncError } from '@/store/sync-error-store';
+import { showToast } from '@/store/toast-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 /**
@@ -31,6 +37,8 @@ export type MoneyEntryCategory = {
   id: string;
   name: string;
   icon: string;
+  /** Ключ перевода пресета; null или undefined — категория пользователя. */
+  presetKey?: string | null;
 };
 
 export type MoneyEntryValue = {
@@ -40,6 +48,7 @@ export type MoneyEntryValue = {
   categoryIcon: string;
   comment: string;
   date: Date;
+  presetKey?: string | null;
 };
 
 type MoneyEntryFormProps = {
@@ -63,6 +72,16 @@ type MoneyEntryFormProps = {
    * можно внести, даже если в онбординге категории пропустили.
    */
   allowCategorySetup?: boolean;
+  /**
+   * Категория, которую предлагаем сразу — из последней такой операции.
+   * Люди тратят на одно и то же, и выбирать категорию каждый раз незачем.
+   */
+  defaultCategoryId?: string | null;
+  /**
+   * Категории ещё загружаются. Без этого флага первые кадры показывали
+   * «Категорий нет» — и пользователь уходил заводить уже существующую.
+   */
+  isLoadingCategories?: boolean;
   /**
    * Заполнить форму существующей записью — это режим правки. Экраны правки
    * открываются по id и передают сюда то, что прочитали из базы.
@@ -107,6 +126,8 @@ export function MoneyEntryForm({
   onAccentColor,
   allowCustomCategory = false,
   allowCategorySetup = false,
+  defaultCategoryId,
+  isLoadingCategories = false,
   initialValue,
   onSubmit,
 }: MoneyEntryFormProps) {
@@ -114,9 +135,11 @@ export function MoneyEntryForm({
   const { t, language } = useTranslation();
 
   const [amount, setAmount] = useState(() =>
-    initialValue ? formatAmount(initialValue.amount, language) : '',
+    initialValue ? formatAmount(initialValue.amount) : '',
   );
-  const [categoryId, setCategoryId] = useState<string | null>(initialValue?.categoryId ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(
+    initialValue?.categoryId ?? defaultCategoryId ?? null,
+  );
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [comment, setComment] = useState(initialValue?.comment ?? '');
@@ -126,19 +149,53 @@ export function MoneyEntryForm({
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Замок от двойного нажатия. `useState` здесь не годится: оба нажатия
+   * приходят в один тик, и `isSaving` не успевает стать `true`.
+   */
+  const isSubmitting = useRef(false);
 
   const parsedAmount = parseMoney(amount);
   const customCategory = useMemo(() => {
     const name = customCategoryName.trim();
     if (!isCustomCategory || !name) return null;
 
-    return { id: CUSTOM_CATEGORY_ID, name, icon: CUSTOM_CATEGORY_ICON };
+    return { id: CUSTOM_CATEGORY_ID, name, icon: CUSTOM_CATEGORY_ICON, presetKey: null };
   }, [isCustomCategory, customCategoryName]);
+  /**
+   * Категория из самой записи — на случай, когда её уже нет в списке: удалили,
+   * это списание подписки (`categoryId: 'subscriptions'`) или старый ключ дохода
+   * (`salary`). Раньше в таких случаях ни один чип не выбирался, а «Сохранить»
+   * оставалась неактивной без единого объяснения.
+   */
+  const historicalCategory = useMemo<MoneyEntryCategory | null>(() => {
+    const name = initialValue?.categoryName.trim();
+    if (!initialValue || !name) return null;
+    return {
+      id: initialValue.categoryId,
+      name,
+      icon: initialValue.categoryIcon,
+      presetKey: initialValue.presetKey ?? null,
+    };
+  }, [initialValue]);
+
+  /** Список для показа: историческая категория сверху, если её нет в обычном. */
+  const categoryOptions = useMemo(() => {
+    if (!historicalCategory) return categories;
+    if (categories.some((category) => category.id === historicalCategory.id)) return categories;
+    return [historicalCategory, ...categories];
+  }, [categories, historicalCategory]);
+
   const selectedCategory = useMemo(
-    () => customCategory ?? categories.find((category) => category.id === categoryId) ?? null,
-    [categories, categoryId, customCategory],
+    () =>
+      customCategory ??
+      categories.find((category) => category.id === categoryId) ??
+      (categoryId === historicalCategory?.id ? historicalCategory : null),
+    [categories, categoryId, customCategory, historicalCategory],
   );
   const canSave = parsedAmount !== null && selectedCategory !== null && !isSaving;
+  /** Спрашиваем подтверждение выхода, если в форме что-то введено. */
+  const [isConfirmingExit, setIsConfirmingExit] = useState(false);
 
   const selectedDate = useMemo(() => {
     if (customDate) return customDate;
@@ -149,28 +206,111 @@ export function MoneyEntryForm({
     return new Date(today.getFullYear(), today.getMonth(), today.getDate() - option.daysAgo, 12);
   }, [customDate, dateKey]);
 
-  async function handleSave() {
-    if (!canSave || parsedAmount === null || !selectedCategory) return;
+  /**
+   * Есть ли в форме несохранённое.
+   *
+   * Для новой записи — любое заполненное поле. В режиме правки сравниваем с
+   * исходными значениями: открыл запись, ничего не менял, «Назад» — закрывается
+   * сразу, без лишнего вопроса.
+   */
+  const hasInput = useMemo(() => {
+    if (!initialValue) {
+      return parsedAmount !== null || selectedCategory !== null || comment.trim().length > 0;
+    }
 
+    const isSameDay = (left: Date, right: Date): boolean =>
+      left.getFullYear() === right.getFullYear() &&
+      left.getMonth() === right.getMonth() &&
+      left.getDate() === right.getDate();
+
+    const amountChanged =
+      parsedAmount !== null && toCents(parsedAmount) !== toCents(initialValue.amount);
+
+    return (
+      amountChanged ||
+      (selectedCategory?.id ?? null) !== initialValue.categoryId ||
+      comment.trim() !== initialValue.comment.trim() ||
+      !isSameDay(selectedDate, initialValue.date)
+    );
+  }, [initialValue, parsedAmount, selectedCategory, comment, selectedDate]);
+
+  function requestExit() {
+    if (hasInput) {
+      setIsConfirmingExit(true);
+      return;
+    }
+
+    goBackOrHome(router);
+  }
+
+  // Системная «Назад» тоже не должна молча стирать введённое.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!hasInput) return false;
+      setIsConfirmingExit(true);
+      return true;
+    });
+
+    return () => subscription.remove();
+  }, [hasInput]);
+
+  /**
+   * Почему сохранить нельзя. Проверки повторяют правила Firestore: без них
+   * запись уходит на сервер, отбивается и откатывается уже после закрытия формы.
+   */
+  function validationMessage(amountValue: number, category: MoneyEntryCategory): string | null {
+    if (amountValue > LIMITS.moneyAmount) {
+      return t('entry.errorAmountTooBig', {
+        amount: formatAmount(LIMITS.moneyAmount, language),
+      });
+    }
+    if (category.name.length > LIMITS.categoryName) {
+      return t('entry.errorCategoryTooLong', { limit: LIMITS.categoryName });
+    }
+    return null;
+  }
+
+  function handleSave() {
+    if (isSubmitting.current || parsedAmount === null || !selectedCategory) return;
+
+    const problem = validationMessage(parsedAmount, selectedCategory);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+
+    isSubmitting.current = true;
     setIsSaving(true);
     setError(null);
-    try {
-      await onSubmit({
-        amount: parsedAmount,
-        categoryId: selectedCategory.id,
-        categoryName: selectedCategory.name,
-        categoryIcon: selectedCategory.icon,
-        comment,
-        date: selectedDate,
-      });
-    } catch (cause) {
-      // Firestore применяет запись локально, поэтому ошибку доступа видно
-      // только здесь — молчать о ней нельзя.
-      const message = cause instanceof Error ? cause.message : t('common.saveError');
-      setError(message);
-      Alert.alert(t('common.saveErrorTitle'), message);
-      setIsSaving(false);
-    }
+
+    // Не ждём ответа сервера. Firestore завершает промис setDoc только после
+    // подтверждения: без сети запись остаётся в локальной очереди, промис не
+    // завершается — и окно висело бы на «Сохраняем…» вечно. Запись уже
+    // применена локально, поэтому закрываем форму сразу.
+    //
+    // Ошибку показываем через общий канал, а не локальным диалогом: к моменту
+    // отказа (например, `permission-denied` от правил) форма уже размонтирована,
+    // и `setState` в неё не сработал бы — запись исчезла бы молча.
+    void onSubmit({
+      amount: toCents(parsedAmount),
+      categoryId: selectedCategory.id,
+      categoryName: selectedCategory.name,
+      categoryIcon: selectedCategory.icon,
+      presetKey: selectedCategory.presetKey ?? null,
+      comment,
+      date: selectedDate,
+    }).catch((cause: unknown) => {
+      reportSyncError(toUserMessage(cause, t('common.saveError')));
+    });
+
+    // Подтверждение: форма закрывается сразу, и без него человек не понимает,
+    // что запись прошла. Показываем сумму — так видно, что сохранилось именно
+    // то, что он ввёл.
+    showToast(
+      t('home.recorded', { amount: formatAmount(toCents(parsedAmount), language) }),
+    );
+
+    goBackOrHome(router);
   }
 
   return (
@@ -179,7 +319,10 @@ export function MoneyEntryForm({
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={requestExit}
+            style={styles.back}>
             <Text style={[styles.backText, { color: accentColor }]}>{t('common.back')}</Text>
           </Pressable>
           <Text style={styles.title}>{title}</Text>
@@ -205,9 +348,11 @@ export function MoneyEntryForm({
           <View style={styles.card}>
             <Text style={styles.label}>{categoryLabel}</Text>
 
-            {categories.length > 0 ? (
+            {isLoadingCategories && categories.length === 0 ? (
+              <Text style={styles.hint}>{t('entry.loadingCategories')}</Text>
+            ) : categoryOptions.length > 0 ? (
               <View style={styles.chips}>
-                {categories.map((category) => {
+                {categoryOptions.map((category) => {
                   const selected = !isCustomCategory && category.id === categoryId;
                   return (
                     <Pressable
@@ -228,7 +373,7 @@ export function MoneyEntryForm({
                           styles.chipText,
                           selected && { color: onAccentColor },
                         ]}>
-                        {category.icon} {category.name}
+                        {category.icon} {presetLabel(category.presetKey, category.name, t)}
                       </Text>
                     </Pressable>
                   );
@@ -289,6 +434,7 @@ export function MoneyEntryForm({
               placeholder={commentPlaceholder}
               placeholderTextColor={palette.textMuted}
               style={styles.input}
+              maxLength={LIMITS.comment}
               returnKeyType="done"
             />
           </View>
@@ -313,7 +459,7 @@ export function MoneyEntryForm({
                       selected && { backgroundColor: accentColor, borderColor: accentColor },
                     ]}>
                     <Text style={[styles.chipText, selected && { color: onAccentColor }]}>
-                        {t(option.labelKey)}
+                      {t(option.labelKey)}
                     </Text>
                   </Pressable>
                 );
@@ -332,8 +478,8 @@ export function MoneyEntryForm({
                 ]}>
                 <Text style={[styles.chipText, customDate !== null && { color: onAccentColor }]}>
                   {customDate
-                ? `📅 ${formatDayAndMonth(customDate, language)}`
-                : `📅 ${t('entry.otherDate')}`}
+                    ? `📅 ${formatDayAndMonth(customDate, language)}`
+                    : t('entry.otherDateChip')}
                 </Text>
               </Pressable>
             </View>
@@ -373,6 +519,20 @@ export function MoneyEntryForm({
           }}
         />
       ) : null}
+
+      <ConfirmDialog
+        visible={isConfirmingExit}
+        title={t('entry.exitTitle')}
+        message={t('entry.exitText')}
+        confirmLabel={t('entry.exitConfirm')}
+        cancelLabel={t('common.stay')}
+        destructive
+        onConfirm={() => {
+          setIsConfirmingExit(false);
+          goBackOrHome(router);
+        }}
+        onCancel={() => setIsConfirmingExit(false)}
+      />
     </SafeAreaView>
   );
 }

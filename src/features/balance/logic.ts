@@ -12,6 +12,7 @@ import type { Expense, ExpenseSource } from '@/features/expenses/types';
 import type { Category } from '@/features/finance/model';
 import type { Income } from '@/features/incomes/types';
 import { presetLabel, type TranslationKey } from '@/i18n';
+import { toCents } from '@/lib/format';
 
 export type OperationKind = 'income' | 'expense';
 
@@ -34,6 +35,8 @@ export type Operation = {
   categoryKey: string | null;
   /** Запись создал график подписки, а не человек; null у дохода. */
   source: ExpenseSource | null;
+  /** Запись ещё не подтверждена сервером — ждёт отправки. */
+  pending: boolean;
 };
 
 export type DayGroup = {
@@ -72,6 +75,7 @@ function fromExpense(expense: Expense): Operation {
     categoryId: expense.categoryId,
     categoryKey: null,
     source: expense.source,
+    pending: expense.pending,
   };
 }
 
@@ -88,6 +92,7 @@ function fromIncome(income: Income): Operation {
     categoryId: null,
     categoryKey: income.categoryKey,
     source: null,
+    pending: income.pending,
   };
 }
 
@@ -166,7 +171,9 @@ export function liveBalance(
   const incomeTotal = incomes.reduce((sum, item) => sum + item.amount, 0);
   const expenseTotal = expenses.reduce((sum, item) => sum + item.amount, 0);
 
-  return (startingBalance ?? 0) + incomeTotal - expenseTotal;
+  // Округление до копеек: суммы хранятся как float, и без него остаток мог
+  // стать «−0,00 BYN» из-за накопленной погрешности.
+  return toCents((startingBalance ?? 0) + incomeTotal - expenseTotal);
 }
 
 /** Категории, которые реально встречаются в ленте — из них собираем фильтр. */
@@ -188,15 +195,35 @@ export function categoryOptions(operations: Operation[]): CategoryOption[] {
   return [...options.values()].sort((left, right) => left.title.localeCompare(right.title, 'ru'));
 }
 
-/** Фильтр ленты: по направлению операции и по категории. */
+/**
+ * Фильтр ленты: направление, категория и поиск по названию, комментарию и сумме.
+ *
+ * Поиск идёт по уже загруженному списку, без запросов к базе: быстро и работает
+ * офлайн. Ищем по цифрам тоже — «55» находит трату на 55,00.
+ */
 export function filterOperations(
   operations: Operation[],
   kind: FilterKind,
   category: string | null,
+  query = '',
 ): Operation[] {
+  const needle = query.trim().toLowerCase().replace('.', ',');
+
   return operations.filter((operation) => {
     if (kind !== 'all' && operation.kind !== kind) return false;
     if (category && categoryKey(operation.kind, operation.title) !== category) return false;
-    return true;
+    if (!needle) return true;
+
+    // Сумма в двух видах: «55,50» и «55,5». Иначе запрос «55,50» не находил
+    // запись на 55,5, хотя человек видит её на экране именно так.
+    const amountExact = operation.amount.toFixed(2).replace('.', ',');
+    const amountShort = String(operation.amount).replace('.', ',');
+
+    return (
+      operation.title.toLowerCase().includes(needle) ||
+      operation.comment.toLowerCase().includes(needle) ||
+      amountExact.includes(needle) ||
+      amountShort.includes(needle)
+    );
   });
 }

@@ -25,6 +25,14 @@ const CODE_TO_KEY: Record<string, TranslationKey> = {
   'operation-not-allowed': 'errors.providerDisabled',
   'requires-recent-login': 'errors.recentLogin',
   'internal-error': 'errors.internal',
+  // Самая частая ошибка при входе через Google на адрес, занятый паролем.
+  'account-exists-with-different-credential': 'errors.accountExists',
+  'credential-already-in-use': 'errors.credentialInUse',
+  'email-change-needs-verification': 'errors.emailChangeNeedsVerification',
+  'play-services-not-available': 'errors.playServicesMissing',
+  'provider-already-linked': 'errors.providerAlreadyLinked',
+  'no-current-user': 'errors.noCurrentUser',
+  'cancelled': 'errors.cancelled',
 };
 
 /** Язык по умолчанию — русский: непереведённые экраны пока не передают свой. */

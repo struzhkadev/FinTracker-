@@ -11,20 +11,20 @@ import {
 } from 'react-native';
 
 import { ActionDialog } from '@/components/action-dialog';
+import { HintCard } from '@/components/hint-card';
 import { ProgressBar } from '@/components/progress-bar';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { liveBalance, operationTitle, toOperations } from '@/features/balance/logic';
 import { buildMonthSummary } from '@/features/money/logic';
 import { isSameMonth } from '@/features/analytics/logic';
-import { subscribeToExpenses } from '@/features/expenses/repository';
+import { createExpense, subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
 import { daysUntil, formatIsoDate, type Category, type Goal } from '@/features/finance/model';
-import { subscribeToIncomes } from '@/features/incomes/repository';
+import { createIncome, subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
 import { FreeMoneySheet } from '@/features/home/components/free-money-sheet';
-import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
 import {
   SOON_THRESHOLD_DAYS,
   cardLabels,
@@ -39,11 +39,12 @@ import {
   type UserProfile,
 } from '@/features/user/user-document';
 import { presetLabel, useTranslation } from '@/i18n';
-import { formatAmount, formatDayAndMonth, formatDays, formatMoney, formatSignedMoney } from '@/lib/format';
+import { toUserMessage } from '@/lib/errors';
+import { formatAmount, formatDays, formatMoney, formatRelativeDay, formatSignedMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
+import { reportSyncError } from '@/store/sync-error-store';
+import { showToast } from '@/store/toast-store';
 import { radius, spacing, useTheme } from '@/theme';
-
-type SyncState = 'loading' | 'synced' | 'offline';
 
 /** Пункт блока «Требует внимания»: текст, иконка и куда ведёт. */
 type AttentionItem = {
@@ -71,7 +72,6 @@ export default function HomeScreen() {
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
-  const [syncState, setSyncState] = useState<SyncState>('loading');
   const [isFreeSheetOpen, setIsFreeSheetOpen] = useState(false);
   const [isRecordDialogOpen, setIsRecordDialogOpen] = useState(false);
 
@@ -88,11 +88,19 @@ export default function HomeScreen() {
     // Подписку на профиль запускаем сразу: Firestore отдаёт локальный кэш
     // мгновенно, поэтому главная не должна ждать сервер. Раньше здесь сначала
     // ждали ensureUserDocument, и при недоступной сети экран висел на загрузке.
-    const unsubscribe = subscribeToUserProfile(currentUser.uid, (snapshot) => {
-      setProfile(snapshot.profile);
-      setHasLoadedProfile(true);
-      setSyncState(snapshot.profile ? (snapshot.fromCache ? 'offline' : 'synced') : 'loading');
-    });
+    const unsubscribe = subscribeToUserProfile(
+      currentUser.uid,
+      (snapshot) => {
+        setProfile(snapshot.profile);
+        setHasLoadedProfile(true);
+      },
+      (error: unknown) => {
+        // Без ошибки этот экран висел на индикаторе вечно: первый снимок
+        // профиля — единственное, что снимает загрузку.
+        setHasLoadedProfile(true);
+        reportSyncError(toUserMessage(error, t('home.profileFailed')));
+      },
+    );
 
     // Документ создаём параллельно и показ не блокируем: на первом входе без
     // сети данные всё равно возьмём из Firebase Auth.
@@ -101,7 +109,7 @@ export default function HomeScreen() {
     });
 
     return unsubscribe;
-  }, [user]);
+  }, [user, t]);
 
   useEffect(() => {
     if (!uid) return;
@@ -162,6 +170,20 @@ export default function HomeScreen() {
     [expenses, incomes],
   );
 
+  /**
+   * Последняя операция — для «как в последний раз».
+   *
+   * Списания подписок пропускаем: их нельзя «повторить» вручную, они приходят
+   * из графика подписок и живут со служебной категорией.
+   */
+  const latestOperation = useMemo(() => {
+    const repeatable = toOperations(
+      expenses.filter((item) => item.source !== 'subscription'),
+      incomes,
+    );
+    return repeatable[0] ?? null;
+  }, [expenses, incomes]);
+
   // Отложенное в целях — деньги уже распределённые, поэтому из «свободных» их
   // вычитаем. Считаем только цели в валюте профиля: разные валюты не сложить.
   const goalsSaved = useMemo(
@@ -175,7 +197,9 @@ export default function HomeScreen() {
 
     return subscriptions
       .filter((item) => !item.isCancelled && !item.isPaused)
-      .filter((item) => item.nextPaymentAt > now && item.nextPaymentAt <= monthEnd)
+      // Просроченные тоже считаем: планировщик спишет их при первом удобном
+      // случае, а раньше они не попадали ни в списания, ни в «ещё спишут».
+      .filter((item) => item.nextPaymentAt <= monthEnd)
       .reduce((sum, item) => sum + (item.isTrial ? 0 : item.price), 0);
   }, [subscriptions, now]);
 
@@ -305,6 +329,51 @@ export default function HomeScreen() {
     setIsRecordDialogOpen(true);
   }
 
+  /**
+   * «Как в последний раз»: копия последней операции на сегодня.
+   *
+   * Люди записывают одно и то же — кофе, проезд, продукты. Повтор в один тап
+   * экономит три-четыре нажатия и не требует искать категорию заново.
+   */
+  function repeatLast() {
+    setIsRecordDialogOpen(false);
+    if (!uid || !latestOperation) return;
+
+    const amount = latestOperation.amount;
+
+    if (latestOperation.kind === 'expense') {
+      const source = expenses.find((item) => item.id === latestOperation.id);
+      if (!source) return;
+
+      void createExpense(uid, {
+        amount,
+        categoryId: source.categoryId,
+        categoryName: source.categoryName,
+        categoryIcon: source.categoryIcon,
+        comment: source.comment,
+        spentAt: new Date(),
+      }).catch((cause: unknown) => {
+        reportSyncError(toUserMessage(cause, t('home.repeatFailedExpense')));
+      });
+    } else {
+      const source = incomes.find((item) => item.id === latestOperation.id);
+      if (!source) return;
+
+      void createIncome(uid, {
+        amount,
+        categoryKey: source.categoryKey,
+        categoryName: source.categoryName,
+        categoryIcon: source.categoryIcon,
+        comment: source.comment,
+        receivedAt: new Date(),
+      }).catch((cause: unknown) => {
+        reportSyncError(toUserMessage(cause, t('home.repeatFailedIncome')));
+      });
+    }
+
+    showToast(t('home.recorded', { amount: formatAmount(amount, language) }));
+  }
+
   const goal = goals[0] ?? null;
 
   // Человеческая строка вместо ряда цифр: подробности — в шторке по тапу.
@@ -330,19 +399,6 @@ export default function HomeScreen() {
     [subscriptions],
   );
 
-  const syncLabel =
-    syncState === 'loading'
-      ? t('home.sync.loading')
-      : syncState === 'synced'
-        ? t('home.sync.synced')
-        : t('home.sync.offline');
-  const syncColor =
-    syncState === 'synced'
-      ? theme.success
-      : syncState === 'offline'
-        ? theme.primary
-        : theme.textMuted;
-
   // Пока не пришёл ни один снимок профиля, показывать нечего: иначе на секунду
   // мелькнёт дашборд, а поверх него появится онбординг.
   if (!hasLoadedProfile) {
@@ -352,8 +408,6 @@ export default function HomeScreen() {
       </Screen>
     );
   }
-
-  const needsOnboarding = !profile?.onboardingCompleted;
 
   return (
     <View style={styles.root}>
@@ -439,7 +493,19 @@ export default function HomeScreen() {
             </Section>
           ) : null}
 
-          {/* Скоро списания: две ближайшие строки и переход в раздел. */}
+          {/* Скоро списания: две ближайшие строки и переход в раздел. Если
+              подписок нет — подсказка, иначе блок исчезал бы молча. */}
+          {upcomingPayments.length === 0 ? (
+            <Section title={t('home.upcoming')}>
+              <HintCard
+                icon="💳"
+                text={t('home.upcomingEmpty')}
+                actionLabel={t('home.upcomingEmptyAction')}
+                onPress={() => router.push('/subscriptions')}
+              />
+            </Section>
+          ) : null}
+
           {upcomingPayments.length > 0 ? (
             <Section title={t('home.upcoming')}>
               <View style={styles.list}>
@@ -537,19 +603,28 @@ export default function HomeScreen() {
                 </Pressable>
               </>
             ) : (
-              <Pressable
-                accessibilityRole="button"
+              <HintCard
+                icon="🎯"
+                text={t('home.goalsEmptyHint')}
+                actionLabel={t('home.goalsEmptyAction')}
                 onPress={() => router.push('/goals')}
-                style={styles.sectionLink}>
-                <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
-                  {t('home.goalsCreate')}
-                </Text>
-              </Pressable>
+              />
             )}
           </Section>
 
-          {/* Последние операции: короткая лента и переход на Баланс. Заглушек
-              на дашборде нет — если записей не было, блок не показывается. */}
+          {/* Последние операции: короткая лента и переход на Баланс. Если
+              записей нет — подсказка с первым действием вместо пустоты. */}
+          {recentOperations.length === 0 ? (
+            <Section title={t('home.operations')}>
+              <HintCard
+                icon="🧾"
+                text={t('home.operationsEmpty')}
+                actionLabel={t('home.operationsEmptyAction')}
+                onPress={askWhatToRecord}
+              />
+            </Section>
+          ) : null}
+
           {recentOperations.length > 0 ? (
             <Section title={t('home.operations')}>
               <View style={styles.list}>
@@ -570,7 +645,7 @@ export default function HomeScreen() {
                         {operationTitle(operation, categories, t)}
                       </Text>
                       <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                        {formatDayAndMonth(operation.date, language)}
+                        {formatRelativeDay(operation.date, language)}
                       </Text>
                     </View>
 
@@ -583,6 +658,7 @@ export default function HomeScreen() {
                         operation.kind === 'income' ? operation.amount : -operation.amount,
                         language,
                       )}
+                      {operation.pending ? ' ⏳' : ''}
                     </Text>
                   </Pressable>
                 ))}
@@ -598,13 +674,6 @@ export default function HomeScreen() {
               </Pressable>
             </Section>
           ) : null}
-
-          {/* Состояние синхронизации — служебная деталь, одной строкой. Выход из
-              аккаунта живёт в Профиле. */}
-          <View style={styles.syncRow}>
-            <View style={[styles.syncDot, { backgroundColor: syncColor }]} />
-            <Text style={[styles.syncText, { color: theme.textMuted }]}>{syncLabel}</Text>
-          </View>
         </ScrollView>
       </Screen>
 
@@ -626,13 +695,22 @@ export default function HomeScreen() {
         actions={[
           { key: 'expense', label: t('home.expense'), onPress: () => router.push('/add-expense') },
           { key: 'income', label: t('home.income'), onPress: () => router.push('/add-income') },
+          // Быстрый повтор: чаще всего записывают то же, что и в прошлый раз.
+          ...(latestOperation
+            ? [
+                {
+                  key: 'repeat',
+                  label: t('home.repeatLast', {
+                    amount: formatAmount(latestOperation.amount, language),
+                    title: operationTitle(latestOperation, categories, t),
+                  }),
+                  onPress: repeatLast,
+                },
+              ]
+            : []),
         ]}
         onClose={() => setIsRecordDialogOpen(false)}
       />
-
-      {/* Онбординг показывается поверх дашборда, пока в профиле не отмечено,
-          что пользователь его прошёл. */}
-      {needsOnboarding && uid ? <OnboardingFlow uid={uid} /> : null}
     </View>
   );
 }

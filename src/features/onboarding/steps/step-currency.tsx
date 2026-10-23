@@ -17,8 +17,8 @@ export function StepCurrency({ value, onChange }: StepCurrencyProps) {
 
   return (
     <StepShell
-      title="Валюта"
-      subtitle="В ней будут отображаться все суммы. Позже можно сменить в настройках.">
+      title={t('onboarding.currency.title')}
+      subtitle={t('onboarding.currency.subtitle')}>
       <View style={styles.list}>
         {CURRENCIES.map((currency) => {
           const selected = currency.code === value;

@@ -13,7 +13,8 @@ import {
 
 import { addMonths } from '@/features/finance/model';
 import { useTranslation } from '@/i18n';
-import { formatDays, formatFullDate, formatMoney } from '@/lib/format';
+import { formatDays, formatFullDate, formatMoney, toCents } from '@/lib/format';
+import { LIMITS } from '@/lib/limits';
 
 import { CATEGORY_LABELS, SUBSCRIPTION_CATEGORIES } from '../logic';
 import { palette, radii, softShadow } from '../palette';
@@ -94,7 +95,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
   function pickService(picked: CatalogService) {
     setService(picked);
     setName(picked.name);
-    setPlan(picked.plan);
+    setPlan(picked.planKey ? t(picked.planKey) : picked.plan);
     setCategory(picked.category);
     setPriceText(String(picked.price).replace('.', ','));
     setPeriod(picked.period);
@@ -118,8 +119,18 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
     setStep('form');
   }
 
-  function parsePrice(value: string): number {
-    return Number.parseFloat(value.replace(',', '.').replace(/\s/g, ''));
+  /**
+   * Разбор цены: ровно одно число, точка или запятая как разделитель.
+   *
+   * `Number.parseFloat` здесь не годится: на «1.234,56» он молча возвращал 1.234,
+   * то есть цена занижалась в 1000 раз без единой ошибки.
+   */
+  function parsePrice(value: string): number | null {
+    const normalized = value.replace(/\s/g, '').replace(',', '.');
+    if (!normalized || !/^\d+(\.\d+)?$/.test(normalized)) return null;
+
+    const price = Number(normalized);
+    return Number.isFinite(price) ? price : null;
   }
 
   async function submit() {
@@ -130,8 +141,20 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
       setError(t('subscriptions.add.errorName'));
       return;
     }
-    if (!Number.isFinite(price) || price < 0) {
+    if (trimmedName.length > LIMITS.subscriptionName) {
+      setError(t('subscriptions.add.errorNameTooLong', { limit: LIMITS.subscriptionName }));
+      return;
+    }
+    if (price === null || price < 0) {
       setError(t('subscriptions.add.errorPrice'));
+      return;
+    }
+    if (price > LIMITS.subscriptionPrice) {
+      setError(
+        t('subscriptions.add.errorPriceTooBig', {
+          amount: formatMoney(LIMITS.subscriptionPrice, 'BYN', language),
+        }),
+      );
       return;
     }
 
@@ -143,7 +166,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
         name: trimmedName,
         category,
         plan: plan.trim(),
-        price,
+        price: toCents(price),
         period,
         color: service?.color ?? CATEGORY_COLORS[category],
         badge: badgeFromName(trimmedName),
@@ -303,6 +326,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     onChangeText={setName}
                     placeholder={t('subscriptions.add.namePlaceholder')}
                     placeholderTextColor={palette.textMuted}
+                    maxLength={LIMITS.subscriptionName}
                     style={styles.input}
                   />
                 </Field>
@@ -344,6 +368,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                       placeholder={t('subscriptions.add.pricePlaceholder')}
                       placeholderTextColor={palette.textMuted}
                       keyboardType="decimal-pad"
+                      maxLength={12}
                       style={[styles.input, styles.rowInput]}
                     />
                     <View style={styles.segmented}>
@@ -448,16 +473,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       {children}
     </View>
   );
-}
-
-/** «1 день», «2 дня», «12 дней» — слово к числу дней. */
-function daysWord(count: number): string {
-  const lastTwo = count % 100;
-  const last = count % 10;
-  if (lastTwo >= 11 && lastTwo <= 14) return 'дней';
-  if (last === 1) return 'день';
-  if (last >= 2 && last <= 4) return 'дня';
-  return 'дней';
 }
 
 const styles = StyleSheet.create({

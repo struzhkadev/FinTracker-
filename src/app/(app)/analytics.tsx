@@ -1,15 +1,10 @@
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { HintCard } from '@/components/hint-card';
+import { MessageDialog } from '@/components/message-dialog';
 import { BAR_COLORS, BarList } from '@/features/analytics/components/bar-list';
 import { MonthBars } from '@/features/analytics/components/month-bars';
 import { PaymentsCalendar } from '@/features/analytics/components/payments-calendar';
@@ -56,6 +51,7 @@ const DYNAMIC_MONTHS = 6;
 export default function AnalyticsScreen() {
   const { t, plural, language } = useTranslation();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
+  const router = useRouter();
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
@@ -64,6 +60,8 @@ export default function AnalyticsScreen() {
   const [currency, setCurrency] = useState('BYN');
   const [income, setIncome] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
+  /** Текст ошибки выгрузки — показывается своим диалогом, а не системным. */
+  const [shareError, setShareError] = useState<string | null>(null);
   // Календарь листается отдельно от отчётов: списания нужно смотреть и вперёд,
   // а расходы в будущем месяце показывать нечего.
   const [calendarMonth, setCalendarMonth] = useState(() => startOfMonth(new Date()));
@@ -238,7 +236,7 @@ export default function AnalyticsScreen() {
         message: csv,
       });
     } catch {
-      Alert.alert(t('analytics.shareFailed'), t('analytics.shareFailedText'));
+      setShareError(t('analytics.shareFailedText'));
     }
   }, [monthExpenses, selectedMonth, currency, subscriptionsMonthly, t, language]);
 
@@ -344,9 +342,12 @@ export default function AnalyticsScreen() {
         </View>
 
         {expenses.length === 0 ? (
-          <View style={styles.notice}>
-            <Text style={styles.noticeText}>{t('analytics.notice')}</Text>
-          </View>
+          <HintCard
+            icon="📊"
+            text={t('analytics.notice')}
+            actionLabel={t('analytics.noticeAction')}
+            onPress={() => router.push('/add-expense')}
+          />
         ) : null}
 
         {/* 3. Подписки за месяц: оплаченное плюс предстоящее */}
@@ -569,6 +570,13 @@ export default function AnalyticsScreen() {
           </Pressable>
         </SectionCard>
       </ScrollView>
+
+      <MessageDialog
+        visible={shareError !== null}
+        title={t('analytics.shareFailed')}
+        message={shareError ?? ''}
+        onClose={() => setShareError(null)}
+      />
     </SafeAreaView>
   );
 }

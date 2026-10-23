@@ -13,7 +13,10 @@ import {
 } from '@react-native-firebase/firestore';
 import type { User } from '@react-native-firebase/auth';
 
+import { translateNow } from '@/i18n';
+import { toUserMessage } from '@/lib/errors';
 import { db } from '@/lib/firebase';
+import { reportSyncError } from '@/store/sync-error-store';
 
 export const USERS_COLLECTION = 'users';
 
@@ -34,6 +37,14 @@ export type UserProfile = {
    */
   currentBalance: number | null;
   onboardingCompleted: boolean;
+  /**
+   * Один переключатель на все напоминания — не набор категорий.
+   *
+   * Раздельные галочки по типам создавали видимость контроля: человек выключал
+   * «об аналитике» и всё равно получал сводку, потому что она тоже аналитика.
+   * Сейчас либо напоминания есть, либо их нет целиком.
+   */
+  notificationsEnabled: boolean;
   createdAt: unknown;
 };
 
@@ -58,6 +69,9 @@ function toProfile(uid: string, data: Record<string, unknown> | undefined): User
     monthlyIncome: toNullableNumber(data.monthlyIncome),
     currentBalance: toNullableNumber(data.currentBalance),
     onboardingCompleted: (data.onboardingCompleted as boolean) ?? false,
+    // По умолчанию выключено: просить разрешение и слать уведомления без
+    // явного согласия нельзя.
+    notificationsEnabled: (data.notificationsEnabled as boolean) ?? false,
     createdAt: data.createdAt,
   };
 }
@@ -65,20 +79,38 @@ function toProfile(uid: string, data: Record<string, unknown> | undefined): User
 /** Создаёт документ при первом входе. Повторные входы ничего не меняют. */
 export async function ensureUserDocument(user: User): Promise<void> {
   const ref = doc(db, USERS_COLLECTION, user.uid);
-  const snapshot = await getDoc(ref);
+
+  // Чтение может не пройти без сети и без кэша. Тогда документ создастся
+  // при следующем запуске: писать вслепую нельзя — `setDoc` без merge
+  // перезапишет настройки, а merge с `createdAt` отобьётся правилом.
+  let snapshot;
+  try {
+    snapshot = await getDoc(ref);
+  } catch {
+    return;
+  }
   if (snapshot.exists()) return;
 
-  await setDoc(ref, {
-    uid: user.uid,
-    email: user.email,
-    displayName: user.displayName,
-    photoURL: user.photoURL,
-    currency: 'BYN',
-    monthlyIncome: null,
-    currentBalance: null,
-    onboardingCompleted: false,
-    createdAt: serverTimestamp(),
-  });
+  try {
+    await setDoc(
+      ref,
+      {
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        photoURL: user.photoURL,
+        currency: 'BYN',
+        monthlyIncome: null,
+        currentBalance: null,
+        onboardingCompleted: false,
+        createdAt: serverTimestamp(),
+      },
+      // merge: если документ успело создать другое устройство, не затираем его.
+      { merge: true },
+    );
+  } catch {
+    // Документ уже создан параллельно или нет прав: не роняем вход из-за этого.
+  }
 }
 
 /**
@@ -89,6 +121,7 @@ export async function ensureUserDocument(user: User): Promise<void> {
 export function subscribeToUserProfile(
   uid: string,
   listener: (snapshot: UserProfileSnapshot) => void,
+  onError?: (error: unknown) => void,
 ): () => void {
   return onSnapshot(
     doc(db, USERS_COLLECTION, uid),
@@ -103,6 +136,12 @@ export function subscribeToUserProfile(
         fromCache: snapshot.metadata.fromCache,
       });
     },
+    // Без обработчика ошибки экран висел на индикаторе загрузки вечно:
+    // главный экран ждёт именно этот первый снимок.
+    onError ??
+      ((error: unknown) => {
+        reportSyncError(toUserMessage(error, translateNow('errors.profileFailed')));
+      }),
   );
 }
 
@@ -124,4 +163,27 @@ export async function updateMoneySettings(
     { currentBalance: values.currentBalance, monthlyIncome: values.monthlyIncome },
     { merge: true },
   );
+}
+
+/** Единственный переключатель напоминаний: включены все или ни одного. */
+export async function updateNotificationSettings(
+  uid: string,
+  enabled: boolean,
+): Promise<void> {
+  await setDoc(
+    doc(db, USERS_COLLECTION, uid),
+    { notificationsEnabled: enabled },
+    { merge: true },
+  );
+}
+
+/**
+ * Смена валюты профиля.
+ *
+ * Меняется только формат отображения сумм: числа в записях остаются как есть,
+ * поэтому переключение не портит историю. Курсы не пересчитываем — это отдельная
+ * и не всегда желаемая операция.
+ */
+export async function updateCurrency(uid: string, currency: string): Promise<void> {
+  await setDoc(doc(db, USERS_COLLECTION, uid), { currency }, { merge: true });
 }

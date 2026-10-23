@@ -18,6 +18,7 @@ import type { ImageSourcePropType } from 'react-native';
 
 import chatgptGlyph from '@/assets/services/chatgpt.png';
 import spotifyGlyph from '@/assets/services/spotify.png';
+import type { TranslationKey } from '@/i18n';
 
 import type { BillingPeriod, SubscriptionCategory } from './types';
 
@@ -28,6 +29,8 @@ export type CatalogService = {
   category: SubscriptionCategory;
   /** Тариф по умолчанию — его можно поменять в форме. */
   plan: string;
+  /** Ключ перевода тарифа: подпись подставляется на языке интерфейса. */
+  planKey?: TranslationKey;
   /** Цена по умолчанию, чтобы не искать её вручную. */
   price: number;
   period: BillingPeriod;
@@ -45,6 +48,7 @@ export const SERVICE_CATALOG: readonly CatalogService[] = [
     name: 'Spotify Premium',
     category: 'entertainment',
     plan: 'Индивидуальный',
+    planKey: 'subscriptions.plan.individual',
     price: 9.99,
     period: 'month',
     color: '#1DB954',

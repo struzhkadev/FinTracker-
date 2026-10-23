@@ -24,6 +24,7 @@ import type { Income } from '@/features/incomes/types';
 import { activeInMonth } from '@/features/subscriptions/logic';
 import type { Subscription } from '@/features/subscriptions/types';
 import type { Language } from '@/i18n/types';
+import { toCents } from '@/lib/format';
 
 export type MonthSummary = {
   /** Фактические поступления за месяц. */
@@ -76,8 +77,10 @@ export function buildMonthSummary({
     subscriptionsCharged,
     subscriptionsPlanned,
     outcome: spent,
-    left: income - spent,
-    planDiff: plannedIncome === null ? null : income - plannedIncome,
+    // Округляем до копеек: 0,30 − (0,10 + 0,20) даёт −5.5e−17, и приложение
+    // показывало «перерасход 0,00 BYN».
+    left: toCents(income - spent),
+    planDiff: plannedIncome === null ? null : toCents(income - plannedIncome),
   };
 }
 

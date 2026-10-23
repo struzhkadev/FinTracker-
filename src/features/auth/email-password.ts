@@ -19,6 +19,7 @@ import {
   type User,
 } from '@react-native-firebase/auth';
 
+import { translateNow } from '@/i18n';
 import { auth } from '@/lib/firebase';
 
 /**
@@ -64,7 +65,7 @@ export async function signInWithEmail(email: string, password: string): Promise<
 export async function resendVerificationEmail(): Promise<void> {
   const current = auth.currentUser;
   if (!current) {
-    throw new Error('Сессия истекла. Войдите заново.');
+    throw new Error(translateNow('errors.noCurrentUser'));
   }
   await sendEmailVerification(current, actionCodeSettings());
 }

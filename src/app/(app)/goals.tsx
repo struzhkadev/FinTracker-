@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { MessageDialog } from '@/components/message-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { ProgressBar } from '@/components/progress-bar';
 import {
@@ -15,7 +17,9 @@ import {
 import { daysUntil, formatIsoDate, type Goal } from '@/features/finance/model';
 import { GoalSheet } from '@/features/goals/components/goal-sheet';
 import { subscribeToUserProfile } from '@/features/user/user-document';
+import { useTranslation } from '@/i18n';
 import { formatDays, formatMoney } from '@/lib/format';
+import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -34,6 +38,7 @@ type GoalFormInput = {
  */
 export default function GoalsScreen() {
   const router = useRouter();
+  const { t, language } = useTranslation();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -64,9 +69,14 @@ export default function GoalsScreen() {
     0,
   );
 
+  /** Ошибка сохранения — своим диалогом, а не системным окном. */
+  const [error, setError] = useState<{ title: string; message: string } | null>(null);
+  /** Цель, удаление которой подтверждаем. */
+  const [pendingDelete, setPendingDelete] = useState<Goal | null>(null);
+
   function reportFailure(cause: unknown, action: string) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    Alert.alert(`Не удалось ${action}`, message);
+    setError({ title: t('goals.failed', { action }), message });
   }
 
   function closeSheet() {
@@ -80,7 +90,7 @@ export default function GoalsScreen() {
     // Подтверждения сервера не ждём: офлайн запись уходит в локальную очередь,
     // а цель появляется в списке сразу — по локальному кэшу.
     void createGoal(uid, { ...input, currency }).catch((cause: unknown) =>
-      reportFailure(cause, 'сохранить цель'),
+      reportFailure(cause, t('goals.action.save')),
     );
     closeSheet();
   }
@@ -89,7 +99,7 @@ export default function GoalsScreen() {
     if (!uid || !selected) return;
 
     void updateGoal(uid, selected.id, input).catch((cause: unknown) =>
-      reportFailure(cause, 'изменить цель'),
+      reportFailure(cause, t('goals.action.update')),
     );
     closeSheet();
   }
@@ -100,7 +110,7 @@ export default function GoalsScreen() {
     // Итоговую сумму считаем здесь: правила Firestore требуют, чтобы
     // savedAmount был числом, поэтому increment не подходит.
     void depositToGoal(uid, selected.id, selected.savedAmount + amount).catch((cause: unknown) =>
-      reportFailure(cause, 'пополнить цель'),
+      reportFailure(cause, t('goals.action.deposit')),
     );
     closeSheet();
   }
@@ -108,31 +118,34 @@ export default function GoalsScreen() {
   function handleDelete() {
     if (!uid || !selected) return;
 
-    const target = selected;
-    Alert.alert('Удалить цель?', `«${target.title}» и её накопления исчезнут.`, [
-      { text: 'Оставить', style: 'cancel' },
-      {
-        text: 'Удалить',
-        style: 'destructive',
-        onPress: () => {
-          void deleteGoal(uid, target.id).catch((cause: unknown) =>
-            reportFailure(cause, 'удалить цель'),
-          );
-          closeSheet();
-        },
-      },
-    ]);
+    // Спрашиваем подтверждение своим окном: удаление необратимо.
+    setPendingDelete(selected);
+  }
+
+  function performDelete(goal: Goal) {
+    setPendingDelete(null);
+    if (!uid) return;
+
+    void deleteGoal(uid, goal.id).catch((cause: unknown) =>
+      reportFailure(cause, t('goals.action.delete')),
+    );
+    closeSheet();
   }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
-          <Text style={styles.backText}>← Назад</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => goBackOrHome(router)}
+          style={styles.back}>
+          <Text style={styles.backText}>{t('common.back')}</Text>
         </Pressable>
-        <Text style={styles.title}>Цели</Text>
+        <Text style={styles.title}>{t('goals.title')}</Text>
         {goals.length > 0 ? (
-          <Text style={styles.subtitle}>Отложено: {formatMoney(savedTotal, currency)}</Text>
+          <Text style={styles.subtitle}>
+            {t('goals.savedTotal', { amount: formatMoney(savedTotal, currency, language) })}
+          </Text>
         ) : null}
       </View>
 
@@ -147,7 +160,7 @@ export default function GoalsScreen() {
                 <Pressable
                   key={goal.id}
                   accessibilityRole="button"
-                  accessibilityLabel={`Открыть цель ${goal.title}`}
+                  accessibilityLabel={t('goals.openA11y', { title: goal.title })}
                   onPress={() => {
                     setSelectedId(goal.id);
                     setIsSheetOpen(true);
@@ -157,29 +170,30 @@ export default function GoalsScreen() {
                     <Text style={styles.cardTitle} numberOfLines={1}>
                       {goal.title}
                     </Text>
-                    <Text style={styles.cardDeadline}>к {formatIsoDate(goal.deadline)}</Text>
+                    <Text style={styles.cardDeadline}>
+                      {t('goals.deadline', { date: formatIsoDate(goal.deadline, language) })}
+                    </Text>
                   </View>
 
                   <ProgressBar value={share} />
 
                   <Text style={styles.cardMeta}>
-                    {formatMoney(goal.savedAmount, goal.currency)} из{' '}
-                    {formatMoney(goal.targetAmount, goal.currency)}
+                    {t('goals.progress', {
+                      saved: formatMoney(goal.savedAmount, goal.currency, language),
+                      target: formatMoney(goal.targetAmount, goal.currency, language),
+                    })}
                     {goal.targetAmount > 0 && goal.savedAmount >= goal.targetAmount
-                      ? ' · 🎉 цель накоплена'
+                      ? t('goals.reached')
                       : left > 0
-                        ? ` · осталось ${formatDays(left)}`
-                        : ' · срок прошёл'}
+                        ? t('goals.daysLeft', { days: formatDays(left, language) })
+                        : t('goals.overdue')}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
         ) : (
-          <EmptyState
-            title="Целей пока нет"
-            description="Заведите цель — прогресс появится и здесь, и на главном экране."
-          />
+          <EmptyState title={t('goals.emptyTitle')} description={t('goals.emptyText')} />
         )}
 
         <Pressable
@@ -189,7 +203,7 @@ export default function GoalsScreen() {
             setIsSheetOpen(true);
           }}
           style={({ pressed }) => [styles.addButton, pressed && styles.addButtonPressed]}>
-          <Text style={styles.addLabel}>+ Добавить цель</Text>
+          <Text style={styles.addLabel}>{t('goals.add')}</Text>
         </Pressable>
       </ScrollView>
 
@@ -204,6 +218,28 @@ export default function GoalsScreen() {
           onDelete={handleDelete}
         />
       ) : null}
+
+      <ConfirmDialog
+        visible={pendingDelete !== null}
+        title={t('goals.deleteTitle')}
+        message={
+          pendingDelete ? t('goals.deleteText', { title: pendingDelete.title }) : ''
+        }
+        confirmLabel={t('goals.deleteConfirm')}
+        cancelLabel={t('goals.deleteKeep')}
+        destructive
+        onConfirm={() => {
+          if (pendingDelete) performDelete(pendingDelete);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
+
+      <MessageDialog
+        visible={error !== null}
+        title={error?.title ?? ''}
+        message={error?.message ?? ''}
+        onClose={() => setError(null)}
+      />
     </SafeAreaView>
   );
 }

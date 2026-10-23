@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { MessageDialog } from '@/components/message-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { CategorySheet, type CategoryInput } from '@/features/categories/components/category-sheet';
 import {
@@ -13,23 +15,35 @@ import {
 } from '@/features/finance/collections';
 import { DEFAULT_CATEGORIES, type Category, type CategoryKind } from '@/features/finance/model';
 import { INCOME_CATEGORIES } from '@/features/incomes/types';
+import { presetLabel, useTranslation, type TranslationKey } from '@/i18n';
+import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
-const KINDS: { value: CategoryKind; label: string; title: string; empty: string }[] = [
+const KINDS: {
+  value: CategoryKind;
+  labelKey: TranslationKey;
+  titleKey: TranslationKey;
+  emptyKey: TranslationKey;
+  addKey: TranslationKey;
+}[] = [
   {
     value: 'expense',
-    label: 'Расходы',
-    title: 'Категории расходов',
-    empty: 'Категорий пока нет',
+    labelKey: 'categories.kind.expense',
+    titleKey: 'categories.section.expense',
+    emptyKey: 'categories.emptyExpense',
+    addKey: 'categories.addExpense',
   },
   {
     value: 'income',
-    label: 'Доходы',
-    title: 'Источники дохода',
-    empty: 'Источников пока нет',
+    labelKey: 'categories.kind.income',
+    titleKey: 'categories.section.income',
+    emptyKey: 'categories.emptyIncome',
+    addKey: 'categories.addIncome',
   },
 ];
+
+type Suggested = { name: string; icon: string; presetKey: TranslationKey };
 
 /**
  * Управление категориями: отдельно расходные, отдельно источники дохода.
@@ -43,6 +57,7 @@ const KINDS: { value: CategoryKind; label: string; title: string; empty: string 
  */
 export default function CategoriesScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [categories, setCategories] = useState<Category[]>([]);
@@ -63,29 +78,44 @@ export default function CategoriesScreen() {
   );
 
   // Предлагаем только то, чего у пользователя ещё нет в этом списке.
-  const suggested = useMemo(() => {
-    const defaults =
+  const suggested = useMemo<Suggested[]>(() => {
+    const defaults: Suggested[] =
       kind === 'income'
-        ? INCOME_CATEGORIES.map((item) => ({ name: item.name, icon: item.icon }))
-        : DEFAULT_CATEGORIES;
+        ? INCOME_CATEGORIES.map((item) => ({
+            name: item.name,
+            icon: item.icon,
+            // В записи дохода ключ источника хранится как `income.salary`,
+            // поэтому у пресета категории он собрается так же.
+            presetKey: `income.${item.key}` as TranslationKey,
+          }))
+        : DEFAULT_CATEGORIES.map((item) => ({
+            name: item.name,
+            icon: item.icon,
+            presetKey: item.presetKey,
+          }));
 
     return defaults.filter(
       (item) => !categories.some((category) => category.kind === kind && category.name === item.name),
     );
   }, [categories, kind]);
 
+  /** Ошибка сохранения — своим диалогом, а не системным окном. */
+  const [error, setError] = useState<{ title: string; message: string } | null>(null);
+  /** Категория, удаление которой подтверждаем. */
+  const [pendingDelete, setPendingDelete] = useState<Category | null>(null);
+
   function reportFailure(cause: unknown, action: string) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    Alert.alert(`Не удалось ${action}`, message);
+    setError({ title: t('categories.failed', { action }), message });
   }
 
-  function addSuggested(item: { name: string; icon: string }) {
+  function addSuggested(item: Suggested) {
     if (!uid) return;
 
     // Подтверждения сервера не ждём: офлайн запись уходит в локальную очередь,
     // а категория появляется в списке сразу — по локальному кэшу.
     void createCategory(uid, { ...item, isCustom: false, kind, limit: null }).catch(
-      (cause: unknown) => reportFailure(cause, 'добавить категорию'),
+      (cause: unknown) => reportFailure(cause, t('categories.action.add')),
     );
   }
 
@@ -102,43 +132,40 @@ export default function CategoriesScreen() {
           name: input.name,
           icon: input.icon,
           limit: input.limit,
+          presetKey: input.presetKey,
         })
       : createCategory(uid, input);
 
-    void request.catch((cause: unknown) => reportFailure(cause, 'сохранить категорию'));
+    void request.catch((cause: unknown) => reportFailure(cause, t('categories.action.save')));
     closeSheet();
   }
 
   function handleDelete() {
     if (!uid || !editing) return;
 
-    const target = editing;
-    Alert.alert(
-      'Удалить категорию?',
-      `«${target.name}» пропадёт из выбора, но уже внесённые записи сохранят её название.`,
-      [
-        { text: 'Оставить', style: 'cancel' },
-        {
-          text: 'Удалить',
-          style: 'destructive',
-          onPress: () => {
-            void deleteCategory(uid, target.id).catch((cause: unknown) =>
-              reportFailure(cause, 'удалить категорию'),
-            );
-            closeSheet();
-          },
-        },
-      ],
+    setPendingDelete(editing);
+  }
+
+  function performDelete(category: Category) {
+    setPendingDelete(null);
+    if (!uid) return;
+
+    void deleteCategory(uid, category.id).catch((cause: unknown) =>
+      reportFailure(cause, t('categories.action.delete')),
     );
+    closeSheet();
   }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
-          <Text style={styles.backText}>← Назад</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => goBackOrHome(router)}
+          style={styles.back}>
+          <Text style={styles.backText}>{t('common.back')}</Text>
         </Pressable>
-        <Text style={styles.title}>Категории</Text>
+        <Text style={styles.title}>{t('categories.title')}</Text>
       </View>
 
       <View style={styles.switcher}>
@@ -155,7 +182,7 @@ export default function CategoriesScreen() {
               }}
               style={[styles.switchChip, selected && styles.switchChipActive]}>
               <Text style={[styles.switchLabel, selected && styles.switchLabelActive]}>
-                {item.label}
+                {t(item.labelKey)}
               </Text>
             </Pressable>
           );
@@ -163,17 +190,20 @@ export default function CategoriesScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionTitle}>{active.title}</Text>
+        <Text style={styles.sectionTitle}>{t(active.titleKey)}</Text>
 
         {visible.length > 0 ? (
           <View style={styles.card}>
-            {visible.map((category, index) => (
+            {visible.map((category, index) => {
+              const label = presetLabel(category.presetKey, category.name, t);
+
+              return (
               <View key={category.id}>
                 {index > 0 ? <View style={styles.divider} /> : null}
 
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Изменить категорию ${category.name}`}
+                  accessibilityLabel={t('categories.editA11y', { name: label })}
                   onPress={() => {
                     setEditing(category);
                     setIsSheetOpen(true);
@@ -181,37 +211,42 @@ export default function CategoriesScreen() {
                   style={styles.row}>
                   <Text style={styles.rowIcon}>{category.icon}</Text>
                   <Text style={styles.rowLabel} numberOfLines={1}>
-                    {category.name}
+                    {label}
                   </Text>
                   <Text style={styles.chevron}>›</Text>
                 </Pressable>
               </View>
-            ))}
+              );
+            })}
           </View>
         ) : (
           <EmptyState
-            title={active.empty}
-            description="Возьмите что-нибудь из предложенных ниже или создайте своё."
+            title={t(active.emptyKey)}
+            description={t('categories.emptyHint')}
           />
         )}
 
         {suggested.length > 0 ? (
           <View style={styles.group}>
-            <Text style={styles.groupTitle}>Предложенные</Text>
+            <Text style={styles.groupTitle}>{t('categories.suggested')}</Text>
             <View style={styles.chips}>
-              {suggested.map((item) => (
-                <Pressable
-                  key={item.name}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Добавить категорию ${item.name}`}
-                  onPress={() => addSuggested(item)}
-                  style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}>
-                  <Text style={styles.chipText}>
-                    {item.icon} {item.name}
-                  </Text>
-                  <Text style={styles.chipPlus}>+</Text>
-                </Pressable>
-              ))}
+              {suggested.map((item) => {
+                const label = presetLabel(item.presetKey, item.name, t);
+
+                return (
+                  <Pressable
+                    key={item.name}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('categories.addSuggestedA11y', { name: label })}
+                    onPress={() => addSuggested(item)}
+                    style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}>
+                    <Text style={styles.chipText}>
+                      {item.icon} {label}
+                    </Text>
+                    <Text style={styles.chipPlus}>+</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         ) : null}
@@ -223,9 +258,7 @@ export default function CategoriesScreen() {
             setIsSheetOpen(true);
           }}
           style={({ pressed }) => [styles.addButton, pressed && styles.addButtonPressed]}>
-          <Text style={styles.addLabel}>
-            {kind === 'income' ? '+ Свой источник' : '+ Своя категория'}
-          </Text>
+          <Text style={styles.addLabel}>{t(active.addKey)}</Text>
         </Pressable>
       </ScrollView>
 
@@ -238,6 +271,32 @@ export default function CategoriesScreen() {
           onDelete={handleDelete}
         />
       ) : null}
+
+      <ConfirmDialog
+        visible={pendingDelete !== null}
+        title={t('categories.deleteTitle')}
+        message={
+          pendingDelete
+            ? t('categories.deleteText', {
+                name: presetLabel(pendingDelete.presetKey, pendingDelete.name, t),
+              })
+            : ''
+        }
+        confirmLabel={t('categories.deleteConfirm')}
+        cancelLabel={t('categories.deleteKeep')}
+        destructive
+        onConfirm={() => {
+          if (pendingDelete) performDelete(pendingDelete);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
+
+      <MessageDialog
+        visible={error !== null}
+        title={error?.title ?? ''}
+        message={error?.message ?? ''}
+        onClose={() => setError(null)}
+      />
     </SafeAreaView>
   );
 }

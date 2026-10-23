@@ -2,30 +2,33 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { formatFullDate, formatMoney } from '@/lib/format';
+import { useTranslation } from '@/i18n';
+import { formatDays, formatFullDate, formatMoney } from '@/lib/format';
 import type { Expense } from '@/features/expenses/types';
 
 import { CATEGORY_LABELS, daysBetween, remainingShare, statusOf } from '../logic';
 import { palette, radii, softShadow } from '../palette';
+import type { TranslationKey } from '@/i18n';
+
 import type { ReminderDays, Subscription, SubscriptionNote, SubscriptionStatus } from '../types';
 import { CalendarOutlineIcon, CloseIcon, ProgressRing, StatusDot } from './icons';
 import { ServiceBadge } from './service-badge';
 
-const STATUS_LABELS: Record<SubscriptionStatus, string> = {
-  active: 'Активна',
-  soon: 'Скоро списание',
-  cancelled: 'Отменена',
-  expired: 'Истекла — продлите или отмените',
+const STATUS_LABELS: Record<SubscriptionStatus, TranslationKey> = {
+  active: 'subscriptions.status.active',
+  soon: 'subscriptions.status.soon',
+  cancelled: 'subscriptions.status.cancelled',
+  expired: 'subscriptions.status.expired',
 };
 
-const NOTE_OPTIONS: readonly { value: SubscriptionNote; label: string }[] = [
-  { value: 'work', label: 'Работа' },
-  { value: 'personal', label: 'Личное' },
+const NOTE_OPTIONS: readonly { value: SubscriptionNote; labelKey: TranslationKey }[] = [
+  { value: 'work', labelKey: 'subscriptions.note.work' },
+  { value: 'personal', labelKey: 'subscriptions.note.personal' },
 ];
 
-const REMINDER_OPTIONS: readonly { value: ReminderDays; label: string }[] = [
-  { value: 1, label: 'За 1 день' },
-  { value: 3, label: 'За 3 дня' },
+const REMINDER_OPTIONS: readonly { value: ReminderDays; labelKey: TranslationKey }[] = [
+  { value: 1, labelKey: 'subscriptions.reminder.1' },
+  { value: 3, labelKey: 'subscriptions.reminder.3' },
 ];
 
 /** Сегментированный переключатель: заметка и срок напоминания. */
@@ -35,9 +38,11 @@ function Segmented<T extends string | number>({
   onChange,
 }: {
   value: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; labelKey: TranslationKey }[];
   onChange: (value: T) => void;
 }) {
+  const { t } = useTranslation();
+
   return (
     <View style={styles.segmented}>
       {options.map((option) => {
@@ -50,7 +55,7 @@ function Segmented<T extends string | number>({
             onPress={() => onChange(option.value)}
             style={[styles.segment, isActive && styles.segmentActive]}>
             <Text style={[styles.segmentLabel, isActive && styles.segmentLabelActive]}>
-              {option.label}
+              {t(option.labelKey)}
             </Text>
           </Pressable>
         );
@@ -108,6 +113,7 @@ export function DetailsSheet({
   onNoteChange,
   onReminderChange,
 }: DetailsSheetProps) {
+  const { t, language } = useTranslation();
   const { height: windowHeight } = useWindowDimensions();
   /** Какой диалог подтверждения открыт: отмена или удаление. */
   const [pending, setPending] = useState<'cancel' | 'delete' | null>(null);
@@ -118,7 +124,8 @@ export function DetailsSheet({
   const paidTotal = payments.reduce((sum, payment) => sum + payment.amount, 0);
   const daysLeft = Math.max(0, daysBetween(now, subscription.endsAt));
   const share = remainingShare(subscription, now);
-  const priceLabel = subscription.period === 'month' ? '/ мес' : '/ год';
+  const priceLabel =
+    subscription.period === 'month' ? t('subscriptions.perMonth') : t('subscriptions.perYear');
 
   function confirmCancel() {
     setPending('cancel');
@@ -134,7 +141,7 @@ export function DetailsSheet({
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Закрыть детали подписки"
+          accessibilityLabel={t('subscriptions.details.close')}
           onPress={onClose}
         />
 
@@ -160,14 +167,14 @@ export function DetailsSheet({
                     color={subscription.isCancelled ? palette.textMuted : palette.success}
                   />
                   <Text style={styles.statusText}>
-                    {subscription.isPaused ? 'Пауза' : STATUS_LABELS[status]}
+                    {subscription.isPaused ? t('subscriptions.paused') : t(STATUS_LABELS[status])}
                   </Text>
                 </View>
               </View>
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Закрыть"
+                accessibilityLabel={t('common.close')}
                 onPress={onClose}
                 style={styles.close}>
                 <CloseIcon size={22} color={palette.textMuted} />
@@ -176,11 +183,13 @@ export function DetailsSheet({
 
             <View style={styles.progressCard}>
               <View style={styles.progressText}>
-                <Text style={styles.progressLabel}>Осталось до конца подписки</Text>
+                <Text style={styles.progressLabel}>{t('subscriptions.daysLeftLabel')}</Text>
                 <Text style={styles.progressValue}>
-                  {daysLeft > 0 ? `${daysLeft} ${daysLeftWord(daysLeft)}` : 'Истекла'}
+                  {daysLeft > 0 ? formatDays(daysLeft, language) : t('subscriptions.expiredShort')}
                 </Text>
-                <Text style={styles.progressDate}>До {formatFullDate(subscription.endsAt)}</Text>
+                <Text style={styles.progressDate}>{t('subscriptions.until', {
+                  date: formatFullDate(subscription.endsAt, language),
+                })}</Text>
               </View>
 
               <ProgressRing
@@ -196,69 +205,67 @@ export function DetailsSheet({
             <View style={styles.infoCard}>
               <InfoRow
                 icon={<Text style={styles.infoGlyph}>₽</Text>}
-                label="Стоимость"
+                label={t('subscriptions.cost')}
                 value={`${formatMoney(subscription.isTrial ? 0 : subscription.price, currency)} ${priceLabel}`}
               />
               <View style={styles.infoDivider} />
               <InfoRow
                 icon={<CalendarOutlineIcon size={16} color={palette.accent} />}
-                label="Следующее списание"
-                value={formatFullDate(subscription.nextPaymentAt)}
+                label={t('subscriptions.nextPayment')}
+                value={formatFullDate(subscription.nextPaymentAt, language)}
               />
               <View style={styles.infoDivider} />
               <InfoRow
                 icon={<Text style={styles.infoGlyph}>🏷</Text>}
-                label="Заметка"
-                value={subscription.note === 'work' ? 'Работа' : 'Личное'}
+                label={t('subscriptions.note')}
+                value={t(subscription.note === 'work' ? 'subscriptions.note.work' : 'subscriptions.note.personal')}
               />
             </View>
 
-            <Text style={styles.sectionTitle}>История платежей</Text>
+            <Text style={styles.sectionTitle}>{t('subscriptions.history')}</Text>
             {payments.length === 0 ? (
-              <Text style={styles.hint}>
-                Оплат пока не было. Первая запись появится в день списания и попадёт в расходы.
-              </Text>
+              <Text style={styles.hint}>{t('subscriptions.historyEmpty')}</Text>
             ) : (
               <View style={styles.schedule}>
                 {payments.map((payment) => (
                   <View key={payment.id} style={styles.scheduleRow}>
                     <CalendarOutlineIcon size={16} color={palette.textMuted} />
-                    <Text style={styles.scheduleDate}>{formatFullDate(payment.spentAt)}</Text>
+                    <Text style={styles.scheduleDate}>{formatFullDate(payment.spentAt, language)}</Text>
                     <Text style={styles.scheduleAmount}>
-                      {formatMoney(payment.amount, currency)}
+                      {formatMoney(payment.amount, currency, language)}
                     </Text>
                   </View>
                 ))}
 
                 <Text style={styles.hint}>
-                  Всего оплачено: {formatMoney(paidTotal, currency)}
+                  {t('subscriptions.paidTotal', {
+                    total: formatMoney(paidTotal, currency, language),
+                  })}
                   {subscription.isCancelled
-                    ? ` · доступ до ${formatFullDate(subscription.endsAt)}`
+                    ? t('subscriptions.accessUntil', {
+                        date: formatFullDate(subscription.endsAt, language),
+                      })
                     : ''}
                 </Text>
               </View>
             )}
 
-            <Text style={styles.sectionTitle}>Заметка</Text>
+            <Text style={styles.sectionTitle}>{t('subscriptions.note')}</Text>
             <Segmented
               value={subscription.note}
               options={NOTE_OPTIONS}
               onChange={(note) => onNoteChange(subscription.id, note)}
             />
 
-            <Text style={styles.sectionTitle}>Напомнить о списании</Text>
+            <Text style={styles.sectionTitle}>{t('subscriptions.reminder')}</Text>
             <Segmented
               value={subscription.reminderDays}
               options={REMINDER_OPTIONS}
               onChange={(days) => onReminderChange(subscription.id, days)}
             />
 
-            <Text style={styles.sectionTitle}>Отмена</Text>
-            <Text style={styles.hint}>
-              Отмена оформляется на стороне сервиса: откройте сайт {subscription.name} → раздел
-              «Аккаунт» или «Подписка» → «Отменить подписку». Отметка здесь нужна, чтобы приложение
-              перестало напоминать о платеже и не считало его в расходах.
-            </Text>
+            <Text style={styles.sectionTitle}>{t('subscriptions.cancelSection')}</Text>
+            <Text style={styles.hint}>{t('subscriptions.cancelHint', { name: subscription.name })}</Text>
 
             <Pressable
               accessibilityRole="button"
@@ -270,7 +277,9 @@ export function DetailsSheet({
                 pressed && styles.buttonPressed,
               ]}>
               <Text style={styles.dangerLabel}>
-                {subscription.isCancelled ? 'Подписка отменена' : 'Отменить подписку'}
+                {subscription.isCancelled
+                  ? t('subscriptions.alreadyCancelled')
+                  : t('subscriptions.cancelSubscription')}
               </Text>
             </Pressable>
 
@@ -280,34 +289,43 @@ export function DetailsSheet({
                 onPress={() => onTogglePause(subscription.id)}
                 style={({ pressed }) => [styles.outlineButton, pressed && styles.buttonPressed]}>
                 <Text style={styles.outlineLabel}>
-                  {subscription.isPaused ? 'Возобновить' : 'Пауза'}
+                  {subscription.isPaused ? t('subscriptions.resume') : t('subscriptions.paused')}
                 </Text>
               </Pressable>
             ) : (
-              <Text style={styles.hintSmall}>
-                Сервис не поддерживает паузу — доступна только отмена.
-              </Text>
+              <Text style={styles.hintSmall}>{t('subscriptions.noPause')}</Text>
             )}
 
             <Pressable
               accessibilityRole="button"
               onPress={confirmDelete}
               style={({ pressed }) => [styles.deleteButton, pressed && styles.buttonPressed]}>
-              <Text style={styles.deleteLabel}>Удалить подписку</Text>
+              <Text style={styles.deleteLabel}>{t('subscriptions.delete')}</Text>
             </Pressable>
           </ScrollView>
         </View>
 
         <ConfirmDialog
           visible={pending !== null}
-          title={pending === 'delete' ? 'Удалить подписку?' : 'Отменить подписку?'}
+          title={
+            pending === 'delete'
+              ? t('subscriptions.deleteTitle')
+              : t('subscriptions.cancelTitle')
+          }
           message={
             pending === 'delete'
-              ? `${subscription.name} исчезнет из списка вместе с историей по ней. Это действие нельзя отменить.`
-              : `${subscription.name} останется доступна до ${formatFullDate(subscription.endsAt)}. Возврат за текущий оплаченный период сервис обычно не делает.`
+              ? t('subscriptions.deleteText', { name: subscription.name })
+              : t('subscriptions.cancelDetailsText', {
+                  name: subscription.name,
+                  date: formatFullDate(subscription.endsAt, language),
+                })
           }
-          confirmLabel={pending === 'delete' ? 'Удалить' : 'Отменить'}
-          cancelLabel="Оставить"
+          confirmLabel={
+            pending === 'delete'
+              ? t('subscriptions.deleteConfirm')
+              : t('subscriptions.cancelConfirm')
+          }
+          cancelLabel={t('subscriptions.keep')}
           destructive
           onConfirm={() => {
             const action = pending;
@@ -320,16 +338,6 @@ export function DetailsSheet({
       </View>
     </Modal>
   );
-}
-
-/** «1 день», «12 дней» — слово к числу дней. */
-function daysLeftWord(count: number): string {
-  const lastTwo = count % 100;
-  const last = count % 10;
-  if (lastTwo >= 11 && lastTwo <= 14) return 'дней';
-  if (last === 1) return 'день';
-  if (last >= 2 && last <= 4) return 'дня';
-  return 'дней';
 }
 
 const styles = StyleSheet.create({

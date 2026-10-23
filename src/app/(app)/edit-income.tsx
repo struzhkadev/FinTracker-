@@ -1,13 +1,16 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MoneyEntryForm, type MoneyEntryValue } from '@/components/money-entry-form';
+import { StateScreen } from '@/components/state-screen';
 import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
 import { getIncome, updateIncome } from '@/features/incomes/repository';
-import { INCOME_CATEGORIES, type Income } from '@/features/incomes/types';
+import type { Income } from '@/features/incomes/types';
+import { useTranslation } from '@/i18n';
+import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { palette } from '@/theme/palette';
 
@@ -20,6 +23,7 @@ import { palette } from '@/theme/palette';
  */
 export default function EditIncomeScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
@@ -55,32 +59,51 @@ export default function EditIncomeScreen() {
     };
   }, [uid, id]);
 
-  const categories = useMemo(() => {
-    if (sources.length === 0) {
-      return INCOME_CATEGORIES.map((item) => ({ id: item.key, name: item.name, icon: item.icon }));
-    }
-
-    return sources.map((item) => ({ id: item.id, name: item.name, icon: item.icon }));
-  }, [sources]);
+  const categories = useMemo(
+    () =>
+      sources.map((item) => ({
+        id: item.id,
+        name: item.name,
+        icon: item.icon,
+        presetKey: item.presetKey,
+      })),
+    [sources],
+  );
 
   const handleSubmit = useCallback(
     async (value: MoneyEntryValue) => {
       if (!uid || !id) {
-        throw new Error('Сессия истекла. Войдите заново.');
+        throw new Error(t('errors.noCurrentUser'));
       }
 
+      // Ключ источника — `salary`, а не id документа: по нему операция
+      // находит перевод. Своя категория ключа не имеет, остаётся id.
+      const source = sources.find((item) => item.id === value.categoryId);
+      const categoryKey = source?.presetKey?.startsWith('income.')
+        ? source.presetKey.slice('income.'.length)
+        : value.categoryId;
+
+      // Экран закрывает форма: она уходит назад сразу после отправки.
       await updateIncome(uid, id, {
         amount: value.amount,
-        categoryKey: value.categoryId,
+        categoryKey,
         categoryName: value.categoryName,
         categoryIcon: value.categoryIcon,
         comment: value.comment,
         receivedAt: value.date,
       });
-      router.back();
     },
-    [uid, id, router],
+    [uid, id, sources, t],
   );
+
+  if (!id) {
+    return (
+      <StateScreen
+        message={t('entry.notSelected')}
+        onBack={() => goBackOrHome(router)}
+      />
+    );
+  }
 
   if (isLoading) {
     return (
@@ -92,31 +115,40 @@ export default function EditIncomeScreen() {
 
   if (!income) {
     return (
-      <SafeAreaView style={styles.state} edges={['top']}>
-        <Text style={styles.stateText}>Запись не найдена — возможно, её удалили.</Text>
-      </SafeAreaView>
+      <StateScreen
+        message={t('entry.notFound')}
+        onBack={() => goBackOrHome(router)}
+      />
     );
   }
 
+  // Старая запись хранит ключ источника (`salary`), новая — id категории.
+  // Ищем категорию по ключу, чтобы показать переведённую подпись.
+  const currentSource =
+    sources.find((source) => source.presetKey === `income.${income.categoryKey}`) ?? null;
+
   return (
     <MoneyEntryForm
-      title="Изменить доход"
-      amountLabel="Сумма"
-      categoryLabel="Источник"
+      title={t('entry.editIncome')}
+      amountLabel={t('entry.amount')}
+      categoryLabel={t('entry.source')}
       categories={categories}
-      emptyCategoriesHint="Список источников дохода пуст."
-      commentPlaceholder="Например, зарплата за октябрь"
-      saveLabel="Сохранить изменения"
+      emptyCategoriesHint={t('entry.noSourcesIncome')}
+      commentPlaceholder={t('entry.commentIncomePlaceholder')}
+      saveLabel={t('entry.saveChanges')}
       accentColor={palette.success}
       onAccentColor={palette.card}
-      allowCustomCategory
+      allowCategorySetup
       initialValue={{
         amount: income.amount,
-        categoryId: income.categoryKey,
+        categoryId: currentSource?.id ?? income.categoryKey,
         categoryName: income.categoryName,
         categoryIcon: income.categoryIcon,
         comment: income.comment,
         date: income.receivedAt,
+        presetKey:
+          currentSource?.presetKey ??
+          (income.categoryKey ? `income.${income.categoryKey}` : null),
       }}
       onSubmit={handleSubmit}
     />

@@ -8,6 +8,7 @@ import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
 import { DEFAULT_CATEGORIES } from '@/features/finance/model';
 import { useTranslation } from '@/i18n';
 import type { CategoryDraft } from '@/features/onboarding/types';
+import { LIMITS } from '@/lib/limits';
 import { radius, spacing, useTheme } from '@/theme';
 
 const CUSTOM_ICON = '📦';
@@ -112,6 +113,7 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
               value={customName}
               onChangeText={setCustomName}
               placeholder={t('onboarding.categories.newPlaceholder')}
+              maxLength={LIMITS.categoryName}
               returnKeyType="done"
               onSubmitEditing={addCustom}
             />

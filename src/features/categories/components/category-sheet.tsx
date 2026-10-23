@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 
 import { Button } from '@/components/button';
 import type { Category, CategoryKind } from '@/features/finance/model';
+import { useTranslation } from '@/i18n';
 import { formatAmount, parseAmount } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -53,6 +54,8 @@ export type CategoryInput = {
   kind: CategoryKind;
   /** Лимит трат в месяц; null — без лимита. */
   limit: number | null;
+  /** Ключ перевода пресета; null — у своей категории ключа нет. */
+  presetKey: string | null;
 };
 
 type CategorySheetProps = {
@@ -73,15 +76,18 @@ export function CategorySheet({
   onSubmit,
   onDelete,
 }: CategorySheetProps) {
+  const { t, language } = useTranslation();
   const [name, setName] = useState(category?.name ?? '');
   const [icon, setIcon] = useState(category?.icon ?? CATEGORY_ICONS[0]);
-  const [limit, setLimit] = useState(() => (category?.limit ? formatAmount(category.limit) : ''));
+  const [limit, setLimit] = useState(() =>
+    category?.limit ? formatAmount(category.limit, language) : '',
+  );
   const [error, setError] = useState<string | null>(null);
 
   function handleSubmit() {
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Введите название категории.');
+      setError(t('categorySheet.errorName'));
       return;
     }
 
@@ -94,6 +100,9 @@ export function CategorySheet({
       kind: category?.kind ?? kind,
       // Пусто, ноль или мусор — значит лимита нет.
       limit: parsedLimit !== null && parsedLimit > 0 ? parsedLimit : null,
+      // Переименованный пресет становится текстом пользователя: иначе перевод
+      // продолжал бы подменять введённое им название.
+      presetKey: category && trimmed === category.name ? category.presetKey : null,
     });
   }
 
@@ -103,7 +112,7 @@ export function CategorySheet({
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Закрыть"
+          accessibilityLabel={t('common.close')}
           onPress={onClose}
         />
 
@@ -111,7 +120,7 @@ export function CategorySheet({
           <View style={styles.handle} />
 
           <Text style={styles.title}>
-            {category ? 'Категория' : 'Новая категория'}
+            {category ? t('categorySheet.title.edit') : t('categorySheet.title.new')}
           </Text>
 
           <TextInput
@@ -120,7 +129,7 @@ export function CategorySheet({
               setName(text);
               setError(null);
             }}
-            placeholder="Например, Спорт"
+            placeholder={t('categorySheet.namePlaceholder')}
             placeholderTextColor={palette.textMuted}
             style={styles.input}
             maxLength={40}
@@ -130,11 +139,11 @@ export function CategorySheet({
           {/* Лимит нужен только расходным категориям: у источников дохода его нет. */}
           {kind === 'expense' ? (
             <>
-              <Text style={styles.label}>Лимит в месяц</Text>
+              <Text style={styles.label}>{t('categorySheet.limit')}</Text>
               <TextInput
                 value={limit}
                 onChangeText={setLimit}
-                placeholder="Необязательно"
+                placeholder={t('categorySheet.limitPlaceholder')}
                 placeholderTextColor={palette.textMuted}
                 keyboardType="decimal-pad"
                 style={styles.input}
@@ -142,7 +151,7 @@ export function CategorySheet({
             </>
           ) : null}
 
-          <Text style={styles.label}>Иконка</Text>
+          <Text style={styles.label}>{t('categorySheet.icon')}</Text>
           <View style={styles.icons}>
             {CATEGORY_ICONS.map((item) => {
               const selected = item === icon;
@@ -162,13 +171,18 @@ export function CategorySheet({
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.actions}>
-            <Button label="Отмена" variant="outline" onPress={onClose} style={styles.action} />
-            <Button label="Сохранить" onPress={handleSubmit} style={styles.action} />
+            <Button
+              label={t('common.cancel')}
+              variant="outline"
+              onPress={onClose}
+              style={styles.action}
+            />
+            <Button label={t('common.save')} onPress={handleSubmit} style={styles.action} />
           </View>
 
           {category ? (
             <Pressable accessibilityRole="button" onPress={onDelete} style={styles.delete}>
-              <Text style={styles.deleteLabel}>Удалить категорию</Text>
+              <Text style={styles.deleteLabel}>{t('categorySheet.delete')}</Text>
             </Pressable>
           ) : null}
         </View>

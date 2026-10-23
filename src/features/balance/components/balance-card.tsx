@@ -1,12 +1,16 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatAmount, formatMoney } from '@/lib/format';
+import { formatAmount, formatMoney, formatSignedAmount } from '@/lib/format';
 import type { MonthSummary } from '@/features/money/logic';
+import { useTranslation } from '@/i18n';
+import type { Language } from '@/i18n/types';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 type BalanceCardProps = {
   balance: number;
   currency: string;
+  /** Язык нужен суммам: разделители разрядов и дробной части у ru и en разные. */
+  language: Language;
   summary: MonthSummary;
   /** Сколько уже отложено по целям — чтобы было видно, что из баланса свободно. */
   goalsSaved: number;
@@ -25,74 +29,95 @@ type BalanceCardProps = {
 export function BalanceCard({
   balance,
   currency,
+  language,
   summary,
   goalsSaved,
   monthlyIncome,
   onEditMoney,
   onOpenGoals,
 }: BalanceCardProps) {
+  const { t } = useTranslation();
+  const planDiff =
+    summary.planDiff === null
+      ? null
+      : t('balance.planDiff', {
+          fact: formatAmount(summary.income, language),
+          diff: `${summary.planDiff >= 0 ? '+' : '−'}${formatAmount(
+            Math.abs(summary.planDiff),
+            language,
+          )}`,
+        });
+
   return (
     <View style={styles.card}>
       <View style={styles.top}>
         <View style={styles.topText}>
-          <Text style={styles.label}>Текущий баланс</Text>
+          <Text style={styles.label}>{t('balance.current')}</Text>
           <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>
-            {formatMoney(balance, currency)}
+            {formatMoney(balance, currency, language)}
           </Text>
         </View>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Уточнить остаток и доход"
+          accessibilityLabel={t('balance.editA11y')}
           onPress={onEditMoney}
           style={({ pressed }) => [styles.edit, pressed && styles.editPressed]}>
-          <Text style={styles.editLabel}>уточнить</Text>
+          <Text style={styles.editLabel}>{t('balance.edit')}</Text>
         </Pressable>
       </View>
 
       <View style={styles.metrics}>
-        <Metric label="Доходы" value={formatAmount(summary.income)} />
+        <Metric label={t('analytics.income')} value={formatAmount(summary.income, language)} />
         <View style={styles.divider} />
-        <Metric label="Расходы" value={formatAmount(summary.outcome)} />
+        <Metric label={t('analytics.expenses')} value={formatAmount(summary.outcome, language)} />
         <View style={styles.divider} />
-        <Metric label="Осталось" value={formatAmount(summary.left)} />
+        <Metric
+          label={t('balance.left')}
+          value={formatSignedAmount(summary.left, language)}
+        />
       </View>
 
       {/* Расшифровка «Расходов»: без неё непонятно, откуда взялась сумма. */}
       {summary.subscriptionsCharged > 0 ? (
         <Text style={styles.breakdown}>
-          В том числе списания подписок {formatAmount(summary.subscriptionsCharged)}
+          {t('balance.subscriptionsIncluded', {
+            amount: formatAmount(summary.subscriptionsCharged, language),
+          })}
         </Text>
       ) : null}
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Уточнить остаток и доход"
+        accessibilityLabel={t('balance.editA11y')}
         onPress={onEditMoney}
         style={({ pressed }) => [styles.metaRow, pressed && styles.metaRowPressed]}>
         <View style={styles.metaText}>
           <Text style={styles.meta}>
-            Доход в месяц:{' '}
-            {monthlyIncome === null ? 'не указан' : formatMoney(monthlyIncome, currency)}
+            {t('balance.monthlyIncome', {
+              amount:
+                monthlyIncome === null
+                  ? t('balance.monthlyIncomeUnknown')
+                  : formatMoney(monthlyIncome, currency, language),
+            })}
           </Text>
 
           {/* Сверка плана с фактом: без неё план и реальность живут врозь. */}
-          {summary.planDiff !== null ? (
-            <Text style={styles.breakdown}>
-              Факт {formatAmount(summary.income)} · {summary.planDiff >= 0 ? '+' : '−'}
-              {formatAmount(Math.abs(summary.planDiff))} к плану
-            </Text>
-          ) : null}
+          {planDiff !== null ? <Text style={styles.breakdown}>{planDiff}</Text> : null}
         </View>
         <Text style={styles.metaChevron}>›</Text>
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Открыть цели и пополнить накопления"
+        accessibilityLabel={t('balance.goalsA11y')}
         onPress={onOpenGoals}
         style={({ pressed }) => [styles.metaRow, pressed && styles.metaRowPressed]}>
-        <Text style={styles.meta}>Отложено в целях: {formatMoney(goalsSaved, currency)}</Text>
+        <Text style={styles.meta}>
+          {t('balance.goalsSaved', {
+            amount: formatMoney(goalsSaved, currency, language),
+          })}
+        </Text>
         <Text style={styles.metaChevron}>›</Text>
       </Pressable>
     </View>

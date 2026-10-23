@@ -6,6 +6,7 @@ import { Button } from '@/components/button';
 import { ProgressBar } from '@/components/progress-bar';
 import { addMonths, formatIsoDate, toIsoDate } from '@/features/finance/model';
 import type { Goal } from '@/features/finance/model';
+import { useTranslation } from '@/i18n';
 import { formatAmount, formatMoney, parseAmount, parseMoney } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -42,9 +43,10 @@ export function GoalSheet({
   onDeposit,
   onDelete,
 }: GoalSheetProps) {
+  const { t, language } = useTranslation();
   const [mode, setMode] = useState<'deposit' | 'form'>(goal ? 'deposit' : 'form');
   const [title, setTitle] = useState(goal?.title ?? '');
-  const [target, setTarget] = useState(goal ? formatAmount(goal.targetAmount) : '');
+  const [target, setTarget] = useState(goal ? formatAmount(goal.targetAmount, language) : '');
   // Срок новой цели по умолчанию — полгода: как и в онбординге.
   const [deadline, setDeadline] = useState(
     goal?.deadline ?? toIsoDate(addMonths(new Date(), 6)),
@@ -60,12 +62,16 @@ export function GoalSheet({
     // требование проверяют правила Firestore.
     const value = parseAmount(deposit);
     if (value === null || value === 0) {
-      setError('Введите сумму: можно с минусом, чтобы снять.');
+      setError(t('goals.form.errorDeposit'));
       return;
     }
 
     if (goal && goal.savedAmount + value < 0) {
-      setError(`Снять можно не больше накопленного: ${formatMoney(goal.savedAmount, currency)}.`);
+      setError(
+        t('goals.form.errorWithdraw', {
+          amount: formatMoney(goal.savedAmount, currency, language),
+        }),
+      );
       return;
     }
 
@@ -77,11 +83,11 @@ export function GoalSheet({
     const parsedTarget = parseMoney(target);
 
     if (!trimmed) {
-      setError('Введите название цели.');
+      setError(t('goals.form.errorName'));
       return;
     }
     if (parsedTarget === null) {
-      setError('Введите сумму, к которой хотите прийти.');
+      setError(t('goals.form.errorTarget'));
       return;
     }
 
@@ -96,7 +102,7 @@ export function GoalSheet({
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Закрыть"
+          accessibilityLabel={t('common.close')}
           onPress={onClose}
         />
 
@@ -107,16 +113,19 @@ export function GoalSheet({
             <>
               <Text style={styles.title}>{goal.title}</Text>
               <Text style={styles.hint}>
-                {formatMoney(goal.savedAmount, currency)} из{' '}
-                {formatMoney(goal.targetAmount, currency)} · к {formatIsoDate(goal.deadline)}
+                {t('goals.form.summary', {
+                  saved: formatMoney(goal.savedAmount, currency, language),
+                  target: formatMoney(goal.targetAmount, currency, language),
+                  date: formatIsoDate(goal.deadline, language),
+                })}
               </Text>
               <ProgressBar value={share} />
 
               {goal.targetAmount > 0 && goal.savedAmount >= goal.targetAmount ? (
-                <Text style={styles.reached}>🎉 Цель накоплена</Text>
+                <Text style={styles.reached}>{t('goals.form.reached')}</Text>
               ) : null}
 
-              <Text style={styles.label}>Пополнить или снять</Text>
+              <Text style={styles.label}>{t('goals.form.depositLabel')}</Text>
               <View style={styles.depositRow}>
                 <TextInput
                   value={deposit}
@@ -129,17 +138,19 @@ export function GoalSheet({
                   keyboardType="decimal-pad"
                   style={[styles.input, styles.depositInput]}
                 />
-                <Button label="Пополнить" onPress={handleDeposit} style={styles.depositButton} />
+                <Button
+                  label={t('goals.form.depositAction')}
+                  onPress={handleDeposit}
+                  style={styles.depositButton}
+                />
               </View>
 
-              <Text style={styles.hint}>
-                Сумма пополнения; с минусом — чтобы снять накопленное.
-              </Text>
+              <Text style={styles.hint}>{t('goals.form.depositHint')}</Text>
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
 
               <Button
-                label="Изменить цель"
+                label={t('goals.form.editAction')}
                 variant="outline"
                 onPress={() => {
                   setError(null);
@@ -148,34 +159,36 @@ export function GoalSheet({
               />
 
               <Pressable accessibilityRole="button" onPress={onDelete} style={styles.delete}>
-                <Text style={styles.deleteLabel}>Удалить цель</Text>
+                <Text style={styles.deleteLabel}>{t('goals.form.deleteAction')}</Text>
               </Pressable>
             </>
           ) : (
             <>
-              <Text style={styles.title}>{goal ? 'Изменить цель' : 'Новая цель'}</Text>
+              <Text style={styles.title}>
+                {goal ? t('goals.form.editTitle') : t('goals.form.newTitle')}
+              </Text>
 
-              <Text style={styles.label}>Название</Text>
+              <Text style={styles.label}>{t('goals.form.name')}</Text>
               <TextInput
                 value={title}
                 onChangeText={(text) => {
                   setTitle(text);
                   setError(null);
                 }}
-                placeholder="Например, Отпуск"
+                placeholder={t('goals.form.namePlaceholder')}
                 placeholderTextColor={palette.textMuted}
                 style={styles.input}
                 maxLength={60}
               />
 
-              <Text style={styles.label}>Сколько нужно накопить</Text>
+              <Text style={styles.label}>{t('goals.form.target')}</Text>
               <TextInput
                 value={target}
                 onChangeText={(text) => {
                   setTarget(text);
                   setError(null);
                 }}
-                placeholder={`Сумма, ${currency}`}
+                placeholder={t('goals.form.targetPlaceholder', { currency })}
                 placeholderTextColor={palette.textMuted}
                 keyboardType="decimal-pad"
                 style={styles.input}
@@ -183,18 +196,27 @@ export function GoalSheet({
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Изменить срок цели"
+                accessibilityLabel={t('goals.form.deadlineA11y')}
                 onPress={() => setIsCalendarOpen(true)}
                 style={({ pressed }) => [styles.deadline, pressed && styles.deadlinePressed]}>
-                <Text style={styles.deadlineLabel}>Срок</Text>
-                <Text style={styles.deadlineValue}>{formatIsoDate(deadline)}</Text>
+                <Text style={styles.deadlineLabel}>{t('goals.form.deadline')}</Text>
+                <Text style={styles.deadlineValue}>{formatIsoDate(deadline, language)}</Text>
               </Pressable>
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
 
               <View style={styles.actions}>
-                <Button label="Отмена" variant="outline" onPress={onClose} style={styles.action} />
-                <Button label="Сохранить" onPress={handleSave} style={styles.action} />
+                <Button
+                  label={t('common.cancel')}
+                  variant="outline"
+                  onPress={onClose}
+                  style={styles.action}
+                />
+                <Button
+                  label={t('common.save')}
+                  onPress={handleSave}
+                  style={styles.action}
+                />
               </View>
             </>
           )}

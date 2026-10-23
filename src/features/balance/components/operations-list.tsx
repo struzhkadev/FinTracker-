@@ -2,7 +2,9 @@ import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 
-import { formatDayAndMonth, formatSignedMoney } from '@/lib/format';
+import { formatRelativeDay, formatSignedMoney } from '@/lib/format';
+import { useTranslation } from '@/i18n';
+import type { Language } from '@/i18n/types';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 import type { DayGroup, Operation } from '../logic';
@@ -12,6 +14,7 @@ const ACTION_WIDTH = 96;
 
 type OperationsListProps = {
   groups: DayGroup[];
+  language: Language;
   onDelete: (operation: Operation) => void;
   /** Тап по строке — правка записи: экран правки открывается по id. */
   onPress: (operation: Operation) => void;
@@ -23,18 +26,18 @@ type OperationsListProps = {
  * Тап открывает правку, свайп влево — удаление: ошибочную запись нужно уметь и
  * исправить, и убрать, иначе она навсегда испортит и баланс, и отчёты.
  */
-export function OperationsList({ groups, onDelete, onPress }: OperationsListProps) {
+export function OperationsList({ groups, language, onDelete, onPress }: OperationsListProps) {
   return (
     <View style={styles.list}>
       {groups.map((group) => (
         <View key={group.key} style={styles.group}>
           <View style={styles.groupHeader}>
-            <Text style={styles.groupDate}>{formatDayAndMonth(group.date)}</Text>
+            <Text style={styles.groupDate}>{formatRelativeDay(group.date, language)}</Text>
             {/* Итог дня показываем только там, где операций больше одной: */}
             {/* иначе он повторяет сумму единственной строки. */}
             {group.operations.length > 1 ? (
               <Text style={styles.groupTotal}>
-                {formatSignedMoney(group.income - group.expense)}
+                {formatSignedMoney(group.income - group.expense, language)}
               </Text>
             ) : null}
           </View>
@@ -42,6 +45,7 @@ export function OperationsList({ groups, onDelete, onPress }: OperationsListProp
           {group.operations.map((operation) => (
             <OperationRow
               key={operation.key}
+              language={language}
               operation={operation}
               onDelete={onDelete}
               onPress={onPress}
@@ -61,13 +65,16 @@ export function OperationsList({ groups, onDelete, onPress }: OperationsListProp
  */
 function OperationRow({
   operation,
+  language,
   onDelete,
   onPress,
 }: {
   operation: Operation;
+  language: Language;
   onDelete: (operation: Operation) => void;
   onPress: (operation: Operation) => void;
 }) {
+  const { t } = useTranslation();
   const swipeRef = useRef<Swipeable | null>(null);
 
   function remove() {
@@ -85,7 +92,7 @@ function OperationRow({
       renderRightActions={() => <DeleteAction onPress={remove} />}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Изменить запись ${operation.title}`}
+        accessibilityLabel={t('balance.operationEditA11y', { title: operation.title })}
         onPress={() => onPress(operation)}
         style={styles.row}>
         <View style={styles.icon}>
@@ -103,12 +110,15 @@ function OperationRow({
           ) : null}
         </View>
 
+        {/* Запись, которая ещё не ушла на сервер: офлайн она сохранена локально. */}
+        {operation.pending ? <Text style={styles.pendingIcon}>⏳</Text> : null}
+
         <Text
           style={[
             styles.rowAmount,
             { color: operation.kind === 'income' ? palette.success : palette.text },
           ]}>
-          {formatSignedMoney(operation.kind === 'income' ? operation.amount : -operation.amount)}
+          {formatSignedMoney(operation.kind === 'income' ? operation.amount : -operation.amount, language)}
         </Text>
       </Pressable>
     </Swipeable>
@@ -116,13 +126,15 @@ function OperationRow({
 }
 
 function DeleteAction({ onPress }: { onPress: () => void }) {
+  const { t } = useTranslation();
+
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Удалить операцию"
+      accessibilityLabel={t('balance.operationDeleteA11y')}
       onPress={onPress}
       style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}>
-      <Text style={styles.actionLabel}>Удалить</Text>
+      <Text style={styles.actionLabel}>{t('balance.operationDelete')}</Text>
     </Pressable>
   );
 }
@@ -188,6 +200,9 @@ const styles = StyleSheet.create({
   rowAmount: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  pendingIcon: {
+    fontSize: 14,
   },
   action: {
     width: ACTION_WIDTH,

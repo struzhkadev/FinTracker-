@@ -12,9 +12,11 @@ export const en: Record<TranslationKey, string> = {
   'common.back': '← Back',
   'common.backA11y': 'Back',
   'common.cancel': 'Cancel',
+  'common.save': 'Save',
   'common.stay': 'Stay',
   'common.close': 'Close',
   'common.gotIt': 'Got it',
+  'stateScreen.back': 'Go back',
   'common.soon': 'soon',
   'common.viewer': 'User',
   'common.goals': 'Goals',
@@ -40,6 +42,32 @@ export const en: Record<TranslationKey, string> = {
   'entry.sourceNamePlaceholder': 'Source name',
   'entry.pickDate': 'Pick a date in the calendar',
   'entry.otherDate': 'Another date',
+  'entry.otherDateChip': '📅 Another date',
+  'entry.loadingCategories': 'Loading the list…',
+  'entry.errorAmountTooBig': 'The amount is too large: {amount} maximum.',
+  'entry.errorCategoryTooLong':
+    'The category name is longer than {limit} characters — the server will reject the entry.',
+  'entry.exitTitle': 'Leave without saving?',
+  'entry.exitText': 'The form has data. If you leave now, it will not be saved.',
+  'entry.exitConfirm': 'Leave',
+  'entry.newExpense': 'New expense',
+  'entry.newIncome': 'New income',
+  'entry.editExpense': 'Edit the expense',
+  'entry.editIncome': 'Edit the income',
+  'entry.amount': 'Amount',
+  'entry.category': 'Category',
+  'entry.source': 'Source',
+  'entry.noCategoriesExpense':
+    'No categories yet. An expense needs one — add it on the categories screen.',
+  'entry.noSourcesIncome':
+    'No income sources yet. Income needs one — add it on the categories screen.',
+  'entry.commentExpensePlaceholder': 'For example, lunch with colleagues',
+  'entry.commentIncomePlaceholder': 'For example, October salary',
+  'entry.saveExpense': 'Save the expense',
+  'entry.saveIncome': 'Save the income',
+  'entry.saveChanges': 'Save changes',
+  'entry.notSelected': 'No entry selected — open one from the transactions list.',
+  'entry.notFound': 'Entry not found — it may have been deleted.',
 
   // ── Bottom navigation ────────────────────────────────────────────────────
   'tabs.balance': 'Balance',
@@ -62,13 +90,41 @@ export const en: Record<TranslationKey, string> = {
   'profile.settings.about': 'About the app',
   'profile.settings.language': 'App language',
 
+  'profile.section.categories': 'Categories',
+  'profile.section.categoriesSubtitle': 'Expenses and income sources',
+  'profile.section.currency': 'Currency',
+  'profile.section.currencySubtitle': '{code} — {name}',
+  'profile.section.currencyFallback': 'profile currency',
+  'profile.moneyHint':
+    'Balance and income are not set. Fill them in — the app will count how much money is free and will be able to forecast the month.',
+  'profile.moneyHintAction': 'Set them in Balance',
+
   'profile.notifications.title': 'Notifications',
-  'profile.notifications.subtitle': 'Notification preferences',
+  'profile.notifications.subtitle': 'Money reminders',
   'profile.notifications.subscriptions': 'About subscriptions',
   'profile.notifications.analytics': 'About analytics',
   'profile.notifications.balance': 'About balance',
   'profile.notifications.goals': 'About goals',
   'profile.notifications.all': 'All app notifications',
+  'profile.notifications.enable': 'Receive notifications',
+  'profile.notifications.what':
+    'Subscriptions: a charge went through, a trial is ending, access to a cancelled one is running out. Money: a limit is almost reached, a goal is funded or its deadline is near, free money went negative, an entry is not being sent.',
+  'profile.notifications.digest':
+    'Summaries: a weekly recap, a balance check at the start of the month and an evening reminder to record spending. No more than one notification a day.',
+
+  'profile.sync.online': 'Online: profile synced with the database',
+  'profile.sync.offline': 'Offline: showing the local cache',
+  'profile.sync.loading': 'Loading profile…',
+
+  'profile.systemNotifications.title': 'Notifications are disabled in the system',
+  'profile.systemNotifications.text':
+    'Allow them in the Android settings — otherwise reminders will not be able to appear.',
+  'profile.systemNotifications.open': 'Open settings',
+  'profile.systemNotifications.later': 'Not now',
+  'profile.saveFailedCurrency': 'Could not save the currency.',
+  'profile.saveFailedNotification': 'Could not save the notification setting.',
+  'profile.saveFailedSignOut': 'Could not sign out.',
+  'profile.signOutFailedTitle': 'Sign out failed',
 
   'profile.signOut': 'Sign out',
   'profile.signOut.pending': 'Signing out…',
@@ -149,7 +205,39 @@ export const en: Record<TranslationKey, string> = {
   'errors.providerDisabled': 'This sign-in method is disabled in the Firebase project settings.',
   'errors.recentLogin': 'Sign in again to perform this action.',
   'errors.internal': 'Internal Firebase error. Try again.',
+  // The most common Google sign-in error: the address is already used with a password.
+  'errors.accountExists':
+    'This address is already linked to a password account. Sign in with email and password — or use another Google account.',
+  'errors.credentialInUse': 'This account is already linked to another user.',
+  'errors.emailChangeNeedsVerification':
+    'Confirm the new email using the link in the letter, then sign in again.',
+  'errors.playServicesMissing':
+    'Google Play Services is missing on this device — Google sign-in is unavailable.',
+  'errors.providerAlreadyLinked': 'This sign-in method is already linked to the account.',
+  'errors.noCurrentUser': 'The session has expired. Sign in again.',
+  'errors.cancelled': 'Sign-in cancelled.',
   'errors.unknown': 'Something went wrong. Try again.',
+  'errors.permissionDenied':
+    'The server rejected the entry: the values failed validation. Check the amount and name lengths.',
+  'errors.unavailable':
+    'No connection to the server. The entry will go to the cloud once the network is back.',
+  'errors.failedPrecondition': 'The server rejected the entry: check the field values.',
+  'errors.resourceExhausted': 'Too many requests. Try again later.',
+  'errors.deadlineExceeded': 'The server is taking too long. Try again.',
+  'errors.loadFailed': 'Could not load {what}.',
+  'errors.unsavedTitle': 'Changes were not saved',
+  'errors.googleSignInFailed':
+    'Google did not return sign-in data. Try again or sign in with email.',
+  'errors.profileFailed': 'Could not load the profile.',
+  'subscriptions.chargeFailed': 'Could not record the charge for {name}.',
+  'subscriptions.plan.individual': 'Individual',
+
+  // Entities loaded via a subscription: used in error text.
+  'data.expenses': 'expenses',
+  'data.incomes': 'income',
+  'data.categories': 'categories',
+  'data.goals': 'goals',
+  'data.subscriptions': 'subscriptions',
 
   // ── Presets: expense categories ──────────────────────────────────────────
   'category.food': 'Food',
@@ -191,6 +279,14 @@ export const en: Record<TranslationKey, string> = {
   'onboarding.saveError': 'Could not save the data. Check your connection and try again.',
   'onboarding.amountLabel': 'Amount',
   'onboarding.currencyHint': 'Currency: {symbol}',
+  'onboarding.currency.title': 'Currency',
+  'onboarding.currency.subtitle':
+    'All amounts will be shown in it. You can change it later in the settings.',
+  'onboarding.categoryTooLong':
+    'The category name “{name}” is longer than {limit} characters — shorten it.',
+  'onboarding.goalTitleTooLong': 'The goal title is longer than {limit} characters — shorten it.',
+  'onboarding.balanceTooBig': 'The balance is too large — check the amount.',
+  'onboarding.incomeTooBig': 'The income is too large — check the amount.',
 
   'onboarding.income.title': 'Monthly income',
   'onboarding.income.subtitle': 'Helps estimate how much you can spend and build forecasts.',
@@ -226,7 +322,9 @@ export const en: Record<TranslationKey, string> = {
   'analytics.calendar.empty': 'No charges this month.',
   'analytics.calendar.day': '{day}',
 
-  'analytics.notice': 'No spending yet. Add your first expense — the reports below will fill in.',
+  'analytics.notice':
+    'Nothing to count yet. Record your first expense — the category breakdown, trends and charge calendar will appear here.',
+  'analytics.noticeAction': 'Record an expense',
   'analytics.monthsHint': '{count} mo.',
 
   // Big numbers above the reports
@@ -279,15 +377,181 @@ export const en: Record<TranslationKey, string> = {
 
   // Charge calendar and export
   'analytics.calendar': 'Charge calendar',
+  'analytics.calendar.a11y': 'Charges on {date}',
+  'analytics.calendar.projected': ' · upcoming',
+  'analytics.calendar.hint': 'Tap a filled day to see what was charged.',
   'analytics.calendarNote':
-    'Total for the month: {total}. Filled days are already charged, outlined days are upcoming.',
+    'Total for the month: {total}. Filled days are charges, the outlined one is today.',
   'analytics.export': 'Export the report',
   'analytics.exportHint':
     '{count} in {month}. The file opens in a spreadsheet: date, category, comment, amount.',
   'analytics.shareCsv': 'Share CSV',
   'analytics.shareTitle': 'Report: {month}',
   'analytics.shareFailed': 'Could not share',
-  'analytics.shareFailedText': 'Try again.',
+  'analytics.shareFailedText': 'Could not share the report. Try again.',
+
+  // ── Balance screen ───────────────────────────────────────────────────────
+  'balance.current': 'Current balance',
+  'balance.left': 'Left',
+  'balance.edit': 'edit',
+  'balance.editA11y': 'Edit the balance and income',
+  'balance.subscriptionsIncluded': 'Including subscription charges {amount}',
+  'balance.monthlyIncome': 'Monthly income: {amount}',
+  'balance.monthlyIncomeUnknown': 'not set',
+  'balance.planDiff': 'Actual {fact} · {diff} vs plan',
+  'balance.goalsSaved': 'Saved in goals: {amount}',
+  'balance.goalsA11y': 'Open goals and add savings',
+  'balance.prevMonth': 'Previous month',
+  'balance.nextMonth': 'Next month',
+  'balance.search': 'Search: category, comment or amount',
+  'balance.emptySearchTitle': 'Nothing found',
+  'balance.emptySearchText': 'Try another query, clear the filters or pick another month.',
+  'balance.emptyMonthTitle': 'Nothing this month',
+  'balance.emptyMonthText': 'Pick another month or clear the category filter.',
+  'balance.emptyAllTitle': 'No entries yet',
+  'balance.emptyAllText':
+    'Add your first income or expense — the balance and reports will fill in.',
+  'balance.addExpense': '+ Expense',
+  'balance.addIncome': '+ Income',
+  'balance.deleteIncomeTitle': 'Delete the income?',
+  'balance.deleteExpenseTitle': 'Delete the expense?',
+  'balance.deleteText':
+    '{title} for {amount}. The entry will disappear from the balance and reports.',
+  'balance.deleteConfirm': 'Delete',
+  'balance.deleteKeep': 'Keep',
+  'balance.deletedIncome': 'Income deleted',
+  'balance.deletedExpense': 'Expense deleted',
+  'balance.failed': 'Could not {action}',
+  'balance.action.delete': 'delete the entry',
+  'balance.action.saveAmounts': 'save the amounts',
+  'balance.filter.all': 'All',
+  'balance.filter.income': 'Income',
+  'balance.filter.expense': 'Expenses',
+  'balance.operationEditA11y': 'Edit the entry {title}',
+  'balance.operationDeleteA11y': 'Delete the operation',
+  'balance.operationDelete': 'Delete',
+
+  // ── “Balance and income” sheet ───────────────────────────────────────────
+  'money.title': 'Balance and income',
+  'money.balance': 'Starting balance',
+  'money.balanceHint':
+    'The amount at sign-up. The current balance is counted from it: plus income, minus expenses.',
+  'money.income': 'Monthly income',
+  'money.incomeUnknown': 'not set',
+  'money.incomeHint':
+    'Needed for “Available this month” and the analytics forecast. You can leave it empty — then these two figures are just not shown.',
+  'money.errorBalance': 'Enter the balance as a number — 0 is fine if there is none.',
+  'money.errorIncome': 'Could not read the income. Enter a number or leave the field empty.',
+
+  // ── Goals screen ─────────────────────────────────────────────────────────
+  'goals.title': 'Goals',
+  'goals.savedTotal': 'Saved: {amount}',
+  'goals.openA11y': 'Open the goal {title}',
+  'goals.deadline': 'by {date}',
+  'goals.progress': '{saved} of {target}',
+  'goals.reached': ' · 🎉 goal reached',
+  'goals.daysLeft': ' · {days} left',
+  'goals.overdue': ' · overdue',
+  'goals.emptyTitle': 'No goals yet',
+  'goals.emptyText': 'Set a goal — progress will show up here and on the home screen.',
+  'goals.add': '+ Add a goal',
+  'goals.failed': 'Could not {action}',
+  'goals.action.save': 'save the goal',
+  'goals.action.update': 'update the goal',
+  'goals.action.deposit': 'add to the goal',
+  'goals.action.delete': 'delete the goal',
+  'goals.deleteTitle': 'Delete the goal?',
+  'goals.deleteText': '“{title}” and its savings will disappear.',
+  'goals.deleteConfirm': 'Delete',
+  'goals.deleteKeep': 'Keep',
+
+  // ── Goal sheet ───────────────────────────────────────────────────────────
+  'goals.form.newTitle': 'New goal',
+  'goals.form.editTitle': 'Edit the goal',
+  'goals.form.name': 'Name',
+  'goals.form.namePlaceholder': 'For example, Vacation',
+  'goals.form.target': 'How much to save',
+  'goals.form.targetPlaceholder': 'Amount, {currency}',
+  'goals.form.deadline': 'Deadline',
+  'goals.form.deadlineA11y': 'Change the goal deadline',
+  'goals.form.depositLabel': 'Add or withdraw',
+  'goals.form.depositAction': 'Add',
+  'goals.form.depositHint': 'The amount to add; with a minus sign — to withdraw savings.',
+  'goals.form.editAction': 'Edit the goal',
+  'goals.form.deleteAction': 'Delete the goal',
+  'goals.form.reached': '🎉 Goal reached',
+  'goals.form.errorDeposit': 'Enter an amount: a minus sign withdraws.',
+  'goals.form.errorWithdraw': 'You can withdraw no more than saved: {amount}.',
+  'goals.form.errorName': 'Enter the goal name.',
+  'goals.form.errorTarget': 'Enter the amount you want to reach.',
+  'goals.form.summary': '{saved} of {target} · by {date}',
+
+  // ── Categories screen ────────────────────────────────────────────────────
+  'categories.title': 'Categories',
+  'categories.kind.expense': 'Expenses',
+  'categories.kind.income': 'Income',
+  'categories.section.expense': 'Expense categories',
+  'categories.section.income': 'Income sources',
+  'categories.emptyExpense': 'No categories yet',
+  'categories.emptyIncome': 'No income sources yet',
+  'categories.emptyHint': 'Pick one of the suggestions below or create your own.',
+  'categories.suggested': 'Suggestions',
+  'categories.addExpense': '+ Your category',
+  'categories.addIncome': '+ Your source',
+  'categories.editA11y': 'Edit the category {name}',
+  'categories.addSuggestedA11y': 'Add the category {name}',
+  'categories.failed': 'Could not {action}',
+  'categories.action.add': 'add the category',
+  'categories.action.save': 'save the category',
+  'categories.action.delete': 'delete the category',
+  'categories.deleteTitle': 'Delete the category?',
+  'categories.deleteText':
+    '“{name}” will disappear from the picker, but entries already recorded keep its name.',
+  'categories.deleteConfirm': 'Delete',
+  'categories.deleteKeep': 'Keep',
+
+  // ── Category sheet ───────────────────────────────────────────────────────
+  'categorySheet.title.edit': 'Category',
+  'categorySheet.title.new': 'New category',
+  'categorySheet.namePlaceholder': 'For example, Sport',
+  'categorySheet.limit': 'Monthly limit',
+  'categorySheet.limitPlaceholder': 'Optional',
+  'categorySheet.icon': 'Icon',
+  'categorySheet.errorName': 'Enter the category name.',
+  'categorySheet.delete': 'Delete the category',
+
+  // ── Notifications ────────────────────────────────────────────────────────
+  'notifications.channel': 'Reminders',
+  'notifications.charge.title': 'A charge went through',
+  'notifications.charge.body': '{name} — {amount}. The entry is already in the log.',
+  'notifications.charges.title': 'Charges went through',
+  'notifications.charges.body': '{count} for {amount}. Entries are in the log.',
+  'notifications.trial.title': 'The trial is ending',
+  'notifications.trial.body': 'Tomorrow {name} will start charging {amount}.',
+  'notifications.access.title': 'Access is ending',
+  'notifications.access.body': 'Tomorrow access to {name} ends — the subscription is cancelled.',
+  'notifications.limit.title': 'The limit is used up',
+  'notifications.limit.body': '“{name}”: {spent} of {limit} this month.',
+  'notifications.goal.title': 'Goal reached',
+  'notifications.goal.body': '“{title}” — {amount}.',
+  'notifications.goalDeadline.title': 'The goal deadline is near',
+  'notifications.goalDeadline.body': 'Three days until “{title}”, still {amount} to save.',
+  'notifications.negative.title': 'Free money went negative',
+  'notifications.negative.body':
+    'You are {amount} in the red: spent and set aside more than you have.',
+  'notifications.pending.title': 'An entry has not been sent yet',
+  'notifications.pending.expenseBody':
+    'The expense is saved on the phone and waits for the internet. It will not be lost — it will go out by itself.',
+  'notifications.pending.incomeBody':
+    'The income is saved on the phone and waits for the internet. It will not be lost — it will go out by itself.',
+  'notifications.daily.title': 'Record your spending',
+  'notifications.daily.body':
+    'Nothing has been recorded today yet. Half a minute — and the month stays accurate.',
+  'notifications.weekly.title': 'The week in review',
+  'notifications.weekly.body': 'Spent — {spent}, income — {earned}.',
+  'notifications.recheck.title': 'Check your balance',
+  'notifications.recheck.body':
+    'A new month has started. Compare the calculated balance with the real one so the figures do not drift.',
 
   // ── Home screen ──────────────────────────────────────────────────────────
   'home.greeting': 'Hi, {name}',
@@ -329,6 +593,20 @@ export const en: Record<TranslationKey, string> = {
   'home.upcomingToEnd': '{amount} will be charged by the end of the month',
   'home.whatToRecord': 'What do you want to record?',
   'home.whatToRecordText': 'An entry form with a date picker will open.',
+  'home.repeatLast': 'Same as last time · {amount} {title}',
+  'home.recorded': 'Recorded · {amount}',
+  'home.repeatFailedExpense': 'Could not repeat the expense.',
+  'home.repeatFailedIncome': 'Could not repeat the income.',
+  'home.profileFailed': 'Could not load the profile.',
+  'home.upcomingEmpty':
+    'No subscriptions yet. Add them and upcoming charges will show up here so you do not forget to pay.',
+  'home.upcomingEmptyAction': 'Add a subscription',
+  'home.goalsEmptyHint':
+    'No goal yet. Set one and progress will show up here: how much is already saved and how much is left.',
+  'home.goalsEmptyAction': 'Set a goal',
+  'home.operationsEmpty':
+    'No entries yet. Add your first expense or income — they will appear here and Balance will start counting what is left.',
+  'home.operationsEmptyAction': 'Record',
   'home.expense': 'Expense',
   'home.income': 'Income',
 
@@ -409,6 +687,7 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.action.cancel': 'cancel the subscription',
   'subscriptions.action.delete': 'delete the subscription',
   'subscriptions.action.pause': 'pause the subscription',
+  'subscriptions.action.resume': 'resume the subscription',
   'subscriptions.action.note': 'save the note',
   'subscriptions.action.reminder': 'save the reminder',
   'subscriptions.action.create': 'save the subscription',
@@ -463,6 +742,9 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.add.trialHint': 'The list will show {zero} and a Trial badge until the end date',
   'subscriptions.add.errorName': 'Enter the subscription name',
   'subscriptions.add.errorPrice': 'Enter the price as a number, for example 9.99',
+  'subscriptions.add.errorNameTooLong':
+    'The name is longer than {limit} characters — the server will reject it.',
+  'subscriptions.add.errorPriceTooBig': 'The price is too high: {amount} maximum.',
   'subscriptions.add.saveFailed': 'Could not save: {message}',
   'subscriptions.add.saveFailedPlain': 'Could not save the subscription',
 
@@ -498,7 +780,7 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.delete': 'Delete subscription',
   'subscriptions.deleteTitle': 'Delete the subscription?',
   'subscriptions.deleteText':
-    '{name} will disappear from the list together with its history. This action cannot be undone.',
+    '{name} will disappear from the list. Records of past charges stay in your expenses — the payment history is not deleted.',
   'subscriptions.deleteConfirm': 'Delete',
   'subscriptions.cancelDetailsText':
     '{name} stays available until {date}. Services usually do not refund the current paid period.',
