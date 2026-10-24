@@ -58,8 +58,20 @@ export type CategoryOption = {
   kind: OperationKind;
 };
 
-export function categoryKey(kind: OperationKind, title: string): string {
-  return `${kind}:${title}`;
+/**
+ * Стабильный ключ категории для фильтра ленты.
+ *
+ * Берём id категории расхода или ключ источника дохода, а не отображаемое
+ * название: название переводится, и ключ из него перестал бы совпадать после
+ * смены языка — фильтр «залипал» бы и показывал пустой список.
+ */
+export function operationCategoryKey(operation: Operation): string {
+  const id =
+    operation.kind === 'income'
+      ? operation.categoryKey ?? operation.title
+      : operation.categoryId ?? operation.title;
+
+  return `${operation.kind}:${id}`;
 }
 
 function fromExpense(expense: Expense): Operation {
@@ -181,7 +193,7 @@ export function categoryOptions(operations: Operation[]): CategoryOption[] {
   const options = new Map<string, CategoryOption>();
 
   for (const operation of operations) {
-    const key = categoryKey(operation.kind, operation.title);
+    const key = operationCategoryKey(operation);
     if (options.has(key)) continue;
 
     options.set(key, {
@@ -211,7 +223,7 @@ export function filterOperations(
 
   return operations.filter((operation) => {
     if (kind !== 'all' && operation.kind !== kind) return false;
-    if (category && categoryKey(operation.kind, operation.title) !== category) return false;
+    if (category && operationCategoryKey(operation) !== category) return false;
     if (!needle) return true;
 
     // Сумма в двух видах: «55,50» и «55,5». Иначе запрос «55,50» не находил

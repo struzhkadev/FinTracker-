@@ -21,6 +21,7 @@ import {
 
 import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
+import { translateNow } from '@/i18n';
 
 import type { Income, NewIncome } from './types';
 
@@ -56,7 +57,7 @@ function toIncome(id: string, data: DocumentData, pending = false): Income {
     id,
     amount: typeof raw.amount === 'number' ? raw.amount : 0,
     categoryKey: raw.categoryKey ?? 'other',
-    categoryName: raw.categoryName ?? 'Другое',
+    categoryName: raw.categoryName ?? translateNow('fallback.incomeCategory'),
     categoryIcon: raw.categoryIcon ?? '➕',
     comment: raw.comment ?? '',
     receivedAt: toDate(raw.receivedAt, fallback),

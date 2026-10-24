@@ -226,7 +226,16 @@ export default function AnalyticsScreen() {
   );
 
   const handleExport = useCallback(async () => {
-    const csv = buildMonthCsv(monthExpenses, selectedMonth, currency, subscriptionsMonthly);
+    const csv = buildMonthCsv(
+      monthExpenses,
+      selectedMonth,
+      currency,
+      subscriptionsMonthly,
+      language,
+      // Категорию в файле показываем на языке интерфейса: в записи лежит
+      // название, зафиксированное при вводе, а не текущий перевод.
+      (expense) => expenseCategoryLabel(expense.categoryId, expense.categoryName),
+    );
 
     try {
       await Share.share({
@@ -238,7 +247,7 @@ export default function AnalyticsScreen() {
     } catch {
       setShareError(t('analytics.shareFailedText'));
     }
-  }, [monthExpenses, selectedMonth, currency, subscriptionsMonthly, t, language]);
+  }, [monthExpenses, selectedMonth, currency, subscriptionsMonthly, t, language, expenseCategoryLabel]);
 
   const barItems = breakdown.map((slice, index) => {
     // Лимит лежит в самой категории — находим её по id из слайса.

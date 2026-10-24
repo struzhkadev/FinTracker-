@@ -135,7 +135,7 @@ export function MoneyEntryForm({
   const { t, language } = useTranslation();
 
   const [amount, setAmount] = useState(() =>
-    initialValue ? formatAmount(initialValue.amount) : '',
+    initialValue ? formatAmount(initialValue.amount, language) : '',
   );
   const [categoryId, setCategoryId] = useState<string | null>(
     initialValue?.categoryId ?? defaultCategoryId ?? null,

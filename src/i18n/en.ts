@@ -95,6 +95,8 @@ export const en: Record<TranslationKey, string> = {
   'profile.section.currency': 'Currency',
   'profile.section.currencySubtitle': '{code} — {name}',
   'profile.section.currencyFallback': 'profile currency',
+  'profile.section.language': 'Language',
+  'profile.section.languageSubtitle': '{code} — {name}',
   'profile.moneyHint':
     'Balance and income are not set. Fill them in — the app will count how much money is free and will be able to forecast the month.',
   'profile.moneyHintAction': 'Set them in Balance',
@@ -389,6 +391,22 @@ export const en: Record<TranslationKey, string> = {
   'analytics.shareTitle': 'Report: {month}',
   'analytics.shareFailed': 'Could not share',
   'analytics.shareFailedText': 'Could not share the report. Try again.',
+
+  // ── CSV export ──────────────────────────────────────────────────────────
+  'export.csv.title': 'Report: {month}',
+  'export.csv.date': 'Date',
+  'export.csv.category': 'Category',
+  'export.csv.comment': 'Comment',
+  'export.csv.amount': 'Amount ({currency})',
+  'export.csv.totalExpenses': 'Total expenses',
+  'export.csv.subscriptions': 'Scheduled subscriptions (for reference)',
+
+  // ── Fallback names ──────────────────────────────────────────────────────
+  'fallback.noCategory': 'No category',
+  'fallback.untitledCategory': 'Untitled',
+  'fallback.goalTitle': 'Goal',
+  'fallback.incomeCategory': 'Other',
+  'fallback.subscriptionName': 'Subscription',
 
   // ── Balance screen ───────────────────────────────────────────────────────
   'balance.current': 'Current balance',

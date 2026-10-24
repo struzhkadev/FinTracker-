@@ -22,6 +22,7 @@ import {
 
 import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
+import { translateNow } from '@/i18n';
 
 import type { Expense, NewExpense } from './types';
 
@@ -59,7 +60,7 @@ function toExpense(id: string, data: DocumentData, pending = false): Expense {
     id,
     amount: typeof raw.amount === 'number' ? raw.amount : 0,
     categoryId: raw.categoryId ?? '',
-    categoryName: raw.categoryName ?? 'Без категории',
+    categoryName: raw.categoryName ?? translateNow('fallback.noCategory'),
     categoryIcon: raw.categoryIcon ?? '📦',
     comment: raw.comment ?? '',
     spentAt: toDate(raw.spentAt, fallback),

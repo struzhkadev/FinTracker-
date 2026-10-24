@@ -22,10 +22,11 @@ import {
 } from '@react-native-firebase/firestore';
 
 import { createSubscriptionCharge } from '@/features/expenses/repository';
+import { translate, translateNow } from '@/i18n';
 import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
 
-import { badgeFromName } from './service-catalog';
+import { badgeFromName, findCatalogService } from './service-catalog';
 import type {
   BillingPeriod,
   NewSubscription,
@@ -80,19 +81,45 @@ function toDate(value: unknown, fallback: Date): Date {
   return fallback;
 }
 
+/**
+ * Ключ тарифа по сохранённому тексту.
+ *
+ * В базе лежит только текст. У старых документов он мог быть записан уже
+ * переведённым («Individual»), поэтому сверяем и с каноническим названием
+ * каталога, и с переводами: иначе такая подписка навсегда осталась бы с чужим
+ * языком. Если пользователь переименовал тариф сам — ключа нет, показываем текст.
+ */
+function derivePlanKey(serviceKey: string | null, plan: string): string | null {
+  const service = findCatalogService(serviceKey);
+  if (!service?.planKey || plan.trim() === '') return null;
+
+  const normalized = plan.trim().toLowerCase();
+  const candidates = [
+    service.plan,
+    translate('ru', service.planKey),
+    translate('en', service.planKey),
+  ];
+
+  return candidates.some((value) => value.trim().toLowerCase() === normalized)
+    ? service.planKey
+    : null;
+}
+
 function toSubscription(id: string, data: DocumentData): Subscription {
   const raw = data as SubscriptionDocument;
-  const name = raw.name ?? 'Подписка';
+  const name = raw.name ?? translateNow('fallback.subscriptionName');
   // Дата нужна всегда: без неё карточка не построит ни прогресс, ни подпись.
   const fallback = new Date();
   const nextPaymentAt = toDate(raw.nextPaymentAt, fallback);
+  const plan = raw.plan ?? '';
 
   return {
     id,
     serviceKey: raw.serviceKey ?? null,
     name,
     category: raw.category ?? 'other',
-    plan: raw.plan ?? '',
+    plan,
+    planKey: derivePlanKey(raw.serviceKey ?? null, plan),
     price: typeof raw.price === 'number' ? raw.price : 0,
     period: raw.period === 'year' ? 'year' : 'month',
     nextPaymentAt,
@@ -114,8 +141,7 @@ function toSubscription(id: string, data: DocumentData): Subscription {
   };
 }
 
-function addDays(from: Date, days: number): Date {
-  const date = new Date(from);
+function addDays(from: Date, days: number): Date {  const date = new Date(from);
   date.setDate(date.getDate() + days);
   date.setHours(12, 0, 0, 0);
   return date;

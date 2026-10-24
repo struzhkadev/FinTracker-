@@ -101,6 +101,8 @@ export const ru = {
   'profile.section.currency': 'Валюта',
   'profile.section.currencySubtitle': '{code} — {name}',
   'profile.section.currencyFallback': 'валюта профиля',
+  'profile.section.language': 'Язык',
+  'profile.section.languageSubtitle': '{code} — {name}',
   'profile.moneyHint':
     'Не заполнены остаток и доход. Укажите их — приложение посчитает, сколько денег свободно, и сможет прогнозировать месяц.',
   'profile.moneyHintAction': 'Указать в Балансе',
@@ -404,6 +406,24 @@ export const ru = {
   'analytics.shareTitle': 'Отчёт: {month}',
   'analytics.shareFailed': 'Не удалось поделиться',
   'analytics.shareFailedText': 'Не удалось поделиться отчётом. Попробуйте ещё раз.',
+
+  // ── Экспорт CSV ─────────────────────────────────────────────────────────
+  'export.csv.title': 'Отчёт: {month}',
+  'export.csv.date': 'Дата',
+  'export.csv.category': 'Категория',
+  'export.csv.comment': 'Комментарий',
+  'export.csv.amount': 'Сумма, {currency}',
+  'export.csv.totalExpenses': 'Итого расходов',
+  'export.csv.subscriptions': 'Подписки по графику (справочно)',
+
+  // ── Запасные названия ───────────────────────────────────────────────────
+  // Показываются, когда в записи нет названия категории или цели: данные
+  // пришли повреждёнными или старый документ неполный.
+  'fallback.noCategory': 'Без категории',
+  'fallback.untitledCategory': 'Без названия',
+  'fallback.goalTitle': 'Цель',
+  'fallback.incomeCategory': 'Другое',
+  'fallback.subscriptionName': 'Подписка',
 
   // ── Экран «Баланс» ───────────────────────────────────────────────────────
   'balance.current': 'Текущий баланс',

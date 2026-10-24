@@ -17,6 +17,9 @@ import {
 } from '@react-native-firebase/firestore';
 
 import type { Category, CategoryKind, Goal } from '@/features/finance/model';
+import { DEFAULT_CATEGORIES } from '@/features/finance/model';
+import { INCOME_CATEGORIES } from '@/features/incomes/types';
+import { translateNow } from '@/i18n';
 import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
 
@@ -118,16 +121,44 @@ function toNumber(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+/**
+ * Ключ пресета по сохранённому названию.
+ *
+ * Категории, созданные до появления `presetKey`, лежат в базе только с русским
+ * названием. Без этого сопоставления они навсегда остались бы непереведёнными:
+ * в английском интерфейсе так и показывались бы «Еда» и «Одежда», а вместе с
+ * ними — операции, чипы фильтра и тексты уведомлений.
+ *
+ * Сравниваем с каноническими названиями пресетов: свои категории пользователя
+ * не трогаем, даже если они случайно совпали по написанию с чужой валютой слов.
+ */
+function derivePresetKey(kind: CategoryKind, name: string): string | null {
+  const normalized = name.trim().toLowerCase();
+
+  if (kind === 'income') {
+    const preset = INCOME_CATEGORIES.find((item) => item.name.toLowerCase() === normalized);
+    return preset ? `income.${preset.key}` : null;
+  }
+
+  const preset = DEFAULT_CATEGORIES.find((item) => item.name.toLowerCase() === normalized);
+  return preset ? preset.presetKey : null;
+}
+
 function toCategory(id: string, data: Record<string, unknown>): Category {
+  const name = typeof data.name === 'string' ? data.name : translateNow('fallback.untitledCategory');
+  const kind: CategoryKind = data.kind === 'income' ? 'income' : 'expense';
+
   return {
     id,
-    name: typeof data.name === 'string' ? data.name : 'Без названия',
+    name,
     icon: typeof data.icon === 'string' ? data.icon : '📦',
     isCustom: data.isCustom === true,
-    // Ключ пресета: у старых документов его нет — тогда покажем сохранённое имя.
-    presetKey: typeof data.presetKey === 'string' ? data.presetKey : null,
+    // Ключ пресета: у старых документов его нет — определяем по названию,
+    // иначе название никогда не переведётся.
+    presetKey:
+      typeof data.presetKey === 'string' ? data.presetKey : derivePresetKey(kind, name),
     // Поля нет у категорий из онбординга — они про расходы.
-    kind: data.kind === 'income' ? 'income' : 'expense',
+    kind,
     // Ноль и мусор в лимите смысла не имеют — считаем это «лимита нет».
     limit: typeof data.limit === 'number' && data.limit > 0 ? data.limit : null,
   };
@@ -136,7 +167,7 @@ function toCategory(id: string, data: Record<string, unknown>): Category {
 function toGoal(id: string, data: Record<string, unknown>): Goal {
   return {
     id,
-    title: typeof data.title === 'string' ? data.title : 'Цель',
+    title: typeof data.title === 'string' ? data.title : translateNow('fallback.goalTitle'),
     targetAmount: toNumber(data.targetAmount),
     savedAmount: toNumber(data.savedAmount),
     deadline: typeof data.deadline === 'string' ? data.deadline : '',

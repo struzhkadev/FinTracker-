@@ -95,7 +95,10 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
   function pickService(picked: CatalogService) {
     setService(picked);
     setName(picked.name);
-    setPlan(picked.planKey ? t(picked.planKey) : picked.plan);
+    // В документ пишем канонический тариф, а не перевод: иначе подписка,
+    // добавленная на английском, сохранила бы «Individual» и показывала это
+    // слово в русском интерфейсе. Перевод подставляется при показе, по planKey.
+    setPlan(picked.plan);
     setCategory(picked.category);
     setPriceText(String(picked.price).replace('.', ','));
     setPeriod(picked.period);

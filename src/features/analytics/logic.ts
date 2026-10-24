@@ -10,6 +10,7 @@ import { isBillable, monthlyCost } from '@/features/subscriptions/logic';
 import type { Subscription } from '@/features/subscriptions/types';
 import type { Expense } from '@/features/expenses/types';
 import type { Income } from '@/features/incomes/types';
+import { translate } from '@/i18n';
 import { formatMonthInSentence, formatMonthTitle, shortMonthLabels } from '@/i18n/dates';
 import type { Language } from '@/i18n/types';
 
@@ -429,39 +430,69 @@ export function averageChecks(monthExpenses: Expense[], minCount = 2): AverageCh
 
 // ─── 10. Экспорт ─────────────────────────────────────────────────────────────
 
+/**
+ * Разделитель колонок.
+ *
+ * Русская локаль Excel ждёт «;» (потому что занята запятой), английская — «,».
+ * Поэтому разделитель зависит от языка, как и заголовки.
+ */
+function csvDelimiter(language: Language): string {
+  return language === 'en' ? ',' : ';';
+}
+
 /** Экранируем разделитель и кавычки, иначе таблица «поедет» в редакторе. */
-function csvField(value: string): string {
-  if (value.includes(';') || value.includes('"') || value.includes('\n')) {
+function csvField(value: string, delimiter: string): string {
+  if (value.includes(delimiter) || value.includes('"') || value.includes('\n')) {
     return `"${value.replace(/"/g, '""')}"`;
   }
   return value;
 }
 
-/** Числа для CSV — с запятой: так их понимает Excel с русской локалью. */
-function csvMoney(value: number): string {
-  return value.toFixed(2).replace('.', ',');
+/** Числа в локали таблицы: «1234,50» для русской, «1234.50» для английской. */
+function csvMoney(value: number, language: Language): string {
+  return language === 'en' ? value.toFixed(2) : value.toFixed(2).replace('.', ',');
 }
 
 /**
  * CSV за месяц.
  *
- * Файл намеренно не зависит от языка интерфейса: разделитель — точка с запятой,
- * десятичный разделитель — запятая, заголовки русские. Именно так Excel с
- * русской локалью открывает его без мастера импорта. Это выгрузка данных, а не
- * экран, поэтому язык сюда не пробрасывается: иначе сменился бы формат файла,
- * а не только подписи.
+ * Формат следует языку интерфейса: заголовки, разделитель колонок и десятичный
+ * разделитель. Русская локаль Excel открывает такой файл без мастера импорта,
+ * английская — тоже, потому что получает привычные ей «,» и «.».
  */
 export function buildMonthCsv(
   monthExpenses: Expense[],
   selectedMonth: Date,
   currency: string,
   subscriptionsMonthly: number,
+  language: Language = 'ru',
+  /** Как назвать категорию в файле: экран передаёт локализованную подпись. */
+  categoryLabel?: (expense: Expense) => string,
 ): string {
   const lines: string[] = [];
+  const delimiter = csvDelimiter(language);
+  const cell = (value: string) => csvField(value, delimiter);
 
-  lines.push(`Отчёт за ${formatMonthTitle(selectedMonth)}`);
+  // «Отчёт: октябрь 2026» — после двоеточия месяц со строчной; в английском
+  // название месяца в заголовке остаётся с заглавной.
+  const monthTitle = formatMonthTitle(selectedMonth, language);
+  const monthText =
+    language === 'ru' && monthTitle ? monthTitle[0].toLowerCase() + monthTitle.slice(1) : monthTitle;
+
+  lines.push(translate(language, 'export.csv.title', { month: monthText }));
   lines.push('');
-  lines.push(['Дата', 'Категория', 'Комментарий', `Сумма, ${currency}`].join(';'));
+  // Заголовки тоже экранируем: в английской локали разделитель — запятая, и
+  // «Amount, BYN» без кавычек распалось бы на две колонки.
+  lines.push(
+    [
+      translate(language, 'export.csv.date'),
+      translate(language, 'export.csv.category'),
+      translate(language, 'export.csv.comment'),
+      translate(language, 'export.csv.amount', { currency }),
+    ]
+      .map(cell)
+      .join(delimiter),
+  );
 
   const sorted = [...monthExpenses].sort(
     (left, right) => left.spentAt.getTime() - right.spentAt.getTime(),
@@ -470,19 +501,28 @@ export function buildMonthCsv(
   for (const expense of sorted) {
     lines.push(
       [
-        csvField(isoDate(expense.spentAt)),
-        csvField(expense.categoryName),
-        csvField(expense.comment),
-        csvMoney(expense.amount),
-      ].join(';'),
+        cell(isoDate(expense.spentAt)),
+        cell(categoryLabel ? categoryLabel(expense) : expense.categoryName),
+        cell(expense.comment),
+        csvMoney(expense.amount, language),
+      ].join(delimiter),
     );
   }
 
   const total = sumExpenses(monthExpenses);
   lines.push('');
-  lines.push(['Итого расходов', '', '', csvMoney(total)].join(';'));
   lines.push(
-    ['Подписки по графику (справочно)', '', '', csvMoney(subscriptionsMonthly)].join(';'),
+    [cell(translate(language, 'export.csv.totalExpenses')), '', '', csvMoney(total, language)].join(
+      delimiter,
+    ),
+  );
+  lines.push(
+    [
+      cell(translate(language, 'export.csv.subscriptions')),
+      '',
+      '',
+      csvMoney(subscriptionsMonthly, language),
+    ].join(delimiter),
   );
 
   return lines.join('\n');

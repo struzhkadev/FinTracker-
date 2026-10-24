@@ -15,6 +15,7 @@ import {
   updateNotificationSettings,
 } from '@/features/user/user-document';
 import { useTranslation } from '@/i18n';
+import { LANGUAGES } from '@/i18n/types';
 import { toUserMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth-store';
 import { reportSyncError } from '@/store/sync-error-store';
@@ -26,6 +27,11 @@ type SectionProps = {
   iconBackground: string;
   title: string;
   subtitle: string;
+  /**
+   * Текстовый бейдж вместо иконки (`RU` / `EN`). Буквы понятнее картинки, когда
+   * раздел про язык: видно текущий язык, не раскрывая список.
+   */
+  badge?: string;
   /** Разделы без раскрытия (`isOpen` не передан) показывают содержимое всегда. */
   isOpen?: boolean;
   onToggle?: () => void;
@@ -39,6 +45,7 @@ function Section({
   iconBackground,
   title,
   subtitle,
+  badge,
   isOpen,
   onToggle,
   children,
@@ -56,7 +63,11 @@ function Section({
         disabled={!collapsible}
         style={({ pressed }) => [styles.sectionHeader, pressed && styles.pressed]}>
         <View style={[styles.sectionIcon, { backgroundColor: iconBackground }]}>
-          <TabIcon name={icon} size={20} color={iconColor} />
+          {badge ? (
+            <Text style={[styles.sectionBadge, { color: iconColor }]}>{badge}</Text>
+          ) : (
+            <TabIcon name={icon} size={20} color={iconColor} />
+          )}
         </View>
 
         <View style={styles.sectionText}>
@@ -81,10 +92,12 @@ function Section({
  */
 export default function ProfileScreen() {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, language, setLanguage } = useTranslation();
   const user = useAuthStore((state) => state.user);
 
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  /** Язык интерфейса: меняется здесь и сразу применяется ко всем экранам. */
+  const [isLanguageOpen, setIsLanguageOpen] = useState(false);
   /** Валюта профиля и состояние её переключения. */
   const [isCurrencyOpen, setIsCurrencyOpen] = useState(false);
   const [currency, setCurrency] = useState('BYN');
@@ -105,6 +118,10 @@ export default function ProfileScreen() {
   // Название валюты — подпись интерфейса: берём по ключу, а не из кода.
   const currencyInfo = findCurrency(currency);
   const currencyName = currencyInfo ? t(currencyInfo.nameKey) : t('profile.section.currencyFallback');
+
+  // Язык показываем его собственным названием: «Русский» и «English» не
+  // переводятся, иначе в английском списке не найти русский пункт.
+  const currentLanguage = LANGUAGES.find((item) => item.code === language) ?? LANGUAGES[0];
 
   useEffect(() => {
     const uid = user?.uid;
@@ -330,6 +347,53 @@ export default function ProfileScreen() {
           })}
         </Section>
 
+        {/* Язык: применяется сразу — экран перерисовывается без перезапуска. */}
+        <Section
+          icon="profile"
+          iconColor={palette.warning}
+          iconBackground={palette.warningSoft}
+          badge={currentLanguage.code.toUpperCase()}
+          title={t('profile.section.language')}
+          subtitle={t('profile.section.languageSubtitle', {
+            code: currentLanguage.code.toUpperCase(),
+            name: currentLanguage.label,
+          })}
+          isOpen={isLanguageOpen}
+          onToggle={() => setIsLanguageOpen((value) => !value)}>
+          {LANGUAGES.map((item, index) => {
+            const selected = item.code === language;
+
+            return (
+              <View key={item.code}>
+                {index > 0 ? <View style={styles.divider} /> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    setLanguage(item.code);
+                    setIsLanguageOpen(false);
+                  }}
+                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                  <View
+                    style={[
+                      styles.currencySymbolBox,
+                      selected && { backgroundColor: palette.accentSoft },
+                    ]}>
+                    <Text
+                      style={[styles.currencySymbol, selected && { color: palette.accent }]}>
+                      {item.code.toUpperCase()}
+                    </Text>
+                  </View>
+                  <Text style={[styles.rowLabel, selected && styles.rowLabelSelected]}>
+                    {item.label}
+                  </Text>
+                  {selected ? <Text style={styles.currencyCheck}>✓</Text> : null}
+                </Pressable>
+              </View>
+            );
+          })}
+        </Section>
+
         <Section
           icon="bell"
           iconColor={palette.violet}
@@ -542,6 +606,10 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sectionBadge: {
+    fontSize: 13,
+    fontWeight: '800',
   },
   sectionText: {
     flex: 1,

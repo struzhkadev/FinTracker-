@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { useTranslation } from '@/i18n';
+import { presetLabel, useTranslation } from '@/i18n';
 import { formatDays, formatFullDate, formatMoney } from '@/lib/format';
 import type { Expense } from '@/features/expenses/types';
 
@@ -157,8 +157,12 @@ export function DetailsSheet({
                   {subscription.name}
                 </Text>
                 <Text style={styles.plan} numberOfLines={1}>
-                  {CATEGORY_LABELS[subscription.category]}
-                  {subscription.plan ? ` · ${subscription.plan}` : ''}
+                  {t(CATEGORY_LABELS[subscription.category])}
+                  {/* Тариф из каталога переводим по ключу: в документе лежит
+                      канонический текст, а показывать его надо на языке экрана. */}
+                  {subscription.plan
+                    ? ` · ${presetLabel(subscription.planKey, subscription.plan, t)}`
+                    : ''}
                 </Text>
 
                 <View style={styles.statusChip}>
@@ -206,7 +210,7 @@ export function DetailsSheet({
               <InfoRow
                 icon={<Text style={styles.infoGlyph}>₽</Text>}
                 label={t('subscriptions.cost')}
-                value={`${formatMoney(subscription.isTrial ? 0 : subscription.price, currency)} ${priceLabel}`}
+                value={`${formatMoney(subscription.isTrial ? 0 : subscription.price, currency, language)} ${priceLabel}`}
               />
               <View style={styles.infoDivider} />
               <InfoRow
