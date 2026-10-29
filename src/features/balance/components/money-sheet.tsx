@@ -93,7 +93,6 @@ export function MoneySheet({
             />
             <Text style={styles.currency}>{currency}</Text>
           </View>
-          <Text style={styles.hint}>{t('money.balanceHint')}</Text>
 
           <Text style={styles.label}>{t('money.income')}</Text>
           <View style={styles.inputRow}>
@@ -110,7 +109,6 @@ export function MoneySheet({
             />
             <Text style={styles.currency}>{currency}</Text>
           </View>
-          <Text style={styles.hint}>{t('money.incomeHint')}</Text>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -166,11 +164,6 @@ const styles = StyleSheet.create({
   label: {
     color: palette.textMuted,
     fontSize: 13,
-  },
-  hint: {
-    color: palette.textMuted,
-    fontSize: 12,
-    lineHeight: 16,
   },
   inputRow: {
     flexDirection: 'row',

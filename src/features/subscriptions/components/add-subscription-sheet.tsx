@@ -243,8 +243,6 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {step === 'choice' ? (
               <>
-                <Text style={styles.hint}>{t('subscriptions.add.choiceHint')}</Text>
-
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setStep('catalog')}
@@ -254,9 +252,6 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                   </View>
                   <View style={styles.choiceText}>
                     <Text style={styles.choiceTitle}>{t('subscriptions.add.pickService')}</Text>
-                    <Text style={styles.choiceHint}>
-                      {SERVICE_CATALOG.map((item) => item.name).join(', ')}
-                    </Text>
                   </View>
                 </Pressable>
 
@@ -269,9 +264,6 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                   </View>
                   <View style={styles.choiceText}>
                     <Text style={styles.choiceTitle}>{t('subscriptions.add.customService')}</Text>
-                    <Text style={styles.choiceHint}>
-                      {t('subscriptions.add.customServiceHint')}
-                    </Text>
                   </View>
                 </Pressable>
               </>
@@ -315,7 +307,6 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                   </View>
                   <View style={styles.choiceText}>
                     <Text style={styles.choiceTitle}>{t('subscriptions.add.notInList')}</Text>
-                    <Text style={styles.choiceHint}>{t('subscriptions.add.fillManually')}</Text>
                   </View>
                 </Pressable>
               </>

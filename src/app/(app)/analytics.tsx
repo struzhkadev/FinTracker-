@@ -40,8 +40,8 @@ import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile } from '@/features/user/user-document';
 import { presetLabel, useTranslation } from '@/i18n';
-import { formatMonthInSentence, formatMonthTitle } from '@/i18n/dates';
-import { formatAmount, formatDays, formatMoney } from '@/lib/format';
+import { formatMonthTitle } from '@/i18n/dates';
+import { formatAmount, formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { palette, radii, softShadow } from '@/theme/palette';
 
@@ -49,7 +49,7 @@ import { palette, radii, softShadow } from '@/theme/palette';
 const DYNAMIC_MONTHS = 6;
 
 export default function AnalyticsScreen() {
-  const { t, plural, language } = useTranslation();
+  const { t, language } = useTranslation();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const router = useRouter();
 
@@ -367,14 +367,6 @@ export default function AnalyticsScreen() {
             currency,
             language,
           )}
-          hint={
-            summary.subscriptionsCharged + subscriptionsUpcoming > 0
-              ? t('analytics.subscriptionsHint', {
-                  paid: formatMoney(summary.subscriptionsCharged, currency, language),
-                  upcoming: formatMoney(subscriptionsUpcoming, currency, language),
-                })
-              : t('analytics.subscriptionsEmpty')
-          }
         />
 
         {/* 4. Прогноз до конца месяца (для текущего месяца) */}
@@ -383,19 +375,12 @@ export default function AnalyticsScreen() {
             label={t('analytics.forecast')}
             value={formatMoney(forecast.projected, currency, language)}
             tone={forecast.overBy !== null ? 'danger' : 'accent'}
-            hint={`${forecastHint} ${t('analytics.forecastDetail', {
-              spent: formatMoney(forecast.spent, currency, language),
-              rate: formatMoney(forecast.dailyRate, currency, language),
-              days: formatDays(forecast.daysLeft, language),
-            })}`}
+            hint={forecastHint}
           />
         ) : (
           <StatCard
             label={t('analytics.monthSpent')}
             value={formatMoney(monthTotal, currency, language)}
-            hint={t('analytics.monthSpentHint', {
-              amount: formatMoney(subscriptionsMonthly, currency, language),
-            })}
           />
         )}
 
@@ -559,13 +544,6 @@ export default function AnalyticsScreen() {
 
         {/* 10. Экспорт отчёта */}
         <SectionCard title={t('analytics.export')} hint="CSV">
-          <Text style={styles.exportHint}>
-            {t('analytics.exportHint', {
-              count: plural('expenses', monthExpenses.length),
-              month: formatMonthInSentence(selectedMonth, language),
-            })}
-          </Text>
-
           <Pressable
             accessibilityRole="button"
             disabled={monthExpenses.length === 0}
@@ -738,11 +716,6 @@ const styles = StyleSheet.create({
   averageCount: {
     color: palette.textMuted,
     fontSize: 11,
-  },
-  exportHint: {
-    color: palette.textMuted,
-    fontSize: 13,
-    lineHeight: 18,
   },
   exportButton: {
     alignItems: 'center',
