@@ -220,10 +220,7 @@ export default function CategoriesScreen() {
             })}
           </View>
         ) : (
-          <EmptyState
-            title={t(active.emptyKey)}
-            description={t('categories.emptyHint')}
-          />
+          <EmptyState title={t(active.emptyKey)} />
         )}
 
         {suggested.length > 0 ? (

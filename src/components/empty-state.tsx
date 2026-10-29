@@ -4,7 +4,7 @@ import { spacing, useTheme } from '@/theme';
 
 type EmptyStateProps = {
   title: string;
-  description: string;
+  description?: string;
 };
 
 /** Заглушка для пустых списков: объясняет, что здесь появится и как это добавить. */
@@ -18,7 +18,9 @@ export function EmptyState({ title, description }: EmptyStateProps) {
         { backgroundColor: theme.surface, borderColor: theme.border },
       ]}>
       <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
-      <Text style={[styles.description, { color: theme.textMuted }]}>{description}</Text>
+      {description ? (
+        <Text style={[styles.description, { color: theme.textMuted }]}>{description}</Text>
+      ) : null}
     </View>
   );
 }

@@ -100,11 +100,7 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
               </Pressable>
             ))}
           </View>
-        ) : (
-          <Text style={[styles.empty, { color: theme.textMuted }]}>
-            {t('onboarding.categories.empty')}
-          </Text>
-        )}
+        ) : null}
 
         <View style={styles.addRow}>
           <View style={styles.addField}>
