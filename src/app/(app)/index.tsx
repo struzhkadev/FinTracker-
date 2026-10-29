@@ -131,7 +131,6 @@ export default function HomeScreen() {
   }, [uid]);
 
   const displayName = profile?.displayName ?? user?.displayName ?? t('common.viewer');
-  const email = profile?.email ?? user?.email ?? '—';
   const photoURL = profile?.photoURL ?? user?.photoURL ?? null;
   const currency = profile?.currency ?? 'BYN';
   const firstName = displayName.trim().split(/\s+/)[0] || t('home.friendName');
@@ -418,9 +417,6 @@ export default function HomeScreen() {
             <View style={styles.headerText}>
               <Text style={[styles.greeting, { color: theme.text }]} numberOfLines={1}>
                 {t('home.greeting', { name: firstName })}
-              </Text>
-              <Text style={[styles.email, { color: theme.textMuted }]} numberOfLines={1}>
-                {email}
               </Text>
             </View>
 

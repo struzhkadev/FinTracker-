@@ -402,11 +402,11 @@ export default function ProfileScreen() {
           subtitle={t('profile.notifications.subtitle')}
           isOpen={isNotificationsOpen}
           onToggle={() => setIsNotificationsOpen((value) => !value)}>
-          {/* Описание вместо набора галочек: человеку важно знать, что именно
-              придёт, а не настраивать каналы, которых у него не было. */}
+          {/* Коротко о том, что придёт: без перечня всех сценариев. */}
           <View style={styles.notificationInfo}>
-            <Text style={styles.notificationInfoText}>{t('profile.notifications.what')}</Text>
-            <Text style={styles.notificationInfoText}>{t('profile.notifications.digest')}</Text>
+            <Text style={styles.notificationInfoText}>
+              {t('profile.notifications.summary')}
+            </Text>
           </View>
 
           <View style={styles.divider} />
@@ -437,7 +437,6 @@ export default function ProfileScreen() {
             <Text style={styles.sectionTitle}>
               {isSigningOut ? t('profile.signOut.pending') : t('profile.signOut')}
             </Text>
-            <Text style={styles.sectionSubtitle}>{t('profile.signOut.hint')}</Text>
           </View>
           <Text style={styles.chevron}>›</Text>
         </Pressable>

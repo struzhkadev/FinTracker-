@@ -133,11 +133,9 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
             </View>
           ))}
         </View>
-      ) : payments.length > 0 ? (
-        <Text style={styles.hintIdle}>{t('analytics.calendar.hint')}</Text>
-      ) : (
+      ) : payments.length === 0 ? (
         <Text style={styles.empty}>{t('analytics.calendar.empty')}</Text>
-      )}
+      ) : null}
 
       {note ? <Text style={styles.note}>{note}</Text> : null}
     </View>

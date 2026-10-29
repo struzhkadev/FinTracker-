@@ -2,7 +2,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 
 import type { MonthSummary } from '@/features/money/logic';
 import { useTranslation } from '@/i18n';
-import { formatAmount, formatMoney } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { palette, radii, softShadow } from '@/theme/palette';
 
 type FreeMoneySheetProps = {
@@ -58,23 +58,19 @@ export function FreeMoneySheet({
             bounces={false}>
             <Text style={styles.title}>{t('home.hero.label')}</Text>
             <Text style={styles.total}>{formatMoney(free, currency, language)}</Text>
-            <Text style={styles.subtitle}>{t('home.free.subtitle')}</Text>
 
             <Text style={styles.groupTitle}>{t('home.free.howTitle')}</Text>
 
             <Row
               label={t('home.free.balance')}
-              hint={t('home.free.balanceHint')}
               value={formatMoney(balance, currency, language)}
             />
             <Row
               label={t('home.free.goalsMinus')}
-              hint={t('home.free.goalsMinusHint')}
               value={`− ${formatMoney(goalsSaved, currency, language)}`}
             />
             <Row
               label={t('home.free.upcomingMinus')}
-              hint={t('home.free.upcomingMinusHint')}
               value={`− ${formatMoney(upcoming, currency, language)}`}
             />
 
@@ -82,7 +78,6 @@ export function FreeMoneySheet({
 
             <Row
               label={t('home.free.free')}
-              hint={t('home.free.freeHint')}
               value={formatMoney(free, currency, language)}
               strong
             />
@@ -91,29 +86,17 @@ export function FreeMoneySheet({
 
             <Row
               label={t('home.free.income')}
-              hint={t('home.free.incomeHint')}
               value={`+ ${formatMoney(summary.income, currency, language)}`}
             />
             <Row
               label={t('home.free.outcome')}
-              hint={t('home.free.outcomeHint')}
               value={`− ${formatMoney(summary.outcome, currency, language)}`}
             />
             <Row
               label={t('home.free.left')}
-              hint={t('home.free.leftHint')}
               value={formatMoney(summary.left, currency, language)}
               strong={summary.left < 0}
             />
-
-            {summary.subscriptionsCharged > 0 ? (
-              <Text style={styles.note}>
-                {t('home.free.note', {
-                  charged: formatAmount(summary.subscriptionsCharged, language),
-                  planned: formatAmount(summary.subscriptionsPlanned, language),
-                })}
-              </Text>
-            ) : null}
 
             <Pressable
               accessibilityRole="button"
@@ -128,15 +111,13 @@ export function FreeMoneySheet({
   );
 }
 
-/** Строка расшифровки: название, значение и объяснение под ним. */
+/** Строка расшифровки: название и значение. */
 function Row({
   label,
-  hint,
   value,
   strong = false,
 }: {
   label: string;
-  hint: string;
   value: string;
   strong?: boolean;
 }) {
@@ -144,7 +125,6 @@ function Row({
     <View style={styles.row}>
       <View style={styles.rowText}>
         <Text style={[styles.rowLabel, strong && styles.rowLabelStrong]}>{label}</Text>
-        <Text style={styles.rowHint}>{hint}</Text>
       </View>
       <Text style={[styles.rowValue, strong && styles.rowValueStrong]} numberOfLines={1}>
         {value}
@@ -189,11 +169,6 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: '700',
   },
-  subtitle: {
-    color: palette.textMuted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
   groupTitle: {
     color: palette.text,
     fontSize: 16,
@@ -216,11 +191,6 @@ const styles = StyleSheet.create({
   rowLabelStrong: {
     fontWeight: '700',
   },
-  rowHint: {
-    color: palette.textMuted,
-    fontSize: 12,
-    lineHeight: 17,
-  },
   rowValue: {
     color: palette.text,
     fontSize: 15,
@@ -233,11 +203,6 @@ const styles = StyleSheet.create({
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: palette.border,
-  },
-  note: {
-    color: palette.textMuted,
-    fontSize: 12,
-    lineHeight: 17,
   },
   close: {
     marginTop: 8,

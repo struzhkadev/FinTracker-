@@ -11,12 +11,15 @@ type TipCardProps = {
   onLearnMore: () => void;
 };
 
-/** Блок совета: лампочка, динамический текст и вторичная прозрачная кнопка. */
+/** Блок совета: лампочка, короткий текст и переход к справке. */
 export function TipCard({ text, onLearnMore }: TipCardProps) {
   const { t } = useTranslation();
 
   return (
-    <View style={styles.card}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onLearnMore}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <View style={styles.icon}>
         <BulbIcon size={22} />
       </View>
@@ -24,17 +27,10 @@ export function TipCard({ text, onLearnMore }: TipCardProps) {
       <View style={styles.body}>
         <Text style={styles.title}>{t('subscriptions.tip.title')}</Text>
         <Text style={styles.text}>{text}</Text>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={onLearnMore}
-          style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}>
-          <Text style={styles.buttonLabel}>{t('subscriptions.tip.more')}</Text>
-        </Pressable>
       </View>
 
       <ChevronRightIcon size={22} color={palette.accent} />
-    </View>
+    </Pressable>
   );
 }
 
@@ -69,23 +65,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  button: {
-    alignSelf: 'flex-start',
-    marginTop: 4,
-    paddingVertical: 9,
-    paddingHorizontal: 16,
-    borderRadius: radii.button,
-    borderWidth: 1,
-    borderColor: palette.accent,
-    // Кнопка вторичная: прозрачный фон, акцент только в рамке и тексте.
-    backgroundColor: 'transparent',
-  },
-  buttonPressed: {
-    backgroundColor: palette.accentSofter,
-  },
-  buttonLabel: {
-    color: palette.accent,
-    fontSize: 13,
-    fontWeight: '600',
+  pressed: {
+    opacity: 0.85,
   },
 });

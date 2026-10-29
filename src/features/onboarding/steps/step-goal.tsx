@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { CalendarSheet } from '@/components/calendar-sheet';
 import { Chip } from '@/components/chip';
@@ -11,7 +11,7 @@ import { GOAL_DEADLINE_OPTIONS, type GoalDraft } from '@/features/onboarding/typ
 import { useTranslation } from '@/i18n';
 import { formatFullDate } from '@/lib/format';
 import { LIMITS } from '@/lib/limits';
-import { spacing, useTheme } from '@/theme';
+import { spacing } from '@/theme';
 
 type StepGoalProps = {
   value: GoalDraft;
@@ -21,7 +21,6 @@ type StepGoalProps = {
 
 /** Шаг 5: первая цель накоплений. */
 export function StepGoal({ value, onChange, currency }: StepGoalProps) {
-  const theme = useTheme();
   const { t, language } = useTranslation();
   const symbol = findCurrency(currency)?.symbol ?? currency;
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
@@ -82,12 +81,6 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
             onPress={() => setIsCalendarOpen(true)}
           />
         </View>
-
-        <Text style={[styles.hint, { color: theme.textMuted }]}>
-          {t('onboarding.goal.dueTo', {
-            date: formatFullDate(fromIsoDate(value.deadline, today), language),
-          })}
-        </Text>
       </View>
 
       {isCalendarOpen ? (
@@ -123,8 +116,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-  },
-  hint: {
-    fontSize: 13,
   },
 });

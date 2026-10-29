@@ -260,8 +260,6 @@ export default function SubscriptionsScreen() {
                   <PlusIcon size={26} color={palette.accent} />
                 </Pressable>
               </View>
-
-              <Text style={styles.subtitle}>{t('subscriptions.subtitle')}</Text>
             </View>
 
             <SummaryCard
@@ -303,12 +301,6 @@ export default function SubscriptionsScreen() {
             <View style={styles.stateBlock}>
               <Text style={styles.stateTitle}>{t('subscriptions.loadError')}</Text>
               <Text style={styles.stateText}>{loadError}</Text>
-              {/permission|insufficient/i.test(loadError) ? (
-                <Text style={styles.stateHint}>
-                  {t('subscriptions.rulesHint')}
-                  {'\n'}firebase deploy --only firestore:rules
-                </Text>
-              ) : null}
             </View>
           ) : category === 'archive' ? (
             <View style={styles.stateBlock}>

@@ -190,8 +190,6 @@ export default function VerifyEmailScreen() {
             disabled={cooldown > 0}
             onPress={handleResend}
           />
-
-          <Text style={[styles.hint, { color: theme.textMuted }]}>{t('verify.hint')}</Text>
         </View>
 
         <Pressable
@@ -254,11 +252,6 @@ const styles = StyleSheet.create({
   message: {
     fontSize: 14,
     lineHeight: 19,
-    textAlign: 'center',
-  },
-  hint: {
-    fontSize: 12,
-    lineHeight: 17,
     textAlign: 'center',
   },
   footer: {

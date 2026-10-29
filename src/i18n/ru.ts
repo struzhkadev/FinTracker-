@@ -54,7 +54,7 @@ export const ru = {
   'entry.errorCategoryTooLong':
     'Название категории длиннее {limit} символов — сервер такую запись не примет.',
   'entry.exitTitle': 'Выйти без сохранения?',
-  'entry.exitText': 'В форме есть данные. Если выйти сейчас, они не сохранятся.',
+  'entry.exitText': 'Данные не сохранятся.',
   'entry.exitConfirm': 'Выйти',
   'entry.newExpense': 'Новый расход',
   'entry.newIncome': 'Новый доход',
@@ -64,16 +64,16 @@ export const ru = {
   'entry.category': 'Категория',
   'entry.source': 'Источник',
   'entry.noCategoriesExpense':
-    'Категорий нет. Без категории расход не сохранить — добавьте её на экране категорий.',
+    'Добавьте категорию, чтобы записать расход.',
   'entry.noSourcesIncome':
-    'Источников дохода нет. Без источника доход не сохранить — добавьте его на экране категорий.',
+    'Добавьте источник, чтобы записать доход.',
   'entry.commentExpensePlaceholder': 'Например, обед с коллегами',
   'entry.commentIncomePlaceholder': 'Например, зарплата за октябрь',
   'entry.saveExpense': 'Сохранить расход',
   'entry.saveIncome': 'Сохранить доход',
   'entry.saveChanges': 'Сохранить изменения',
-  'entry.notSelected': 'Запись не выбрана — откройте её из списка операций.',
-  'entry.notFound': 'Запись не найдена — возможно, её удалили.',
+  'entry.notSelected': 'Запись не найдена.',
+  'entry.notFound': 'Запись не найдена или удалена.',
 
   // ── Нижняя навигация ─────────────────────────────────────────────────────
   'tabs.balance': 'Баланс',
@@ -97,18 +97,19 @@ export const ru = {
   'profile.settings.language': 'Язык приложения',
 
   'profile.section.categories': 'Категории',
-  'profile.section.categoriesSubtitle': 'Расходы и источники дохода',
+  'profile.section.categoriesSubtitle': 'Расходы и доходы',
   'profile.section.currency': 'Валюта',
   'profile.section.currencySubtitle': '{code} — {name}',
   'profile.section.currencyFallback': 'валюта профиля',
   'profile.section.language': 'Язык',
   'profile.section.languageSubtitle': '{code} — {name}',
   'profile.moneyHint':
-    'Не заполнены остаток и доход. Укажите их — приложение посчитает, сколько денег свободно, и сможет прогнозировать месяц.',
-  'profile.moneyHintAction': 'Указать в Балансе',
+    'Заполните остаток и доход — посчитаем свободные деньги.',
+  'profile.moneyHintAction': 'Заполнить',
 
   'profile.notifications.title': 'Уведомления',
   'profile.notifications.subtitle': 'Напоминания о деньгах',
+  'profile.notifications.summary': 'Списания, лимиты, цели и итоги. Не чаще раза в день.',
   'profile.notifications.subscriptions': 'О подписках',
   'profile.notifications.analytics': 'Об аналитике',
   'profile.notifications.balance': 'О балансе',
@@ -116,17 +117,17 @@ export const ru = {
   'profile.notifications.all': 'Все уведомления приложения',
   'profile.notifications.enable': 'Получать уведомления',
   'profile.notifications.what':
-    'Подписки: списание прошло, заканчивается пробный период, кончается доступ по отменённой. Деньги: лимит на исходе, цель накоплена или её срок подходит, свободные деньги ушли в минус, запись долго не отправляется.',
+    'Списания, лимиты, цели и минусовой баланс.',
   'profile.notifications.digest':
-    'Итоги: сводка за неделю, сверка остатка в начале месяца и вечернее напоминание записать траты. Не чаще одного уведомления в день.',
+    'Недельная сводка и сверка остатка.',
 
-  'profile.sync.online': 'Онлайн-режим: профиль синхронизирован с БД',
-  'profile.sync.offline': 'Оффлайн-режим: показан локальный кэш',
-  'profile.sync.loading': 'Читаем профиль…',
+  'profile.sync.online': 'Синхронизировано',
+  'profile.sync.offline': 'Офлайн-копия',
+  'profile.sync.loading': 'Обновляем…',
 
   'profile.systemNotifications.title': 'Уведомления выключены в системе',
   'profile.systemNotifications.text':
-    'Разрешите их в настройках Android — иначе напоминания не смогут появиться.',
+    'Разрешите их в настройках Android.',
   'profile.systemNotifications.open': 'Открыть настройки',
   'profile.systemNotifications.later': 'Не сейчас',
   'profile.saveFailedCurrency': 'Не удалось сохранить валюту.',
@@ -138,7 +139,7 @@ export const ru = {
   'profile.signOut.pending': 'Выходим…',
   'profile.signOut.hint': 'Завершить сессию и выйти',
   'profile.signOut.confirmTitle': 'Выйти из аккаунта?',
-  'profile.signOut.confirmText': 'Сессия завершится, придётся входить заново.',
+  'profile.signOut.confirmText': 'Придётся войти заново.',
   'profile.signOut.confirmAction': 'Выйти',
 
   // ── Вход ─────────────────────────────────────────────────────────────────
@@ -154,17 +155,17 @@ export const ru = {
   'signIn.noAccount': 'Нет аккаунта?',
   'signIn.createAccount': 'Создать аккаунт',
   'signIn.legal':
-    'Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.',
+    'Продолжая, вы принимаете условия использования.',
   'signIn.error.emptyFields': 'Введите email и пароль.',
   'signIn.error.emailRequired': 'Введите email — на него придёт письмо для сброса пароля.',
   'signIn.resetSent': 'Письмо для сброса пароля отправлено на {email}.',
   'signIn.firebaseMissing.title': 'Проект ещё не подключён к Firebase',
   'signIn.firebaseMissing.text':
-    'Заполните `.env` по образцу `.env.example` и добавьте `google-services.json` — пошаговая инструкция в docs/00-setup-windows.md.',
+    'Проверьте .env и google-services.json.',
 
   // ── Регистрация ──────────────────────────────────────────────────────────
   'signUp.title': 'Создать аккаунт',
-  'signUp.subtitle': 'На указанную почту придёт письмо со ссылкой подтверждения.',
+  'signUp.subtitle': 'Пришлём письмо для подтверждения.',
   'signUp.nameLabel': 'Имя',
   'signUp.namePlaceholder': 'Как к вам обращаться',
   'signUp.emailLabel': 'Email',
@@ -183,17 +184,17 @@ export const ru = {
   // ── Подтверждение почты ──────────────────────────────────────────────────
   'verify.title': 'Подтвердите почту',
   'verify.subtitle':
-    'Мы отправили письмо со ссылкой на {email}. Откройте его и перейдите по ссылке — экран обновится автоматически.',
+    'Письмо отправлено на {email}.',
   'verify.emailFallback': 'вашу почту',
-  'verify.notVerified': 'Почта пока не подтверждена. Откройте письмо и перейдите по ссылке.',
+  'verify.notVerified': 'Почта не подтверждена.',
   'verify.resent': 'Письмо отправлено повторно. Проверьте входящие и папку «Спам».',
   'verify.offline':
-    'Не удалось проверить статус: нет связи с Firebase. Проверьте интернет — как только связь появится, экран обновится сам.',
+    'Нет связи. Проверим снова, когда появится интернет.',
   'verify.check': 'Я подтвердил почту',
   'verify.resend': 'Отправить письмо ещё раз',
   'verify.resendCooldown': 'Отправить письмо ещё раз ({seconds} с)',
   'verify.hint':
-    'Письма нет? Проверьте папку «Спам». Ссылка действует ограниченное время — если она устарела, отправьте письмо повторно.',
+    'Нет письма? Проверьте «Спам» или отправьте снова.',
   'verify.signOut': 'Выйти из аккаунта',
 
   // ── Экран «страница не найдена» ──────────────────────────────────────────
@@ -209,33 +210,33 @@ export const ru = {
   'errors.passwordRequired': 'Введите пароль.',
   'errors.invalidCredential': 'Неверный email или пароль.',
   'errors.userDisabled': 'Этот аккаунт заблокирован.',
-  'errors.tooManyRequests': 'Слишком много попыток. Подождите несколько минут и попробуйте снова.',
+  'errors.tooManyRequests': 'Слишком много попыток. Попробуйте позже.',
   'errors.network': 'Нет соединения с интернетом. Проверьте сеть и попробуйте снова.',
   'errors.providerDisabled': 'Этот способ входа выключен в настройках проекта Firebase.',
   'errors.recentLogin': 'Нужно войти заново, чтобы выполнить это действие.',
   'errors.internal': 'Внутренняя ошибка Firebase. Попробуйте ещё раз.',
   // Самая частая ошибка при входе через Google на адрес, занятый паролем.
   'errors.accountExists':
-    'Этот адрес уже привязан к аккаунту с паролем. Войдите по email и паролю — или используйте другой Google-аккаунт.',
+    'Адрес уже занят аккаунтом с паролем. Войдите по email.',
   'errors.credentialInUse': 'Этот аккаунт уже привязан к другому пользователю.',
   'errors.emailChangeNeedsVerification':
-    'Подтвердите новую почту по ссылке из письма, затем войдите снова.',
+    'Подтвердите новую почту и войдите снова.',
   'errors.playServicesMissing':
-    'На устройстве нет Google Play Services — вход через Google недоступен.',
+    'Нет Google Play Services — вход через Google недоступен.',
   'errors.providerAlreadyLinked': 'Этот способ входа уже привязан к аккаунту.',
   'errors.noCurrentUser': 'Сессия истекла. Войдите заново.',
   'errors.cancelled': 'Вход отменён.',
   'errors.unknown': 'Не получилось. Попробуйте ещё раз.',
   'errors.permissionDenied':
-    'Сервер отклонил запись: значения не прошли проверку. Проверьте сумму и длину названий.',
-  'errors.unavailable': 'Нет связи с сервером. Запись уйдёт в облако, когда появится сеть.',
+    'Сервер отклонил запись. Проверьте значения.',
+  'errors.unavailable': 'Нет связи. Запись уйдёт, когда появится сеть.',
   'errors.failedPrecondition': 'Сервер не принял запись: проверьте значения полей.',
   'errors.resourceExhausted': 'Превышен лимит запросов. Попробуйте позже.',
   'errors.deadlineExceeded': 'Сервер долго не отвечает. Попробуйте ещё раз.',
-  'errors.loadFailed': 'Не удалось загрузить {what}.',
+  'errors.loadFailed': 'Не удалось загрузить: {what}.',
   'errors.unsavedTitle': 'Изменения не сохранены',
   'errors.googleSignInFailed':
-    'Google не вернул данные для входа. Попробуйте ещё раз или войдите по email.',
+    'Google не вернул данные. Попробуйте ещё раз.',
   'errors.profileFailed': 'Не удалось загрузить профиль.',
   'subscriptions.chargeFailed': 'Не удалось записать списание «{name}».',
   'subscriptions.plan.individual': 'Индивидуальный',
@@ -295,7 +296,7 @@ export const ru = {
   'onboarding.currencyHint': 'Валюта: {symbol}',
   'onboarding.currency.title': 'Валюта',
   'onboarding.currency.subtitle':
-    'В ней будут отображаться все суммы. Позже можно сменить в настройках.',
+    'Все суммы будут в этой валюте.',
   'onboarding.categoryTooLong':
     'Название категории «{name}» длиннее {limit} символов — сократите его.',
   'onboarding.goalTitleTooLong': 'Название цели длиннее {limit} символов — сократите его.',
@@ -303,26 +304,26 @@ export const ru = {
   'onboarding.incomeTooBig': 'Слишком большой доход — проверьте сумму.',
 
   'onboarding.income.title': 'Месячный доход',
-  'onboarding.income.subtitle': 'Поможет считать, сколько можно потратить, и строить прогнозы.',
-  'onboarding.income.hint': 'Можно оставить пустым — заполните позже.',
+  'onboarding.income.subtitle': 'Для прогноза месяца.',
+  'onboarding.income.hint': 'Можно пропустить.',
 
   'onboarding.balance.title': 'Текущий баланс',
   'onboarding.balance.subtitle':
-    'Сколько денег у вас сейчас. Пригодится для остатка до конца месяца.',
-  'onboarding.balance.hint': 'Можно оставить пустым — заполните позже.',
+    'Сколько денег сейчас.',
+  'onboarding.balance.hint': 'Можно пропустить.',
 
   'onboarding.categories.title': 'Категории расходов',
   'onboarding.categories.subtitle':
-    'Отметьте нужные — на них сразу можно будет разносить траты.',
+    'Выберите, на что тратите.',
   'onboarding.categories.presets': 'Стандартный набор',
   'onboarding.categories.custom': 'Свои категории',
-  'onboarding.categories.empty': 'Своих пока нет — можно добавить ниже.',
+  'onboarding.categories.empty': 'Пока пусто.',
   'onboarding.categories.newLabel': 'Новая категория',
   'onboarding.categories.newPlaceholder': 'Например, Спорт',
   'onboarding.categories.add': 'Добавить',
 
   'onboarding.goal.title': 'Первая цель',
-  'onboarding.goal.subtitle': 'На что копите? На главном экране появится прогресс-бар.',
+  'onboarding.goal.subtitle': 'Прогресс появится на Главной.',
   'onboarding.goal.nameLabel': 'Название',
   'onboarding.goal.namePlaceholder': 'Например, Отпуск',
   'onboarding.goal.amountLabel': 'Сколько нужно накопить, {symbol}',
@@ -339,24 +340,24 @@ export const ru = {
   'analytics.calendar.day': '{day}-го',
 
   'analytics.notice':
-    'Пока нечего считать. Запишите первую трату — здесь появятся разбивка по категориям, динамика и календарь списаний.',
+    'Пока нет данных.',
   'analytics.noticeAction': 'Записать расход',
   'analytics.monthsHint': '{count} мес.',
 
   // Крупные цифры над отчётами
   'analytics.subscriptionsMonth': 'Подписки за месяц',
   'analytics.subscriptionsHint':
-    '{paid} оплачено + {upcoming} предстоит. В расходах — только оплаченное.',
+    '{paid} оплачено · {upcoming} предстоит',
   'analytics.subscriptionsEmpty':
-    'Активных подписок нет — добавьте их в разделе «Подписки».',
+    'Подписок нет.',
   'analytics.forecast': 'Прогноз до конца месяца',
   'analytics.forecastNoIncome':
-    'Доход не указан, сравнить не с чем. Его можно задать в профиле.',
+    'Укажите доход в профиле.',
   'analytics.forecastOver': 'Это на {amount} больше дохода.',
   'analytics.forecastWithin': 'Доход {amount} — пока укладываетесь.',
   'analytics.forecastDetail': 'Потрачено {spent}, темп {rate} в день, осталось {days}.',
   'analytics.monthSpent': 'Расходы за месяц',
-  'analytics.monthSpentHint': 'По графику подписок: {amount} — в итог не входит.',
+  'analytics.monthSpentHint': 'По графику: {amount} — не в итоге.',
 
   // Доходы и расходы по категориям
   'analytics.incomeAndExpenses': 'Доходы и расходы',
@@ -366,21 +367,21 @@ export const ru = {
   'analytics.left': 'Осталось {amount} после трат и подписок.',
   'analytics.noMoney': 'За этот месяц нет ни доходов, ни расходов.',
   'analytics.incomeByCategory': 'Доходы по категориям',
-  'analytics.noIncome': 'Доходов за этот месяц нет. Добавьте поступление кнопкой «+ Доход».',
+  'analytics.noIncome': 'Доходов за месяц нет.',
   'analytics.expensesByCategory': 'Расходы по категориям',
   'analytics.noExpenses':
-    'Трат нет. Подписки попадают сюда отдельной категорией — вместе с тратами они дают полную картину.',
+    'Трат за месяц нет.',
   'analytics.withinLimit': '{amount} из {limit} · {percent}% лимита',
   'analytics.noLimit': '{amount} · лимита пока что нет',
 
   // Динамика расходов
   'analytics.dynamics': 'Динамика расходов',
   'analytics.dynamicsMax': 'Больше всего за период: {amount}',
-  'analytics.dynamicsEmpty': 'Пока нечего сравнивать — данных за прошлые месяцы нет.',
+  'analytics.dynamicsEmpty': 'Нет данных за прошлые месяцы.',
 
   // Сравнение месяцев
   'analytics.comparison': 'Сравнение месяцев',
-  'analytics.comparisonEmpty': 'В {month} трат не было — сравнивать не с чем.',
+  'analytics.comparisonEmpty': 'В {month} трат не было.',
   'analytics.comparisonBefore': 'В {month} вы потратили ',
   'analytics.comparisonMore': 'на {percent}% больше',
   'analytics.comparisonLess': 'на {percent}% меньше',
@@ -390,7 +391,7 @@ export const ru = {
   'analytics.average': 'Средний чек по категории',
   'analytics.averageCount': 'по {count} тратам',
   'analytics.averageEmpty':
-    'Нужно хотя бы две траты в одной категории — тогда посчитаем средний чек.',
+    'Нужно минимум две траты в категории.',
 
   // Календарь списаний и экспорт
   'analytics.calendar': 'Календарь списаний',
@@ -398,10 +399,10 @@ export const ru = {
   'analytics.calendar.projected': ' · предстоит',
   'analytics.calendar.hint': 'Нажмите на закрашенный день — покажу, что списали.',
   'analytics.calendarNote':
-    'Итого за месяц: {total}. Закрашенные дни — списания, обведённый — сегодня.',
+    'Итого за месяц: {total}.',
   'analytics.export': 'Экспорт отчёта',
   'analytics.exportHint':
-    '{count} в {month}. Файл откроется в таблицах: дата, категория, комментарий, сумма.',
+    '{count} за {month}. CSV для таблиц.',
   'analytics.shareCsv': 'Поделиться CSV',
   'analytics.shareTitle': 'Отчёт: {month}',
   'analytics.shareFailed': 'Не удалось поделиться',
@@ -430,7 +431,7 @@ export const ru = {
   'balance.left': 'Осталось',
   'balance.edit': 'уточнить',
   'balance.editA11y': 'Уточнить остаток и доход',
-  'balance.subscriptionsIncluded': 'В том числе списания подписок {amount}',
+  'balance.subscriptionsIncluded': 'Включая подписки {amount}',
   'balance.monthlyIncome': 'Доход в месяц: {amount}',
   'balance.monthlyIncomeUnknown': 'не указан',
   'balance.planDiff': 'Факт {fact} · {diff} к плану',
@@ -438,20 +439,20 @@ export const ru = {
   'balance.goalsA11y': 'Открыть цели и пополнить накопления',
   'balance.prevMonth': 'Предыдущий месяц',
   'balance.nextMonth': 'Следующий месяц',
-  'balance.search': 'Поиск: категория, комментарий или сумма',
+  'balance.search': 'Поиск по записям',
   'balance.emptySearchTitle': 'Ничего не найдено',
   'balance.emptySearchText':
-    'Попробуйте другой запрос, снимите фильтры или выберите другой месяц.',
+    'Смените запрос или фильтры.',
   'balance.emptyMonthTitle': 'За этот месяц пусто',
-  'balance.emptyMonthText': 'Выберите другой месяц или снимите фильтр по категории.',
+  'balance.emptyMonthText': 'Смените месяц или фильтр.',
   'balance.emptyAllTitle': 'Операций пока нет',
   'balance.emptyAllText':
-    'Добавьте первый доход или расход — баланс и отчёты наполнятся сами.',
+    'Добавьте первую запись.',
   'balance.addExpense': '+ Расход',
   'balance.addIncome': '+ Доход',
   'balance.deleteIncomeTitle': 'Удалить доход?',
   'balance.deleteExpenseTitle': 'Удалить расход?',
-  'balance.deleteText': '{title} на {amount}. Запись исчезнет из баланса и из отчётов.',
+  'balance.deleteText': '{title} на {amount}. Запись исчезнет из баланса и отчётов.',
   'balance.deleteConfirm': 'Удалить',
   'balance.deleteKeep': 'Оставить',
   'balance.deletedIncome': 'Доход удалён',
@@ -470,11 +471,11 @@ export const ru = {
   'money.title': 'Остаток и доход',
   'money.balance': 'Начальный остаток',
   'money.balanceHint':
-    'Сумма на момент регистрации. Текущий баланс считается от неё: плюс доходы, минус расходы.',
+    'От неё считается текущий баланс.',
   'money.income': 'Доход в месяц',
   'money.incomeUnknown': 'не указан',
   'money.incomeHint':
-    'Нужен для «Доступно в этом месяце» и прогноза в аналитике. Можно оставить пустым — тогда эти две цифры просто не показываются.',
+    'Для прогноза. Можно не заполнять.',
   'money.errorBalance': 'Введите остаток числом — можно 0, если остатка нет.',
   'money.errorIncome': 'Доход не разобрать. Введите число или оставьте поле пустым.',
 
@@ -488,7 +489,7 @@ export const ru = {
   'goals.daysLeft': ' · осталось {days}',
   'goals.overdue': ' · срок прошёл',
   'goals.emptyTitle': 'Целей пока нет',
-  'goals.emptyText': 'Заведите цель — прогресс появится и здесь, и на главном экране.',
+  'goals.emptyText': 'Создайте первую цель.',
   'goals.add': '+ Добавить цель',
   'goals.failed': 'Не удалось {action}',
   'goals.action.save': 'сохранить цель',
@@ -505,13 +506,13 @@ export const ru = {
   'goals.form.editTitle': 'Изменить цель',
   'goals.form.name': 'Название',
   'goals.form.namePlaceholder': 'Например, Отпуск',
-  'goals.form.target': 'Сколько нужно накопить',
+  'goals.form.target': 'Сумма цели',
   'goals.form.targetPlaceholder': 'Сумма, {currency}',
   'goals.form.deadline': 'Срок',
   'goals.form.deadlineA11y': 'Изменить срок цели',
   'goals.form.depositLabel': 'Пополнить или снять',
   'goals.form.depositAction': 'Пополнить',
-  'goals.form.depositHint': 'Сумма пополнения; с минусом — чтобы снять накопленное.',
+  'goals.form.depositHint': 'С минусом — снять.',
   'goals.form.editAction': 'Изменить цель',
   'goals.form.deleteAction': 'Удалить цель',
   'goals.form.reached': '🎉 Цель накоплена',
@@ -530,7 +531,7 @@ export const ru = {
   'categories.emptyExpense': 'Категорий пока нет',
   'categories.emptyIncome': 'Источников пока нет',
   'categories.emptyHint':
-    'Возьмите что-нибудь из предложенных ниже или создайте своё.',
+    'Выберите из предложенных или создайте свою.',
   'categories.suggested': 'Предложенные',
   'categories.addExpense': '+ Своя категория',
   'categories.addIncome': '+ Свой источник',
@@ -542,7 +543,7 @@ export const ru = {
   'categories.action.delete': 'удалить категорию',
   'categories.deleteTitle': 'Удалить категорию?',
   'categories.deleteText':
-    '«{name}» пропадёт из выбора, но уже внесённые записи сохранят её название.',
+    '«{name}» пропадёт из списка. Старые записи сохранят название.',
   'categories.deleteConfirm': 'Удалить',
   'categories.deleteKeep': 'Оставить',
 
@@ -551,7 +552,7 @@ export const ru = {
   'categorySheet.title.new': 'Новая категория',
   'categorySheet.namePlaceholder': 'Например, Спорт',
   'categorySheet.limit': 'Лимит в месяц',
-  'categorySheet.limitPlaceholder': 'Необязательно',
+  'categorySheet.limitPlaceholder': 'Без лимита',
   'categorySheet.icon': 'Иконка',
   'categorySheet.errorName': 'Введите название категории.',
   'categorySheet.delete': 'Удалить категорию',
@@ -559,36 +560,36 @@ export const ru = {
   // ── Уведомления ──────────────────────────────────────────────────────────
   'notifications.channel': 'Напоминания',
   'notifications.charge.title': 'Списание прошло',
-  'notifications.charge.body': '{name} — {amount}. Запись уже в журнале.',
+  'notifications.charge.body': '{name} — {amount}.',
   'notifications.charges.title': 'Списания прошли',
-  'notifications.charges.body': '{count} на {amount}. Записи в журнале.',
+  'notifications.charges.body': '{count} на {amount}.',
   'notifications.trial.title': 'Пробный период заканчивается',
-  'notifications.trial.body': 'Завтра с «{name}» начнут списывать {amount}.',
+  'notifications.trial.body': 'Завтра «{name}» спишет {amount}.',
   'notifications.access.title': 'Доступ заканчивается',
-  'notifications.access.body': 'Завтра закончится доступ к «{name}» — подписка отменена.',
+  'notifications.access.body': 'Завтра доступ к «{name}» закончится.',
   'notifications.limit.title': 'Лимит исчерпан',
-  'notifications.limit.body': '«{name}»: {spent} из {limit} за месяц.',
+  'notifications.limit.body': '«{name}»: {spent} из {limit}.',
   'notifications.goal.title': 'Цель накоплена',
   'notifications.goal.body': '«{title}» — {amount}.',
   'notifications.goalDeadline.title': 'Срок цели подходит',
   'notifications.goalDeadline.body':
-    'До «{title}» три дня, осталось накопить {amount}.',
+    '«{title}»: три дня, осталось {amount}.',
   'notifications.negative.title': 'Свободные деньги в минусе',
   'notifications.negative.body':
-    'Ушёл в минус на {amount}: потрачено и отложено больше, чем есть.',
+    'Минус {amount}: потрачено и отложено больше, чем есть.',
   'notifications.pending.title': 'Запись ещё не отправлена',
   'notifications.pending.expenseBody':
-    'Расход сохранён на телефоне и ждёт интернета. Он не потеряется — уйдёт сам.',
+    'Ждёт интернета — отправим автоматически.',
   'notifications.pending.incomeBody':
-    'Доход сохранён на телефоне и ждёт интернета. Он не потеряется — уйдёт сам.',
+    'Ждёт интернета — отправим автоматически.',
   'notifications.daily.title': 'Запиши траты',
   'notifications.daily.body':
-    'Сегодня ещё ничего не записано. Полминуты — и картина месяца останется верной.',
+    'Запишите траты за сегодня.',
   'notifications.weekly.title': 'Итоги недели',
-  'notifications.weekly.body': 'Потрачено — {spent}, доход — {earned}.',
+  'notifications.weekly.body': 'Потрачено {spent}, доход {earned}.',
   'notifications.recheck.title': 'Сверь остаток',
   'notifications.recheck.body':
-    'Начался новый месяц. Сравни расчётный баланс с реальным — так цифры не разъедутся.',
+    'Сверьте расчётный баланс с реальным.',
 
   // ── Главный экран ────────────────────────────────────────────────────────
   'home.greeting': 'Привет, {name}',
@@ -597,12 +598,12 @@ export const ru = {
   'home.sync.synced': 'Профиль синхронизирован с Firestore',
   'home.sync.offline': 'Офлайн-режим: показан локальный кэш',
   'home.hero.label': 'Свободно сейчас',
-  'home.hero.more': 'Подробнее ›',
+  'home.hero.more': 'Подробнее',
   'home.hero.a11y': 'Расшифровать свободную сумму',
   'home.addRecord': '+ Записать расход или доход',
   'home.addRecordA11y': 'Записать расход или доход',
-  'home.attention': 'Требует внимания',
-  'home.upcoming': 'Скоро списания',
+  'home.attention': 'Внимание',
+  'home.upcoming': 'Ближайшие списания',
   'home.upcomingAll': 'Все подписки →',
   'home.goals': 'Цели',
   'home.goalsNoDeadline': 'без срока',
@@ -613,49 +614,49 @@ export const ru = {
   'home.goalsCreate': 'Поставить цель →',
   'home.goalsOpenA11y': 'Открыть цели и пополнить накопления',
   'home.goalsOpenAllA11y': 'Открыть все цели',
-  'home.operations': 'Последние операции',
+  'home.operations': 'Операции',
   'home.operationsAll': 'Все операции →',
   'home.operationsOpenA11y': 'Открыть все операции',
   'home.overLimit': '{name}: {spent} из {limit}',
-  'home.overLimitAlmost': ' — лимит почти исчерпан',
-  'home.overLimitExceeded': ' — лимит превышен',
+  'home.overLimitAlmost': ' · почти лимит',
+  'home.overLimitExceeded': ' · превышен',
   'home.tomorrow': 'Завтра',
   'home.inDays': 'Через {days}',
   'home.chargeSoon': '{when} спишут {amount} — {name}',
   'home.deficit': 'В этом месяце перерасход {amount}',
-  'home.noPlan': 'Доход в месяц не указан — прогноз считается без плана',
+  'home.noPlan': 'Доход не указан',
   'home.setPlan': 'Указать',
   'home.goalReached': 'Цель «{title}» накоплена',
   'home.goalsSaved': '{amount} уже в целях',
   'home.upcomingToEnd': '{amount} спишут до конца месяца',
   'home.whatToRecord': 'Что записать?',
-  'home.whatToRecordText': 'Откроется форма ввода с выбором даты.',
+  'home.whatToRecordText': 'Выберите тип записи.',
   'home.repeatLast': 'Как в последний раз · {amount} {title}',
   'home.recorded': 'Записано · {amount}',
   'home.repeatFailedExpense': 'Не удалось повторить расход.',
   'home.repeatFailedIncome': 'Не удалось повторить доход.',
   'home.profileFailed': 'Не удалось загрузить профиль.',
   'home.upcomingEmpty':
-    'Подписок пока нет. Добавьте их — и здесь появятся ближайшие списания, чтобы не забыть об оплате.',
-  'home.upcomingEmptyAction': 'Добавить подписку',
+    'Добавьте подписку — покажем ближайшие списания.',
+  'home.upcomingEmptyAction': 'Добавить',
   'home.goalsEmptyHint':
-    'Цели пока нет. Поставьте её — и здесь появится прогресс: сколько уже отложено и сколько осталось.',
-  'home.goalsEmptyAction': 'Поставить цель',
+    'Поставьте цель — покажем прогресс.',
+  'home.goalsEmptyAction': 'Создать',
   'home.operationsEmpty':
-    'Записей пока нет. Внесите первую трату или доход — они появятся здесь, а Баланс начнёт считать остаток.',
+    'Добавьте первую запись — она появится здесь.',
   'home.operationsEmptyAction': 'Записать',
   'home.expense': 'Расход',
   'home.income': 'Доход',
 
   // ── Главный экран: расшифровка «свободно» ────────────────────────────────
   'home.free.subtitle':
-    'Столько можно тратить, не трогая отложенное на цели и помня о том, что ещё спишут.',
-  'home.free.howTitle': 'Как получилось',
+    'После целей и будущих списаний.',
+  'home.free.howTitle': 'Расчёт',
   'home.free.balance': 'Баланс',
   'home.free.balanceHint': 'Все доходы минус все траты и списания подписок.',
-  'home.free.goalsMinus': 'Минус отложено в целях',
+  'home.free.goalsMinus': 'Цели',
   'home.free.goalsMinusHint': 'Деньги, которые ты уже распределил и не планируешь тратить.',
-  'home.free.upcomingMinus': 'Минус списания до конца месяца',
+  'home.free.upcomingMinus': 'Подписки до конца месяца',
   'home.free.upcomingMinusHint':
     'Подписки по графику: с сегодняшнего дня до последнего дня месяца.',
   'home.free.free': 'Свободно',
@@ -665,23 +666,23 @@ export const ru = {
   'home.free.incomeHint': 'Фактические поступления за месяц, а не план.',
   'home.free.outcome': 'Траты',
   'home.free.outcomeHint': 'Записанные траты; списания подписок уже внутри.',
-  'home.free.left': 'Осталось за месяц',
+  'home.free.left': 'Осталось',
   'home.free.leftHint': 'Доходы минус траты за этот месяц.',
   'home.free.note':
     'Из трат {charged} — списания подписок. Ещё {planned} они стоят по графику в месяц.',
 
   // ── Подписки ─────────────────────────────────────────────────────────────
-  'subscriptions.activeCount': 'Активных подписок:',
-  'subscriptions.monthlyTotal': 'Общие расходы в месяц:',
+  'subscriptions.activeCount': 'Активных',
+  'subscriptions.monthlyTotal': 'В месяц',
   // Нижняя строка карточки подписки: она же на Главной в блоке «Скоро списания».
   'subscriptions.card.accessUntil': 'Доступ до {date}',
-  'subscriptions.card.trialUntil': 'Пробный период до {date}',
-  'subscriptions.card.expired': '⚠️ Подписка истекла — продлите или отмените',
-  'subscriptions.card.dueToday': '⚠️ Оплата сегодня!',
+  'subscriptions.card.trialUntil': 'Пробный до {date}',
+  'subscriptions.card.expired': '⚠️ Подписка истекла',
+  'subscriptions.card.dueToday': '⚠️ Оплата сегодня',
   'subscriptions.card.daysLeft': 'Осталось {days}',
   'subscriptions.card.chargedOn': 'Списывается {date}',
 
-  'subscriptions.subtitle': 'Контролируйте свои регулярные платежи и не переплачивайте',
+  'subscriptions.subtitle': 'Регулярные платежи',
   'subscriptions.add': 'Добавить подписку',
   'subscriptions.loading': 'Загружаем подписки…',
   'subscriptions.loadError': 'Не удалось загрузить подписки',
@@ -689,12 +690,12 @@ export const ru = {
     'Похоже, правила Firestore ещё не разрешают читать подписки. Опубликуйте их:',
   'subscriptions.archiveEmptyTitle': 'Архив пуст',
   'subscriptions.archiveEmptyText':
-    'Сюда попадают отменённые подписки, у которых закончился оплаченный доступ. Они пропадают из основного списка, но история платежей остаётся в расходах.',
+    'Отменённые подписки с истёкшим доступом.',
   'subscriptions.emptyTitle': 'Пока нет ни одной подписки',
   'subscriptions.emptyText':
-    'Добавьте первую — приложение посчитает расходы в месяц и напомнит о списании.',
+    'Добавьте первую — посчитаем расходы и напомним о списании.',
   'subscriptions.filterEmptyTitle': 'В этой категории пусто',
-  'subscriptions.filterEmptyText': 'Выберите другой фильтр — подписки остались в списке.',
+  'subscriptions.filterEmptyText': 'Смените фильтр.',
   'subscriptions.failed': 'Не удалось {action}',
 
   // Категории: одни и те же подписи у чипсов, карточки и формы.
@@ -742,13 +743,13 @@ export const ru = {
   'subscriptions.tip.more': 'Узнать больше',
   'subscriptions.tipHowTitle': 'Как считается совет',
   'subscriptions.tipHowText':
-    'Приложение ищет категорию с наибольшим числом платных подписок и предлагает отказаться от самой дешёвой из них — это самая безболезненная экономия. Годовая сумма — это её месячная стоимость × 12.',
+    'Категория с наибольшим числом платных подписок: предлагаем отказаться от самой дешёвой.',
   'subscriptions.tip.duplicates':
-    'Вы платите за {count} категории «{category}». Откажитесь от «{name}» и сэкономьте {amount} в год.',
+    '«{category}»: {count} подписки. Без «{name}» — экономия {amount} в год.',
   'subscriptions.tip.trial':
-    'Пробный период «{name}» закончится через {days} — если сервис не нужен, отмените заранее, чтобы не платить.',
+    '«{name}»: пробный период закончится через {days}.',
   'subscriptions.tip.allClear':
-    'Дублей по категориям нет и активных пробных периодов тоже — пока всё под контролем.',
+    'Дублей и активных пробных периодов нет.',
 
   // Добавление подписки
   'subscriptions.add.close': 'Закрыть добавление подписки',
@@ -756,10 +757,10 @@ export const ru = {
   'subscriptions.add.catalogTitle': 'Выбор сервиса',
   'subscriptions.add.formTitle': 'Данные подписки',
   'subscriptions.add.choiceHint':
-    'Выберите готовый сервис — название, тариф и цену подставим сами. Или заполните всё вручную.',
+    'Готовый сервис или вручную.',
   'subscriptions.add.pickService': 'Выбрать существующий сервис',
   'subscriptions.add.customService': 'Добавить свой сервис',
-  'subscriptions.add.customServiceHint': 'Название, категория, цена и дата списания',
+  'subscriptions.add.customServiceHint': 'Свои название, цена и дата',
   'subscriptions.add.notInList': 'Своего сервиса нет в списке',
   'subscriptions.add.fillManually': 'Заполнить вручную',
   'subscriptions.add.name': 'Название',
@@ -776,7 +777,7 @@ export const ru = {
   'subscriptions.add.less': 'Меньше',
   'subscriptions.add.more': 'Больше',
   'subscriptions.add.trial': 'Пробный период',
-  'subscriptions.add.trialHint': 'В списке покажем {zero} и метку Trial до даты окончания',
+  'subscriptions.add.trialHint': 'В списке будет 0 до конца периода.',
   'subscriptions.add.errorName': 'Укажите название подписки',
   'subscriptions.add.errorPrice': 'Укажите цену числом, например 9,99',
   'subscriptions.add.errorNameTooLong':
@@ -790,7 +791,7 @@ export const ru = {
   'subscriptions.status.active': 'Активна',
   'subscriptions.status.soon': 'Скоро списание',
   'subscriptions.status.cancelled': 'Отменена',
-  'subscriptions.status.expired': 'Истекла — продлите или отмените',
+  'subscriptions.status.expired': 'Истекла',
   'subscriptions.note': 'Заметка',
   'subscriptions.note.work': 'Работа',
   'subscriptions.note.personal': 'Личное',
@@ -804,23 +805,23 @@ export const ru = {
   'subscriptions.nextPayment': 'Следующее списание',
   'subscriptions.history': 'История платежей',
   'subscriptions.historyEmpty':
-    'Оплат пока не было. Первая запись появится в день списания и попадёт в расходы.',
+    'Оплат пока не было.',
   'subscriptions.paidTotal': 'Всего оплачено: {total}',
   'subscriptions.accessUntil': ' · доступ до {date}',
   'subscriptions.cancelSection': 'Отмена',
   'subscriptions.cancelHint':
-    'Отмена оформляется на стороне сервиса: откройте сайт {name} → раздел «Аккаунт» или «Подписка» → «Отменить подписку». Отметка здесь нужна, чтобы приложение перестало напоминать о платеже и не считало его в расходах.',
+    'Отмена — на сайте сервиса. Здесь она останавливает напоминания.',
   'subscriptions.alreadyCancelled': 'Подписка отменена',
   'subscriptions.cancelSubscription': 'Отменить подписку',
   'subscriptions.resume': 'Возобновить',
-  'subscriptions.noPause': 'Сервис не поддерживает паузу — доступна только отмена.',
+  'subscriptions.noPause': 'Пауза недоступна — только отмена.',
   'subscriptions.delete': 'Удалить подписку',
   'subscriptions.deleteTitle': 'Удалить подписку?',
   'subscriptions.deleteText':
-    '{name} исчезнет из списка. Записи о прошлых списаниях останутся в расходах — история платежей не удаляется.',
+    '«{name}» исчезнет из списка. История платежей останется.',
   'subscriptions.deleteConfirm': 'Удалить',
   'subscriptions.cancelDetailsText':
-    '{name} останется доступна до {date}. Возврат за текущий оплаченный период сервис обычно не делает.',
+    'Доступ сохранится до {date}.',
 } as const;
 
 export type TranslationKey = keyof typeof ru;

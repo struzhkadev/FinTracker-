@@ -190,7 +190,6 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
             value={state.monthlyIncome}
             onChange={(monthlyIncome) => update('monthlyIncome', monthlyIncome)}
             currency={state.currency}
-            hint={t('onboarding.income.hint')}
           />
         );
       case 'balance':
@@ -202,7 +201,6 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
             value={state.currentBalance}
             onChange={(currentBalance) => update('currentBalance', currentBalance)}
             currency={state.currency}
-            hint={t('onboarding.balance.hint')}
           />
         );
       case 'categories':
