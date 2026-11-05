@@ -12,7 +12,7 @@ import type { Income } from '@/features/incomes/types';
 import { useTranslation } from '@/i18n';
 import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
-import { palette } from '@/theme/palette';
+import { design } from '@/theme/design';
 
 /**
  * Правка уже внесённого дохода.
@@ -108,7 +108,7 @@ export default function EditIncomeScreen() {
   if (isLoading) {
     return (
       <SafeAreaView style={styles.state} edges={['top']}>
-        <ActivityIndicator color={palette.success} />
+        <ActivityIndicator color={design.card} />
       </SafeAreaView>
     );
   }
@@ -136,8 +136,8 @@ export default function EditIncomeScreen() {
       emptyCategoriesHint={t('entry.noSourcesIncome')}
       commentPlaceholder={t('entry.commentIncomePlaceholder')}
       saveLabel={t('entry.saveChanges')}
-      accentColor={palette.success}
-      onAccentColor={palette.card}
+      accentColor={design.card}
+      onAccentColor={design.surface}
       allowCategorySetup
       initialValue={{
         amount: income.amount,
@@ -161,10 +161,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: palette.background,
+    backgroundColor: design.page,
   },
   stateText: {
-    color: palette.textMuted,
+    color: design.muted,
     fontSize: 15,
     textAlign: 'center',
   },

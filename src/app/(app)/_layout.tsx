@@ -16,6 +16,7 @@ import { toUserMessage } from '@/lib/errors';
 import { mmkv } from '@/lib/storage';
 import { useAuthStore } from '@/store/auth-store';
 import { reportSyncError, useSyncErrorStore } from '@/store/sync-error-store';
+import { useAppFonts } from '@/theme/fonts';
 import { palette } from '@/theme/palette';
 
 // Обработчик показывания ставим один раз до первого рендера: без него система
@@ -50,6 +51,8 @@ type OnboardingState = 'loading' | 'pending' | 'done' | 'error';
  */
 export default function AppLayout() {
   const { t } = useTranslation();
+  // Rubik грузится из пакета до первого кадра: иначе текст мигнёт системным шрифтом.
+  const fontsLoaded = useAppFonts();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const pathname = usePathname();
   const router = useRouter();
@@ -173,6 +176,9 @@ export default function AppLayout() {
   // Панель показываем, когда онбординг пройден. При ошибке чтения профиля тоже
   // показываем: заблокировать навигацию из-за сбоя сети хуже, чем пустить внутрь.
   const showTabBar = onboarding === 'done' || onboarding === 'error';
+
+  // Кадр не рисуем, пока шрифт не готов: мигание системным шрифтом заметно.
+  if (!fontsLoaded) return null;
 
   return (
     <View style={styles.root}>

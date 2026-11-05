@@ -6,7 +6,7 @@ import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
 import { useTranslation } from '@/i18n';
 import { useAuthStore } from '@/store/auth-store';
-import { palette } from '@/theme/palette';
+import { design } from '@/theme/design';
 
 /**
  * Экран добавления расхода.
@@ -91,8 +91,8 @@ export default function AddExpenseScreen() {
       emptyCategoriesHint={t('entry.noCategoriesExpense')}
       commentPlaceholder={t('entry.commentExpensePlaceholder')}
       saveLabel={t('entry.saveExpense')}
-      accentColor={palette.accent}
-      onAccentColor={palette.card}
+      accentColor={design.card}
+      onAccentColor={design.surface}
       allowCategorySetup
       defaultCategoryId={defaultCategoryId}
       onSubmit={handleSubmit}

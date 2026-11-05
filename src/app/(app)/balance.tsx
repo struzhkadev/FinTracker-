@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ImageBackground, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type ImageSourcePropType } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { EmptyState } from '@/components/empty-state';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { EmptyState } from '@/components/empty-state';
 import { MessageDialog } from '@/components/message-dialog';
 import {
   expensesOfMonth,
@@ -13,12 +13,10 @@ import {
   shiftMonth,
   startOfMonth,
 } from '@/features/analytics/logic';
-import { BalanceCard } from '@/features/balance/components/balance-card';
-import { BalanceFilter } from '@/features/balance/components/balance-filter';
+import { BalanceHero } from '@/features/balance/components/balance-hero';
+import { DayFeed } from '@/features/balance/components/day-feed';
 import { MoneySheet } from '@/features/balance/components/money-sheet';
-import { OperationsList } from '@/features/balance/components/operations-list';
 import {
-  categoryOptions,
   filterOperations,
   groupByDay,
   liveBalance,
@@ -35,6 +33,7 @@ import { deleteIncome, subscribeToIncomes } from '@/features/incomes/repository'
 import type { Income } from '@/features/incomes/types';
 import { buildMonthSummary } from '@/features/money/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
+import { findCatalogService } from '@/features/subscriptions/service-catalog';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
 import { useTranslation } from '@/i18n';
@@ -42,15 +41,25 @@ import { formatMonthTitle } from '@/i18n/dates';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { showToast } from '@/store/toast-store';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
+
+import pageGradient from '../../../assets/ui/page-gradient.png';
+
+/** Фильтры ленты — как в макете: четыре чипа, включая отдельный «Подписки». */
+const FILTERS: { key: FilterKind; labelKey: 'balance.filter.all' | 'balance.filter.income' | 'balance.filter.expense' | 'balance.filter.subscriptions' }[] = [
+  { key: 'all', labelKey: 'balance.filter.all' },
+  { key: 'income', labelKey: 'balance.filter.income' },
+  { key: 'expense', labelKey: 'balance.filter.expense' },
+  { key: 'subscription', labelKey: 'balance.filter.subscriptions' },
+];
 
 /**
- * Экран «Баланс» — деньги и операции.
+ * Экран «Баланс» — деньги и операции, свёрстанные по макету дизайнера.
  *
- * Отвечает на вопрос «сколько у меня есть и почему»: живой остаток, итоги
- * месяца и лента доходов с расходами. Графики и сравнение месяцев живут в
- * «Аналитике», регулярные списания — в «Подписках», так что здесь только
- * баланс и записи.
+ * Композиция: шапка (заголовок, карточка баланса, месяц, фильтры, поиск)
+ * закреплена, а лента операций прокручивается внутри — так карточка с суммой не
+ * уезжает вверх, когда пользователь листает записи.
  */
 export default function BalanceScreen() {
   const router = useRouter();
@@ -67,16 +76,20 @@ export default function BalanceScreen() {
   const [monthlyIncome, setMonthlyIncome] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
   const [kind, setKind] = useState<FilterKind>('all');
-  const [category, setCategory] = useState<string | null>(null);
-  /** Поиск по уже загруженной ленте: без запросов к базе, работает офлайн. */
+  /** Поиск по загруженной ленте: без запросов к базе, работает офлайн. */
   const [query, setQuery] = useState('');
-  /** Операция, о удалении которой спрашиваем подтверждение. */
+  /** Операция, об удалении которой спрашиваем подтверждение. */
   const [pendingDelete, setPendingDelete] = useState<Operation | null>(null);
   const [isEditingBalance, setIsEditingBalance] = useState(false);
 
   // «Сегодня» фиксируем на момент открытия: граница текущего месяца не должна
   // пересчитываться на каждый рендер.
   const [now] = useState(() => new Date());
+
+  // Окно списка занимает примерно треть экрана, как в макете: страница остаётся
+  // компактной, а лента прокручивается внутри своего окна.
+  const { height: screenHeight } = useWindowDimensions();
+  const listHeight = Math.max(200, Math.min(430, Math.round(screenHeight * 0.34)));
 
   useEffect(() => {
     if (!uid) return;
@@ -87,8 +100,8 @@ export default function BalanceScreen() {
       // Подписки нужны для итога месяца: это такой же отток денег, как траты.
       subscribeToSubscriptions(uid, setSubscriptions),
       subscribeToGoals(uid, setGoals),
-      // Категории нужны только ради ключей пресетов: по ним лента и фильтр
-      // показывают переведённые названия, а не текст, сохранённый при вводе.
+      // Категории нужны только ради ключей пресетов: по ним лента показывает
+      // переведённые названия, а не текст, сохранённый при вводе.
       subscribeToCategories(uid, setCategoriesList),
       subscribeToUserProfile(uid, (snapshot) => {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
@@ -123,9 +136,9 @@ export default function BalanceScreen() {
     [monthExpenses, monthIncomes],
   );
 
-  // Названия операций переводим сразу: лента, фильтр и поиск должны работать
-  // с одной и той же подписью. Свои категории и старые записи без ключа
-  // остаются текстом пользователя — его данные не переводим.
+  // Названия операций переводим сразу: лента и поиск должны работать с одной и
+  // той же подписью. Свои категории и старые записи без ключа остаются текстом
+  // пользователя — его данные не переводим.
   const localizedOperations = useMemo(
     () =>
       operations.map((operation) => ({
@@ -136,8 +149,7 @@ export default function BalanceScreen() {
   );
 
   // Итоги в шапке всегда за месяц целиком: фильтр сужает список, но не цифры —
-  // иначе «Осталось» переставало бы означать «осталось за месяц». Считаются они
-  // тем же модулем, что на Главной и в аналитике, поэтому цифры совпадают.
+  // иначе «Осталось» переставало бы означать «осталось за месяц».
   const summary = useMemo(
     () =>
       buildMonthSummary({
@@ -150,17 +162,20 @@ export default function BalanceScreen() {
     [incomes, expenses, subscriptions, monthlyIncome, selectedMonth],
   );
 
-  // Фильтр направления влияет и на список категорий: при выборе «Доходы»
-  // показывать расходные категории бессмысленно.
-  const categories = useMemo(
-    () => categoryOptions(filterOperations(localizedOperations, kind, null)),
-    [localizedOperations, kind],
+  const groups = useMemo(
+    () => groupByDay(filterOperations(localizedOperations, kind, null, query)),
+    [localizedOperations, kind, query],
   );
 
-  const groups = useMemo(
-    () => groupByDay(filterOperations(localizedOperations, kind, category, query)),
-    [localizedOperations, kind, category, query],
-  );
+  // Иконки сервисов для списаний подписок: в ленте показываем логотип Spotify
+  // или ChatGPT, а не эмодзи категории «Подписки».
+  const serviceGlyphs = useMemo(() => {
+    const map: Record<string, ImageSourcePropType | null> = {};
+    for (const subscription of subscriptions) {
+      map[subscription.id] = findCatalogService(subscription.serviceKey)?.glyph ?? null;
+    }
+    return map;
+  }, [subscriptions]);
 
   // В копилку идут только цели в валюте профиля: суммировать разные валюты
   // в одну цифру нельзя.
@@ -182,26 +197,14 @@ export default function BalanceScreen() {
 
   function goToMonth(delta: number) {
     setSelectedMonth((current) => shiftMonth(current, delta));
-    // Категории у каждого месяца свои, поэтому фильтр по категории сбрасываем.
-    setCategory(null);
-  }
-
-  function changeKind(next: FilterKind) {
-    setKind(next);
-    setCategory(null);
   }
 
   /**
    * Удаление операции — с подтверждением в оформлении приложения.
    *
-   * Свайп просит подтверждение, а не удаляет сразу: случайное касание не должно
-   * стирать запись, которую уже нельзя вернуть. Серверного ответа не ждём:
-   * офлайн запись уходит в локальную очередь, а строка исчезает сразу.
+   * Серверного ответа не ждём: офлайн запись уходит в локальную очередь, а
+   * строка исчезает сразу.
    */
-  function handleDelete(operation: Operation) {
-    setPendingDelete(operation);
-  }
-
   function performDelete(operation: Operation) {
     setPendingDelete(null);
     if (!uid) return;
@@ -219,7 +222,6 @@ export default function BalanceScreen() {
   function handleSaveMoney(value: { startingBalance: number; monthlyIncome: number | null }) {
     if (!uid) return;
 
-    // Подтверждения сервера тоже не ждём — по той же причине, что и при удалении.
     void updateMoneySettings(uid, {
       currentBalance: value.startingBalance,
       monthlyIncome: value.monthlyIncome,
@@ -228,26 +230,39 @@ export default function BalanceScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <BalanceCard
+    <ImageBackground source={pageGradient} style={styles.safeArea} resizeMode="cover">
+      <SafeAreaView style={styles.flex} edges={['top']}>
+      {/* Страница прокручивается целиком: карточка, фильтры, список и кнопки.
+          Внутри списка — своя прокрутка, чтобы длинная лента не растягивала
+          страницу на несколько экранов. */}
+      <ScrollView
+        style={styles.page}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled>
+        <Text style={styles.pageTitle}>{t('tabs.balance')}</Text>
+
+        <BalanceHero
           balance={balance}
           currency={currency}
           language={language}
-          summary={summary}
-          goalsSaved={goalsSaved}
+          income={summary.income}
+          outcome={summary.outcome}
+          left={summary.left}
+          subscriptionsCharged={summary.subscriptionsCharged}
           monthlyIncome={monthlyIncome}
-          onEditMoney={() => setIsEditingBalance(true)}
+          goalsSaved={goalsSaved}
+          onEdit={() => setIsEditingBalance(true)}
           onOpenGoals={() => router.push('/goals')}
         />
 
-        <View style={styles.monthSwitcher}>
+        <View style={styles.monthRow}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('balance.prevMonth')}
             onPress={() => goToMonth(-1)}
-            style={styles.monthButton}>
-            <Text style={styles.monthButtonText}>‹</Text>
+            style={({ pressed }) => [styles.monthCircle, pressed && styles.pressed]}>
+            <Text style={styles.monthChevron}>‹</Text>
           </Pressable>
 
           <Text style={styles.monthLabel}>{formatMonthTitle(selectedMonth, language)}</Text>
@@ -257,91 +272,123 @@ export default function BalanceScreen() {
             accessibilityLabel={t('balance.nextMonth')}
             disabled={isCurrentMonth}
             onPress={() => goToMonth(1)}
-            style={[styles.monthButton, isCurrentMonth && styles.monthButtonDisabled]}>
-            <Text style={styles.monthButtonText}>›</Text>
+            style={({ pressed }) => [
+              styles.monthCircle,
+              isCurrentMonth && styles.monthCircleDisabled,
+              pressed && styles.pressed,
+            ]}>
+            <Text style={styles.monthChevron}>›</Text>
           </Pressable>
         </View>
 
-        <BalanceFilter
-          kind={kind}
-          onKindChange={changeKind}
-          categories={categories}
-          category={category}
-          onCategoryChange={setCategory}
-        />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}>
+          {FILTERS.map((filter) => {
+            const active = filter.key === kind;
 
-        {/* Поиск по ленте: по категории, комментарию и сумме. */}
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('balance.search')}
-          placeholderTextColor={palette.textMuted}
-          style={styles.search}
-          returnKeyType="search"
-        />
+            return (
+              <Pressable
+                key={filter.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setKind(filter.key)}
+                style={({ pressed }) => [
+                  styles.chip,
+                  active && styles.chipActive,
+                  pressed && styles.pressed,
+                ]}>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {t(filter.labelKey)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
-        {groups.length > 0 ? (
-          <OperationsList
-            groups={groups}
-            language={language}
-            onDelete={handleDelete}
-            onPress={(operation) =>
-              router.push(
-                operation.kind === 'income'
-                  ? { pathname: '/edit-income', params: { id: operation.id } }
-                  : { pathname: '/edit-expense', params: { id: operation.id } },
-              )
-            }
+        <View style={styles.searchBox}>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('balance.search')}
+            placeholderTextColor={design.muted}
+            style={styles.search}
+            returnKeyType="search"
           />
-        ) : (
-          <EmptyState
-            title={
-              query.trim()
-                ? t('balance.emptySearchTitle')
-                : hasAnyOperations
-                  ? t('balance.emptyMonthTitle')
-                  : t('balance.emptyAllTitle')
-            }
-            description={
-              query.trim()
-                ? t('balance.emptySearchText')
-                : hasAnyOperations
-                  ? t('balance.emptyMonthText')
-                  : t('balance.emptyAllText')
-            }
-          />
-        )}
+
+          {/* После ввода фильтра его нужно снимать одним нажатием. */}
+          {query.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('balance.clearSearch')}
+              onPress={() => setQuery('')}
+              hitSlop={10}
+              style={({ pressed }) => [styles.searchClear, pressed && styles.pressed]}>
+              <Text style={styles.searchClearGlyph}>×</Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        {/* Окно со списком: высота по содержимому, но не больше трети экрана. */}
+        <View style={styles.listBox}>
+          <ScrollView
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+            style={{ maxHeight: listHeight }}
+            contentContainerStyle={styles.listContent}>
+            {groups.length > 0 ? (
+              <DayFeed
+                groups={groups}
+                language={language}
+                serviceGlyphs={serviceGlyphs}
+                onDelete={(operation) => setPendingDelete(operation)}
+                onPress={(operation) =>
+                  router.push(
+                    operation.kind === 'income'
+                      ? { pathname: '/edit-income', params: { id: operation.id } }
+                      : { pathname: '/edit-expense', params: { id: operation.id } },
+                  )
+                }
+              />
+            ) : (
+              <EmptyState
+                title={
+                  query.trim()
+                    ? t('balance.emptySearchTitle')
+                    : hasAnyOperations
+                      ? t('balance.emptyMonthTitle')
+                      : t('balance.emptyAllTitle')
+                }
+                description={
+                  query.trim()
+                    ? t('balance.emptySearchText')
+                    : hasAnyOperations
+                      ? t('balance.emptyMonthText')
+                      : t('balance.emptyAllText')
+                }
+              />
+            )}
+          </ScrollView>
+        </View>
+
+        {/* Кнопки ввода — внизу страницы, как в макете. */}
+        <View style={styles.footer}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/add-income')}
+            style={({ pressed }) => [styles.addPrimary, pressed && styles.pressed]}>
+            <Text style={styles.addPrimaryText}>{t('balance.addIncome')}</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/add-expense')}
+            style={({ pressed }) => [styles.addSecondary, pressed && styles.pressed]}>
+            <Text style={styles.addSecondaryText}>{t('balance.addExpense')}</Text>
+          </Pressable>
+        </View>
       </ScrollView>
-
-      {/* Кнопки ввода закреплены внизу: это действие на каждый день, и до него
-          не должно быть нужды докручивать список. */}
-      <View style={styles.footer}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/add-expense')}
-          style={({ pressed }) => [
-            styles.addButton,
-            { backgroundColor: palette.accent },
-            pressed && styles.addButtonPressed,
-          ]}>
-          <Text style={[styles.addButtonText, { color: palette.card }]}>
-            {t('balance.addExpense')}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/add-income')}
-          style={({ pressed }) => [
-            styles.addButton,
-            { backgroundColor: palette.successSoft },
-            pressed && styles.addButtonPressed,
-          ]}>
-          <Text style={[styles.addButtonText, { color: palette.success }]}>
-            {t('balance.addIncome')}
-          </Text>
-        </Pressable>
-      </View>
 
       {isEditingBalance ? (
         <MoneySheet
@@ -383,82 +430,161 @@ export default function BalanceScreen() {
         message={error?.message ?? ''}
         onClose={() => setError(null)}
       />
-    </SafeAreaView>
+      </SafeAreaView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  search: {
-    height: 46,
-    paddingHorizontal: 14,
-    borderRadius: radii.button,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
-    color: palette.text,
-    fontSize: 14,
+  flex: {
+    flex: 1,
   },
   safeArea: {
     flex: 1,
-    backgroundColor: palette.background,
+    backgroundColor: design.page,
+  },
+  page: {
+    flex: 1,
   },
   content: {
-    gap: 16,
-    padding: 16,
-    paddingBottom: 24,
+    paddingHorizontal: 18,
+    paddingTop: 6,
+    paddingBottom: 12,
+    gap: 12,
   },
-  monthSwitcher: {
+  pageTitle: {
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 30,
+  },
+  monthRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 16,
+    justifyContent: 'space-between',
+    paddingHorizontal: 28,
   },
-  monthButton: {
-    width: 40,
-    height: 40,
+  monthCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: palette.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
+    backgroundColor: '#E6EFFD',
   },
-  monthButtonDisabled: {
+  monthCircleDisabled: {
     opacity: 0.4,
   },
-  monthButtonText: {
-    color: palette.text,
-    fontSize: 20,
-    fontWeight: '600',
+  monthChevron: {
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 18,
+    lineHeight: 20,
   },
   monthLabel: {
-    minWidth: 150,
-    textAlign: 'center',
-    color: palette.text,
-    fontSize: 16,
-    fontWeight: '600',
+    color: design.ink,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  pressed: {
+    opacity: 0.8,
+  },
+  chips: {
+    gap: 8,
+  },
+  chip: {
+    paddingHorizontal: 16,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: design.surface,
+    borderWidth: 1,
+    borderColor: design.border,
+  },
+  chipActive: {
+    backgroundColor: design.card,
+    borderColor: design.card,
+  },
+  chipText: {
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+  },
+  chipTextActive: {
+    color: design.surface,
+  },
+  searchBox: {
+    justifyContent: 'center',
+  },
+  search: {
+    height: 42,
+    paddingLeft: 16,
+    paddingRight: 42,
+    borderRadius: 16,
+    backgroundColor: design.surface,
+    borderWidth: 1,
+    borderColor: design.border,
+    color: design.ink,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+  },
+  searchClear: {
+    position: 'absolute',
+    right: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: design.tile,
+  },
+  searchClearGlyph: {
+    color: design.card,
+    fontFamily: fonts.medium,
+    fontSize: 17,
+    lineHeight: 19,
+  },
+  listBox: {
+    backgroundColor: design.surface,
+    borderRadius: 24,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    overflow: 'hidden',
+  },
+  listContent: {
+    paddingBottom: 2,
   },
   footer: {
     flexDirection: 'row',
     gap: 10,
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 12,
-    backgroundColor: palette.background,
+    paddingTop: 4,
   },
-  addButton: {
+  addPrimary: {
     flex: 1,
-    height: 52,
+    height: 50,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button,
-    ...softShadow,
+    backgroundColor: design.card,
   },
-  addButtonPressed: {
-    opacity: 0.85,
+  addPrimaryText: {
+    color: design.surface,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
   },
-  addButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
+  addSecondary: {
+    flex: 1,
+    height: 50,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: design.surface,
+    borderWidth: 1,
+    borderColor: design.border,
+  },
+  addSecondaryText: {
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
   },
 });

@@ -35,6 +35,11 @@ export type Operation = {
   categoryKey: string | null;
   /** Запись создал график подписки, а не человек; null у дохода. */
   source: ExpenseSource | null;
+  /**
+   * Подписка-источник списания: по ней ищем иконку сервиса в каталоге
+   * (Spotify, ChatGPT). null — обычная запись.
+   */
+  subscriptionId: string | null;
   /** Запись ещё не подтверждена сервером — ждёт отправки. */
   pending: boolean;
 };
@@ -48,7 +53,13 @@ export type DayGroup = {
   expense: number;
 };
 
-export type FilterKind = 'all' | OperationKind;
+/**
+ * Фильтр ленты.
+ *
+ * `subscription` — не вид операции, а отбор по источнику: списания подписок
+ * лежат в журнале обычными расходами, но пользователь хочет видеть их отдельно.
+ */
+export type FilterKind = 'all' | 'income' | 'expense' | 'subscription';
 
 export type CategoryOption = {
   /** `kind:title` — одна и та же подпись встречается и у дохода, и у расхода. */
@@ -87,6 +98,7 @@ function fromExpense(expense: Expense): Operation {
     categoryId: expense.categoryId,
     categoryKey: null,
     source: expense.source,
+    subscriptionId: expense.subscriptionId,
     pending: expense.pending,
   };
 }
@@ -104,6 +116,7 @@ function fromIncome(income: Income): Operation {
     categoryId: null,
     categoryKey: income.categoryKey,
     source: null,
+    subscriptionId: null,
     pending: income.pending,
   };
 }
@@ -222,7 +235,13 @@ export function filterOperations(
   const needle = query.trim().toLowerCase().replace('.', ',');
 
   return operations.filter((operation) => {
-    if (kind !== 'all' && operation.kind !== kind) return false;
+    if (kind === 'subscription') {
+      // Списание подписки — это расход с источником `subscription`.
+      if (operation.kind !== 'expense' || operation.source !== 'subscription') return false;
+    } else if (kind !== 'all' && operation.kind !== kind) {
+      return false;
+    }
+
     if (category && operationCategoryKey(operation) !== category) return false;
     if (!needle) return true;
 

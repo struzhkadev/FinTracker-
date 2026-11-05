@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Button } from '@/components/button';
 import { useTranslation } from '@/i18n';
 import { formatAmount, parseAmount } from '@/lib/format';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type MoneySheetProps = {
   /** Начальный остаток из профиля; null — пользователь оставил шаг онбординга пустым. */
@@ -17,7 +17,7 @@ type MoneySheetProps = {
 };
 
 /**
- * Шторка «Остаток и доход».
+ * Шторка «Остаток и доход» — в оформлении макета.
  *
  * Здесь правят две опорные суммы профиля:
  *
@@ -86,7 +86,7 @@ export function MoneySheet({
                 setError(null);
               }}
               placeholder="0,00"
-              placeholderTextColor={palette.textMuted}
+              placeholderTextColor={design.muted}
               keyboardType="decimal-pad"
               style={styles.input}
               autoFocus
@@ -103,7 +103,7 @@ export function MoneySheet({
                 setError(null);
               }}
               placeholder={t('money.incomeUnknown')}
-              placeholderTextColor={palette.textMuted}
+              placeholderTextColor={design.muted}
               keyboardType="decimal-pad"
               style={styles.input}
             />
@@ -113,13 +113,19 @@ export function MoneySheet({
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.actions}>
-            <Button
-              label={t('common.cancel')}
-              variant="outline"
+            <Pressable
+              accessibilityRole="button"
               onPress={onClose}
-              style={styles.action}
-            />
-            <Button label={t('common.save')} onPress={handleSubmit} style={styles.action} />
+              style={({ pressed }) => [styles.action, styles.cancel, pressed && styles.pressed]}>
+              <Text style={styles.cancelLabel}>{t('common.cancel')}</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleSubmit}
+              style={({ pressed }) => [styles.action, styles.save, pressed && styles.pressed]}>
+              <Text style={styles.saveLabel}>{t('common.save')}</Text>
+            </Pressable>
           </View>
         </View>
       </View>
@@ -139,30 +145,31 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
   },
   sheet: {
-    gap: 10,
+    gap: 8,
     paddingHorizontal: 20,
-    paddingBottom: 28,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    backgroundColor: palette.background,
-    ...softShadow,
+    paddingBottom: 26,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    backgroundColor: '#F5F8FE',
   },
   handle: {
     alignSelf: 'center',
     width: 40,
     height: 4,
     marginTop: 10,
-    marginBottom: 2,
+    marginBottom: 4,
     borderRadius: 2,
-    backgroundColor: palette.border,
+    backgroundColor: design.border,
   },
   title: {
-    color: palette.text,
+    color: design.ink,
+    fontFamily: fonts.bold,
     fontSize: 20,
-    fontWeight: '700',
+    marginBottom: 6,
   },
   label: {
-    color: palette.textMuted,
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 13,
   },
   inputRow: {
@@ -171,32 +178,61 @@ const styles = StyleSheet.create({
     gap: 10,
     height: 56,
     paddingHorizontal: 16,
-    borderRadius: radii.button,
-    backgroundColor: palette.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
+    marginBottom: 6,
+    borderRadius: 14,
+    backgroundColor: design.surface,
+    borderWidth: 1,
+    borderColor: design.border,
   },
   input: {
     flex: 1,
-    color: palette.text,
+    color: design.card,
+    fontFamily: fonts.semibold,
     fontSize: 22,
-    fontWeight: '600',
+    // Без этого Android рисует текст чуть ниже центра поля — цифры «съезжают».
+    paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   currency: {
-    color: palette.textMuted,
-    fontSize: 16,
-    fontWeight: '600',
+    color: design.muted,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
   },
   error: {
-    color: palette.danger,
+    color: design.red,
+    fontFamily: fonts.regular,
     fontSize: 13,
   },
   actions: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 4,
+    marginTop: 10,
   },
   action: {
     flex: 1,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+  },
+  cancel: {
+    backgroundColor: design.tile,
+  },
+  save: {
+    backgroundColor: design.card,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  cancelLabel: {
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  saveLabel: {
+    color: design.surface,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
   },
 });

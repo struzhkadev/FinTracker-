@@ -1,7 +1,8 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type ConfirmDialogProps = {
   visible: boolean;
@@ -19,7 +20,8 @@ type ConfirmDialogProps = {
  * Диалог подтверждения в оформлении приложения.
  *
  * Заменяет системный `Alert.alert`: тот рисовался системой и выбивался из
- * палитры приложения. Здесь та же роль, но своим шрифтом, цветами и скруглением.
+ * палитры. По макету текст и кнопки стоят по центру — так диалог читается
+ * спокойнее и не выглядит прижатым к левому краю.
  */
 export function ConfirmDialog({
   visible,
@@ -83,56 +85,59 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 420,
-    gap: 10,
-    padding: 20,
-    borderRadius: radii.card,
-    backgroundColor: palette.card,
-    ...softShadow,
+    gap: 8,
+    paddingVertical: 26,
+    paddingHorizontal: 22,
+    borderRadius: 24,
+    backgroundColor: design.surface,
   },
   title: {
-    color: palette.text,
+    color: design.ink,
+    fontFamily: fonts.bold,
     fontSize: 18,
-    fontWeight: '700',
+    textAlign: 'center',
   },
   message: {
-    color: palette.textMuted,
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 14,
     lineHeight: 20,
+    textAlign: 'center',
   },
   actions: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
     gap: 10,
-    marginTop: 6,
+    marginTop: 14,
   },
   button: {
-    minWidth: 108,
-    height: 44,
+    minWidth: 116,
+    height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button,
-    paddingHorizontal: 16,
+    borderRadius: 14,
+    paddingHorizontal: 18,
   },
   cancel: {
-    backgroundColor: palette.neutralSoft,
+    backgroundColor: design.tile,
   },
   confirm: {
-    backgroundColor: palette.accent,
+    backgroundColor: design.card,
   },
   destructive: {
-    backgroundColor: palette.danger,
+    backgroundColor: design.red,
   },
   pressed: {
     opacity: 0.85,
   },
   cancelLabel: {
-    color: palette.text,
+    color: design.card,
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
   },
   confirmLabel: {
-    color: palette.card,
+    color: design.surface,
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
   },
 });

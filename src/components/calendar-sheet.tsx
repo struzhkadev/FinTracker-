@@ -4,7 +4,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { monthName, weekdayLabels } from '@/i18n/dates';
 import { useTranslation } from '@/i18n';
 import { formatFullDate } from '@/lib/format';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type CalendarSheetProps = {
   /** Выбранная дата: по ней открывается нужный месяц. */
@@ -17,7 +18,7 @@ type CalendarSheetProps = {
 };
 
 /**
- * Шторка с календарём для выбора даты.
+ * Шторка с календарём для выбора даты — по макету дизайнера.
  *
  * Свой календарь, а не библиотека: любой готовый сборщик дат — нативный модуль,
  * а приложение собирается с dev-client, поэтому его установка потребовала бы
@@ -185,13 +186,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
   },
   sheet: {
-    gap: 12,
-    paddingHorizontal: 16,
+    gap: 10,
+    paddingHorizontal: 18,
     paddingBottom: 24,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    backgroundColor: palette.background,
-    ...softShadow,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    backgroundColor: '#F5F8FE',
   },
   handle: {
     alignSelf: 'center',
@@ -199,45 +199,47 @@ const styles = StyleSheet.create({
     height: 4,
     marginTop: 10,
     borderRadius: 2,
-    backgroundColor: palette.border,
+    backgroundColor: design.border,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+    paddingTop: 2,
   },
   navButton: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: palette.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
+    borderRadius: 18,
+    backgroundColor: design.surface,
   },
   navButtonDisabled: {
     opacity: 0.4,
   },
   navText: {
-    color: palette.text,
-    fontSize: 20,
-    fontWeight: '600',
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 18,
+    lineHeight: 20,
   },
   monthLabel: {
-    color: palette.text,
-    fontSize: 17,
-    fontWeight: '700',
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 16,
   },
   weekdays: {
     flexDirection: 'row',
+    marginTop: 2,
   },
   weekday: {
     flex: 1,
     textAlign: 'center',
-    color: palette.textMuted,
-    fontSize: 12,
+    color: design.muted,
+    fontFamily: fonts.medium,
+    fontSize: 11,
   },
   grid: {
     flexDirection: 'row',
@@ -250,8 +252,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   day: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
     // Круг: большой радиус обрезается до половины стороны в любом случае.
@@ -260,21 +262,22 @@ const styles = StyleSheet.create({
   },
   dayToday: {
     borderWidth: 1,
-    borderColor: palette.accent,
+    borderColor: design.card,
   },
   daySelected: {
-    backgroundColor: palette.accent,
+    backgroundColor: design.card,
   },
   dayText: {
-    color: palette.text,
-    fontSize: 15,
+    color: design.ink,
+    fontFamily: fonts.medium,
+    fontSize: 14,
   },
   dayTextDisabled: {
-    color: palette.border,
+    color: '#C6D2E6',
   },
   dayTextSelected: {
-    color: palette.card,
-    fontWeight: '700',
+    color: design.surface,
+    fontFamily: fonts.bold,
   },
   footer: {
     flexDirection: 'row',
@@ -284,21 +287,24 @@ const styles = StyleSheet.create({
   },
   hint: {
     flex: 1,
-    color: palette.textMuted,
-    fontSize: 13,
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 12,
   },
   todayButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: radii.button,
-    backgroundColor: palette.accentSoft,
+    paddingHorizontal: 18,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: '#E6EFFD',
   },
   todayButtonPressed: {
     opacity: 0.8,
   },
   todayLabel: {
-    color: palette.accent,
-    fontSize: 14,
-    fontWeight: '600',
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
   },
 });

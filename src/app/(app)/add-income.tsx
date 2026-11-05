@@ -6,7 +6,7 @@ import type { Category } from '@/features/finance/model';
 import { createIncome, subscribeToIncomes } from '@/features/incomes/repository';
 import { useTranslation } from '@/i18n';
 import { useAuthStore } from '@/store/auth-store';
-import { palette } from '@/theme/palette';
+import { design } from '@/theme/design';
 
 /**
  * Экран добавления дохода.
@@ -99,8 +99,8 @@ export default function AddIncomeScreen() {
       emptyCategoriesHint={t('entry.noSourcesIncome')}
       commentPlaceholder={t('entry.commentIncomePlaceholder')}
       saveLabel={t('entry.saveIncome')}
-      accentColor={palette.success}
-      onAccentColor={palette.card}
+      accentColor={design.card}
+      onAccentColor={design.surface}
       allowCategorySetup
       defaultCategoryId={defaultCategoryId}
       onSubmit={handleSubmit}

@@ -12,7 +12,7 @@ import type { Category } from '@/features/finance/model';
 import { useTranslation } from '@/i18n';
 import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
-import { palette } from '@/theme/palette';
+import { design } from '@/theme/design';
 
 /**
  * Правка уже внесённого расхода.
@@ -91,7 +91,7 @@ export default function EditExpenseScreen() {
   if (isLoading) {
     return (
       <SafeAreaView style={styles.state} edges={['top']}>
-        <ActivityIndicator color={palette.accent} />
+        <ActivityIndicator color={design.card} />
       </SafeAreaView>
     );
   }
@@ -121,8 +121,8 @@ export default function EditExpenseScreen() {
       emptyCategoriesHint={t('entry.noCategoriesExpense')}
       commentPlaceholder={t('entry.commentExpensePlaceholder')}
       saveLabel={t('entry.saveChanges')}
-      accentColor={palette.accent}
-      onAccentColor={palette.card}
+      accentColor={design.card}
+      onAccentColor={design.surface}
       allowCategorySetup
       initialValue={{
         amount: expense.amount,
@@ -144,10 +144,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: palette.background,
+    backgroundColor: design.page,
   },
   stateText: {
-    color: palette.textMuted,
+    color: design.muted,
     fontSize: 15,
     textAlign: 'center',
   },

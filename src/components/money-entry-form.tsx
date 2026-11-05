@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,8 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CalendarSheet } from '@/components/calendar-sheet';
-import { ConfirmDialog } from '@/components/confirm-dialog';
+import { BackButton } from '@/components/back-button';
+import { CalendarSheet } from '@/components/calendar-sheet';import { ConfirmDialog } from '@/components/confirm-dialog';
 import { toUserMessage } from '@/lib/errors';
 import { presetLabel, useTranslation } from '@/i18n';
 import { formatAmount, formatDayAndMonth, parseMoney, toCents } from '@/lib/format';
@@ -22,7 +23,10 @@ import { LIMITS } from '@/lib/limits';
 import { goBackOrHome } from '@/lib/navigation';
 import { reportSyncError } from '@/store/sync-error-store';
 import { showToast } from '@/store/toast-store';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
+
+import pageGradient from '../../assets/ui/page-gradient.png';
 
 /**
  * Общая форма ввода суммы — для расходов и доходов.
@@ -314,17 +318,13 @@ export function MoneyEntryForm({
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <ImageBackground source={pageGradient} style={styles.safeArea} resizeMode="cover">
+      <SafeAreaView style={styles.flex} edges={['top']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={requestExit}
-            style={styles.back}>
-            <Text style={[styles.backText, { color: accentColor }]}>{t('common.back')}</Text>
-          </Pressable>
+          <BackButton onPress={requestExit} label={t('common.back')} />
           <Text style={styles.title}>{title}</Text>
         </View>
 
@@ -338,7 +338,7 @@ export function MoneyEntryForm({
               value={amount}
               onChangeText={setAmount}
               placeholder="0,00"
-              placeholderTextColor={palette.textMuted}
+              placeholderTextColor={design.muted}
               keyboardType="decimal-pad"
               style={[styles.amountInput, { color: accentColor }]}
               autoFocus
@@ -365,7 +365,7 @@ export function MoneyEntryForm({
                       }}
                       style={[
                         styles.chip,
-                        { borderColor: palette.border },
+                        { borderColor: design.border },
                         selected && { backgroundColor: accentColor, borderColor: accentColor },
                       ]}>
                       <Text
@@ -387,7 +387,7 @@ export function MoneyEntryForm({
                     onPress={() => setIsCustomCategory(true)}
                     style={[
                       styles.chip,
-                      { borderColor: palette.border },
+                      { borderColor: design.border },
                       isCustomCategory && { backgroundColor: accentColor, borderColor: accentColor },
                     ]}>
                     <Text style={[styles.chipText, isCustomCategory && { color: onAccentColor }]}>
@@ -418,7 +418,7 @@ export function MoneyEntryForm({
                 value={customCategoryName}
                 onChangeText={setCustomCategoryName}
                 placeholder={t('entry.sourceNamePlaceholder')}
-                placeholderTextColor={palette.textMuted}
+                placeholderTextColor={design.muted}
                 style={styles.input}
                 maxLength={40}
                 autoFocus
@@ -432,7 +432,7 @@ export function MoneyEntryForm({
               value={comment}
               onChangeText={setComment}
               placeholder={commentPlaceholder}
-              placeholderTextColor={palette.textMuted}
+              placeholderTextColor={design.muted}
               style={styles.input}
               maxLength={LIMITS.comment}
               returnKeyType="done"
@@ -455,7 +455,7 @@ export function MoneyEntryForm({
                     }}
                     style={[
                       styles.chip,
-                      { borderColor: palette.border },
+                      { borderColor: design.border },
                       selected && { backgroundColor: accentColor, borderColor: accentColor },
                     ]}>
                     <Text style={[styles.chipText, selected && { color: onAccentColor }]}>
@@ -473,7 +473,7 @@ export function MoneyEntryForm({
                 onPress={() => setIsCalendarOpen(true)}
                 style={[
                   styles.chip,
-                  { borderColor: palette.border },
+                  { borderColor: design.border },
                   customDate !== null && { backgroundColor: accentColor, borderColor: accentColor },
                 ]}>
                 <Text style={[styles.chipText, customDate !== null && { color: onAccentColor }]}>
@@ -533,38 +533,35 @@ export function MoneyEntryForm({
         }}
         onCancel={() => setIsConfirmingExit(false)}
       />
-    </SafeAreaView>
+      </SafeAreaView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: palette.background,
+    backgroundColor: design.page,
   },
   flex: {
     flex: 1,
   },
   header: {
-    gap: 4,
-    paddingHorizontal: 16,
+    gap: 8,
+    paddingHorizontal: 18,
     paddingTop: 8,
     paddingBottom: 4,
   },
   back: {
     alignSelf: 'flex-start',
   },
-  backText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
   title: {
-    color: palette.text,
-    fontSize: 24,
-    fontWeight: '700',
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 28,
   },
   content: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingTop: 12,
     paddingBottom: 16,
     gap: 12,
@@ -572,22 +569,23 @@ const styles = StyleSheet.create({
   card: {
     gap: 8,
     padding: 16,
-    borderRadius: radii.card,
-    backgroundColor: palette.card,
-    ...softShadow,
+    borderRadius: 22,
+    backgroundColor: design.surface,
   },
   label: {
-    color: palette.textMuted,
-    fontSize: 13,
+    color: design.muted,
+    fontFamily: fonts.medium,
+    fontSize: 12,
   },
   amountInput: {
-    fontSize: 28,
-    fontWeight: '700',
+    fontFamily: fonts.bold,
+    fontSize: 34,
     paddingVertical: 4,
   },
   input: {
-    color: palette.text,
-    fontSize: 16,
+    color: design.ink,
+    fontFamily: fonts.regular,
+    fontSize: 15,
     paddingVertical: 6,
   },
   chips: {
@@ -596,20 +594,22 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: radii.chip,
+    height: 38,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    backgroundColor: palette.card,
+    backgroundColor: design.surface,
   },
   chipText: {
-    color: palette.text,
-    fontSize: 14,
-    fontWeight: '500',
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
   },
   hint: {
-    color: palette.textMuted,
-    fontSize: 13,
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 12,
     lineHeight: 18,
   },
   emptyCategories: {
@@ -620,23 +620,25 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   emptyCategoriesLinkText: {
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
   },
   error: {
-    color: palette.danger,
+    color: design.red,
+    fontFamily: fonts.regular,
     fontSize: 13,
     lineHeight: 18,
   },
   footer: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingBottom: 12,
     paddingTop: 8,
   },
   saveButton: {
     alignItems: 'center',
-    paddingVertical: 14,
-    borderRadius: radii.button,
+    justifyContent: 'center',
+    height: 52,
+    borderRadius: 14,
   },
   saveButtonDisabled: {
     opacity: 0.5,
@@ -645,7 +647,7 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   saveButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: fonts.semibold,
+    fontSize: 15,
   },
 });
