@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from '@/i18n';
 import { weekdayLabels } from '@/i18n/dates';
 import { formatDayAndMonth, formatMoney } from '@/lib/format';
-import { palette } from '@/theme/palette';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 import { endOfMonth, startOfMonth, type CalendarPayment } from '../logic';
 
@@ -152,7 +153,8 @@ const styles = StyleSheet.create({
   weekday: {
     flex: 1,
     textAlign: 'center',
-    color: palette.textMuted,
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 11,
   },
   grid: {
@@ -166,43 +168,50 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   day: {
-    width: 30,
-    height: 30,
+    width: 32,
+    height: 32,
     // Ровно половина стороны — это и есть круг. Без клипа: на Android
     // `overflow: 'hidden'` обрезал цифру внутри залитого дня.
-    borderRadius: 15,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dayPayment: {
-    backgroundColor: palette.accent,
+    backgroundColor: design.card,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
   },
   dayToday: {
-    borderWidth: 2,
-    borderColor: palette.accent,
+    borderWidth: 1.5,
+    borderColor: design.card,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
   },
   dayText: {
-    color: palette.text,
+    color: design.ink,
+    fontFamily: fonts.regular,
     fontSize: 12,
   },
   dayTextToday: {
-    color: palette.accent,
-    fontWeight: '700',
+    color: design.card,
+    fontFamily: fonts.semibold,
   },
   dayTextPayment: {
-    color: palette.card,
-    fontWeight: '700',
+    color: design.surface,
+    fontFamily: fonts.semibold,
   },
   hint: {
     gap: 6,
     padding: 12,
-    borderRadius: 12,
-    backgroundColor: palette.accentSofter,
+    borderRadius: 14,
+    backgroundColor: design.tile,
   },
   hintDate: {
-    color: palette.accent,
+    color: design.card,
+    fontFamily: fonts.semibold,
     fontSize: 12,
-    fontWeight: '700',
   },
   hintRow: {
     flexDirection: 'row',
@@ -211,24 +220,28 @@ const styles = StyleSheet.create({
   },
   hintName: {
     flex: 1,
-    color: palette.text,
-    fontSize: 14,
+    color: design.ink,
+    fontFamily: fonts.regular,
+    fontSize: 13,
   },
   hintAmount: {
-    color: palette.text,
-    fontSize: 14,
-    fontWeight: '600',
+    color: design.ink,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
   },
   hintIdle: {
-    color: palette.textMuted,
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 12,
   },
   empty: {
-    color: palette.textMuted,
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 13,
   },
   note: {
-    color: palette.textMuted,
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 12,
     lineHeight: 16,
   },

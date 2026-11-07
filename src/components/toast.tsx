@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
 
 import { palette, radii, softShadow } from '@/theme/palette';
+import { fonts } from '@/theme/fonts';
 
 import { useToastStore } from '@/store/toast-store';
 
@@ -66,8 +67,8 @@ const styles = StyleSheet.create({
   },
   text: {
     color: palette.card,
+    fontFamily: fonts.semibold,
     fontSize: 14,
-    fontWeight: '600',
     textAlign: 'center',
   },
 });

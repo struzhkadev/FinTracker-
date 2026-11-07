@@ -230,7 +230,9 @@ export default function BalanceScreen() {
   }
 
   return (
-    <ImageBackground source={pageGradient} style={styles.safeArea} resizeMode="cover">
+    // stretch, а не cover: картинка узкая и высокая, cover растянул бы её по
+    // ширине и показал только верхнюю полоску — фон выглядел однотонным.
+    <ImageBackground source={pageGradient} style={styles.safeArea} resizeMode="stretch">
       <SafeAreaView style={styles.flex} edges={['top']}>
       {/* Страница прокручивается целиком: карточка, фильтры, список и кнопки.
           Внутри списка — своя прокрутка, чтобы длинная лента не растягивала

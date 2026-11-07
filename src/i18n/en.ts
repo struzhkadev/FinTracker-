@@ -337,6 +337,13 @@ export const en: Record<TranslationKey, string> = {
   'analytics.subscriptionsCaption':
     'From the schedule: yearly plans are converted to a month. Actual charges are in spending.',
   'analytics.tapSliceHint': 'Tap a category to see its limit',
+  'analytics.bubbleHint':
+    'Horizontal axis — how many times you spent, vertical — the average check, bubble size — the category total.',
+  'analytics.incomeAndExpensesByMonth': 'Income and expenses by month',
+  'analytics.barsHint':
+    'The window shows four months — swipe sideways to see the rest of the history.',
+  'analytics.showAllChecks': 'Show all ({count})',
+  'analytics.collapseChecks': 'Collapse',
   'analytics.limitTitle': 'Category limit',
   'analytics.noLimitHint': 'This category has no limit set.',
   'analytics.subscriptionsEmpty': 'No subscriptions.',

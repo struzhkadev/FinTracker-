@@ -351,7 +351,13 @@ export const ru = {
   'analytics.subscriptionsCaption':
     'По графику: годовые приведены к месяцу. Фактические списания видны в расходах.',
   'analytics.tapSliceHint': 'Нажмите на категорию, чтобы увидеть лимит',
-  'analytics.limitTitle': 'Лимит категории',
+  'analytics.bubbleHint':
+    'По горизонтали — сколько раз тратили, по вертикали — средний чек, размер пузыря — сумма категории.',
+  'analytics.incomeAndExpensesByMonth': 'Доходы и расходы по месяцам',
+  'analytics.barsHint':
+    'В окне четыре месяца — листайте в сторону, чтобы увидеть остальную историю.',
+  'analytics.showAllChecks': 'Показать все ({count})',
+  'analytics.collapseChecks': 'Свернуть',  'analytics.limitTitle': 'Лимит категории',
   'analytics.noLimitHint': 'У этой категории лимит не задан.',
   'analytics.subscriptionsEmpty':
     'Подписок нет.',

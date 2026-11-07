@@ -1,13 +1,11 @@
 /**
- * Графики аналитики.
+ * Графики и плитки аналитики.
  *
- * Рисуются библиотекой `react-native-gifted-charts` (поверх `react-native-svg`),
- * а не вручную: столбики, кольцевые диаграммы и динамика должны выглядеть как на
- * макете и корректно вести себя при любых суммах.
- *
- * Обёртка `ChartCard` задаёт общий вид карточек — тот же, что на «Балансе».
+ * Всё рисуется библиотекой `react-native-gifted-charts` поверх
+ * `react-native-svg` — не вручную. Внешний вид карточек общий: те же белые
+ * поверхности, что на «Балансе».
  */
-import { BarChart, PieChart } from 'react-native-gifted-charts';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Language } from '@/i18n/types';
@@ -15,7 +13,7 @@ import { formatAmount, formatMoney } from '@/lib/format';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-import type { MonthPoint } from '../logic';
+import { RoundedDonut } from './rounded-donut';
 
 /** Палитра категорий: тёмно-синий первым, дальше контрастные цвета. */
 export const CHART_COLORS = ['#2E4C8C', '#EA4E40', '#34B86B', '#F5A623', '#8E64D8', '#3AA6C9'];
@@ -40,66 +38,6 @@ export function ChartCard({ title, subtitle, action, children }: ChartCardProps)
   );
 }
 
-/** Доходы и расходы: два столбика на общей шкале плюс итог месяца. */
-export function IncomeExpenseBars({
-  income,
-  expenses,
-  left,
-  currency,
-  language,
-}: {
-  income: number;
-  expenses: number;
-  left: number;
-  currency: string;
-  language: Language;
-}) {
-  const max = Math.max(income, expenses, 1);
-
-  return (
-    <View style={styles.barsWrap}>
-      <BarChart
-        data={[
-          { value: income, frontColor: design.green, label: '•' },
-          { value: expenses, frontColor: design.red, label: '•' },
-        ]}
-        barWidth={54}
-        spacing={44}
-        initialSpacing={28}
-        maxValue={max}
-        noOfSections={3}
-        hideRules
-        yAxisThickness={0}
-        xAxisThickness={0}
-        hideYAxisText
-        height={140}
-        barBorderTopLeftRadius={8}
-        barBorderTopRightRadius={8}
-        isAnimated
-        xAxisLabelTextStyle={styles.hiddenLabel}
-      />
-
-      <View style={styles.legendRow}>
-        <LegendItem color={design.green} label={formatMoney(income, currency, language)} />
-        <LegendItem color={design.red} label={formatMoney(expenses, currency, language)} />
-      </View>
-
-      <Text style={[styles.leftText, left < 0 && { color: design.red }]}>
-        {formatMoney(left, currency, language)}
-      </Text>
-    </View>
-  );
-}
-
-function LegendItem({ color, label }: { color: string; label: string }) {
-  return (
-    <View style={styles.legendItem}>
-      <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text style={styles.legendText}>{label}</Text>
-    </View>
-  );
-}
-
 export type DonutSlice = {
   key: string;
   label: string;
@@ -110,8 +48,8 @@ export type DonutSlice = {
 /**
  * Кольцевая диаграмма по категориям.
  *
- * Нажатие на сектор (и на строку легенды) выбирает категорию — на этом строится
- * показ лимита: у расходов по категориям он открывает отдельное кольцо.
+ * Кольцо тонкое, с лёгкой обводкой — как в макете. Нажатие на сектор (и на
+ * строку легенды) выбирает категорию: на этом строится показ лимита.
  */
 export function CategoryDonut({
   slices,
@@ -132,30 +70,25 @@ export function CategoryDonut({
 
   return (
     <View style={styles.donutWrap}>
-      <View style={styles.donutChart}>
-        <PieChart
-          data={slices.map((slice) => ({
-            value: slice.value,
-            color: slice.color,
-            // Библиотека принимает нажатия по сектору — без этого лимит не открыть.
-            onPress: onSelect ? () => onSelect(slice.key) : undefined,
-          }))}
-          donut
-          radius={96}
-          innerRadius={62}
-          innerCircleColor={design.surface}
-          centerLabelComponent={() => (
-            <View style={styles.donutCenter}>
-              <Text style={styles.donutCenterTitle} numberOfLines={1}>
-                {centerTitle}
-              </Text>
-              <Text style={styles.donutCenterValue} numberOfLines={1} adjustsFontSizeToFit>
-                {centerValue}
-              </Text>
-            </View>
-          )}
-        />
-      </View>
+      <RoundedDonut
+        slices={slices.map((slice) => ({
+          key: slice.key,
+          value: slice.value,
+          color: slice.color,
+        }))}
+        size={214}
+        // Плоское кольцо: тоньше в полтора раза, без зазоров и без скруглений.
+        thickness={17}
+        gapDegrees={0}>
+        <View style={styles.donutCenter}>
+          <Text style={styles.donutCenterTitle} numberOfLines={1}>
+            {centerTitle}
+          </Text>
+          <Text style={styles.donutCenterValue} numberOfLines={1} adjustsFontSizeToFit>
+            {centerValue}
+          </Text>
+        </View>
+      </RoundedDonut>
 
       <View style={styles.donutLegend}>
         {slices.map((slice) => {
@@ -204,21 +137,18 @@ export function LimitRing({
 
   return (
     <View style={styles.limitWrap}>
-      <PieChart
-        data={[
-          { value: spent, color },
-          { value: rest, color: design.tile },
+      <RoundedDonut
+        slices={[
+          { key: 'spent', value: spent, color },
+          { key: 'rest', value: rest, color: design.tile },
         ]}
-        donut
-        radius={78}
-        innerRadius={52}
-        innerCircleColor={design.surface}
-        centerLabelComponent={() => (
-          <View style={styles.donutCenter}>
-            <Text style={styles.limitPercent}>{percent}%</Text>
-          </View>
-        )}
-      />
+        size={170}
+        thickness={14}
+        gapDegrees={0}>
+        <View style={styles.donutCenter}>
+          <Text style={styles.limitPercent}>{percent}%</Text>
+        </View>
+      </RoundedDonut>
 
       <View style={styles.limitTexts}>
         <Text style={styles.limitLabel} numberOfLines={2}>
@@ -235,70 +165,63 @@ export function LimitRing({
   );
 }
 
-/** Динамика расходов по месяцам: столбик на месяц. */
-export function MonthBarsChart({ points, language }: { points: MonthPoint[]; language: Language }) {
-  const max = Math.max(...points.map((point) => point.amount), 1);
-
-  return (
-    <View style={styles.barsWrap}>
-      <BarChart
-        data={points.map((point) => ({
-          value: point.amount,
-          label: point.label,
-          frontColor: point.isSelected ? design.card : '#9FB3DA',
-        }))}
-        barWidth={22}
-        spacing={16}
-        initialSpacing={10}
-        maxValue={max}
-        noOfSections={3}
-        hideRules
-        yAxisThickness={0}
-        xAxisThickness={0}
-        hideYAxisText
-        height={130}
-        barBorderTopLeftRadius={6}
-        barBorderTopRightRadius={6}
-        isAnimated
-        xAxisLabelTextStyle={styles.monthLabel}
-      />
-    </View>
-  );
-}
-
-/** Средний чек по категориям: горизонтальные полосы-столбики. */
-export function AverageBars({
+/**
+ * Средний чек: сетка «чеков» 3×3.
+ *
+ * Вместо графика — карточки: иконка категории, сумма и число трат. Так видно и
+ * размер чека, и как часто тратили, без осей и легенд.
+ */
+export function CheckGrid({
   items,
-  currency,
-  language,
+  countLabel,
+  emptyLabel,
+  showAllLabel,
+  collapseLabel,
 }: {
-  items: { key: string; label: string; average: number; count: number }[];
-  currency: string;
-  language: Language;
+  items: { key: string; icon: string; label: string; average: number; count: number }[];
+  countLabel: (count: number) => string;
+  emptyLabel: string;
+  showAllLabel: (count: number) => string;
+  collapseLabel: string;
 }) {
-  const max = Math.max(...items.map((item) => item.average), 1);
+  const [expanded, setExpanded] = useState(false);
+  if (items.length === 0) return <Text style={styles.emptyText}>{emptyLabel}</Text>;
+
+  // Девять плиток — это ровно сетка 3×3. Всё, что дальше, прячем под кнопку,
+  // чтобы блок не растягивал страницу на несколько экранов.
+  const LIMIT = 9;
+  const hasMore = items.length > LIMIT;
+  const visible = expanded || !hasMore ? items : items.slice(0, LIMIT);
 
   return (
-    <View style={styles.averageList}>
-      {items.map((item) => (
-        <View key={item.key} style={styles.averageRow}>
-          <View style={styles.averageTop}>
-            <Text style={styles.averageName} numberOfLines={1}>
+    <View style={styles.checkBlock}>
+      <View style={styles.checkGrid}>
+        {visible.map((item) => (
+          <View key={item.key} style={styles.checkCard}>
+            <Text style={styles.checkIcon}>{item.icon}</Text>
+            <Text style={styles.checkValue} numberOfLines={1} adjustsFontSizeToFit>
+              {formatAmount(item.average)}
+            </Text>
+            <Text style={styles.checkCount} numberOfLines={1}>
+              {countLabel(item.count)}
+            </Text>
+            <Text style={styles.checkName} numberOfLines={1}>
               {item.label}
             </Text>
-            <Text style={styles.averageValue}>{formatMoney(item.average, currency, language)}</Text>
           </View>
-          <View style={styles.averageTrack}>
-            <View
-              style={[
-                styles.averageFill,
-                { width: `${Math.max(6, Math.round((item.average / max) * 100))}%` },
-              ]}
-            />
-          </View>
-          <Text style={styles.averageCount}>{item.count}</Text>
-        </View>
-      ))}
+        ))}
+      </View>
+
+      {hasMore ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setExpanded((current) => !current)}
+          style={({ pressed }) => [styles.checkToggle, pressed && styles.checkTogglePressed]}>
+          <Text style={styles.checkToggleText}>
+            {expanded ? collapseLabel : showAllLabel(items.length)}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -326,13 +249,27 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 12,
   },
-  barsWrap: {
-    alignItems: 'center',
+  emptyText: {
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  chartWrap: {
     gap: 6,
+  },
+  chartFrame: {
+    backgroundColor: '#EAF1FC',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#DCE7FA',
+    paddingVertical: 10,
+    paddingRight: 8,
   },
   legendRow: {
     flexDirection: 'row',
     gap: 18,
+    justifyContent: 'center',
   },
   legendItem: {
     flexDirection: 'row',
@@ -346,27 +283,13 @@ const styles = StyleSheet.create({
   },
   legendText: {
     color: design.ink,
-    fontFamily: fonts.semibold,
-    fontSize: 13,
-  },
-  leftText: {
-    color: design.green,
     fontFamily: fonts.medium,
-    fontSize: 13,
-  },
-  hiddenLabel: {
-    color: 'transparent',
-    fontSize: 1,
+    fontSize: 12,
   },
   monthLabel: {
     color: design.muted,
-    fontFamily: fonts.medium,
-    fontSize: 10,
-  },
-  caption: {
-    color: design.muted,
     fontFamily: fonts.regular,
-    fontSize: 11,
+    fontSize: 10,
   },
   donutWrap: {
     alignItems: 'center',
@@ -379,7 +302,7 @@ const styles = StyleSheet.create({
   donutCenter: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 110,
+    width: 116,
   },
   donutCenterTitle: {
     color: design.muted,
@@ -455,43 +378,53 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 12,
   },
-  averageList: {
-    gap: 12,
-  },
-  averageRow: {
-    gap: 6,
-  },
-  averageTop: {
+  checkGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  checkBlock: {
     gap: 10,
   },
-  averageName: {
-    flex: 1,
-    color: design.ink,
-    fontFamily: fonts.medium,
-    fontSize: 13,
+  checkToggle: {
+    alignSelf: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    backgroundColor: design.tile,
   },
-  averageValue: {
-    color: design.ink,
+  checkTogglePressed: {
+    opacity: 0.8,
+  },
+  checkToggleText: {
+    color: design.card,
     fontFamily: fonts.semibold,
     fontSize: 13,
   },
-  averageTrack: {
-    height: 8,
-    borderRadius: 4,
+  checkCard: {
+    width: '31.5%',
     backgroundColor: design.tile,
-    overflow: 'hidden',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    gap: 2,
   },
-  averageFill: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: design.card,
+  checkIcon: {
+    fontSize: 26,
   },
-  averageCount: {
+  checkValue: {
+    color: design.card,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+  },
+  checkCount: {
     color: design.muted,
     fontFamily: fonts.regular,
-    fontSize: 11,
+    fontSize: 10,
+  },
+  checkName: {
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 10,
   },
 });
