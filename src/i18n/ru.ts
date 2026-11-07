@@ -348,6 +348,11 @@ export const ru = {
   'analytics.subscriptionsMonth': 'Подписки за месяц',
   'analytics.subscriptionsHint':
     '{paid} оплачено · {upcoming} предстоит',
+  'analytics.subscriptionsCaption':
+    'По графику: годовые приведены к месяцу. Фактические списания видны в расходах.',
+  'analytics.tapSliceHint': 'Нажмите на категорию, чтобы увидеть лимит',
+  'analytics.limitTitle': 'Лимит категории',
+  'analytics.noLimitHint': 'У этой категории лимит не задан.',
   'analytics.subscriptionsEmpty':
     'Подписок нет.',
   'analytics.forecast': 'Прогноз до конца месяца',

@@ -1,15 +1,28 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import {
+  ImageBackground,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { HintCard } from '@/components/hint-card';
 import { MessageDialog } from '@/components/message-dialog';
-import { BAR_COLORS, BarList } from '@/features/analytics/components/bar-list';
-import { MonthBars } from '@/features/analytics/components/month-bars';
+import {
+  AverageBars,
+  CategoryDonut,
+  CHART_COLORS,
+  ChartCard,
+  IncomeExpenseBars,
+  LimitRing,
+  MonthBarsChart,
+} from '@/features/analytics/components/charts';
 import { PaymentsCalendar } from '@/features/analytics/components/payments-calendar';
-import { EmptyHint, SectionCard } from '@/features/analytics/components/section-card';
-import { StatCard } from '@/features/analytics/components/stat-card';
 import {
   averageChecks,
   buildForecast,
@@ -41,13 +54,23 @@ import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile } from '@/features/user/user-document';
 import { presetLabel, useTranslation } from '@/i18n';
 import { formatMonthTitle } from '@/i18n/dates';
-import { formatAmount, formatMoney } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
+
+import pageGradient from '../../../assets/ui/page-gradient.png';
 
 /** Сколько месяцев показываем на графике динамики. */
 const DYNAMIC_MONTHS = 6;
 
+/**
+ * Экран «Аналитика» — отчёты месяца в оформлении макета.
+ *
+ * Верхний линейный график из макета не переносим: динамика уже есть отдельной
+ * карточкой по месяцам. Сравнение месяцев остаётся текстом — проценты читаются
+ * лучше, чем ещё один столбик.
+ */
 export default function AnalyticsScreen() {
   const { t, language } = useTranslation();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
@@ -65,6 +88,8 @@ export default function AnalyticsScreen() {
   // Календарь листается отдельно от отчётов: списания нужно смотреть и вперёд,
   // а расходы в будущем месяце показывать нечего.
   const [calendarMonth, setCalendarMonth] = useState(() => startOfMonth(new Date()));
+  /** Категория расходов, для которой раскрыт лимит. */
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   // «Сегодня» фиксируем на момент открытия экрана: прогноз не должен
   // пересчитываться на каждый рендер и «дрожать» в течение дня.
@@ -103,8 +128,7 @@ export default function AnalyticsScreen() {
   const monthTotal = useMemo(() => sumExpenses(monthExpenses), [monthExpenses]);
   const incomeSlices = useMemo(() => incomeBreakdown(monthIncomes), [monthIncomes]);
   // Подписки именно выбранного месяца. Без этого среза их стоимость попадала
-  // в любой месяц — в том числе в прошлый, когда подписок ещё не было, и в
-  // месяц до регистрации, где данных нет вообще.
+  // в любой месяц — в том числе в прошлый, когда подписок ещё не было.
   const monthSubscriptions = useMemo(
     () => activeInMonth(subscriptions, selectedMonth),
     [subscriptions, selectedMonth],
@@ -143,8 +167,7 @@ export default function AnalyticsScreen() {
     [categories],
   );
   // Ключи перевода категорий: в записях лежит денормализованное название на
-  // языке ввода, а ключ — только в самой категории. Старые категории ключа не
-  // имеют, тогда показываем сохранённое название (см. docs/03-localization.md).
+  // языке ввода, а ключ — только в самой категории.
   const presetKeyByCategoryId = useMemo(
     () => new Map(categories.map((item) => [item.id, item.presetKey])),
     [categories],
@@ -185,8 +208,7 @@ export default function AnalyticsScreen() {
    * Календарь списаний собирается из журнала расходов, а не из прогноза.
    *
    * Закрашенные кружки — реальные списания месяца (записи журнала), обведённые —
-   * те, что ещё предстоят до конца месяца. Итог календаря поэтому совпадает с
-   * цифрой «оплачено + предстоит» в карточке подписок.
+   * те, что ещё предстоят до конца месяца.
    */
   const calendarPayments = useMemo(() => {
     const calendarExpenses = expensesOfMonth(expenses, calendarMonth);
@@ -221,6 +243,7 @@ export default function AnalyticsScreen() {
         // В будущее не ходим: там ещё нет трат.
         return next.getTime() > startOfMonth(now).getTime() ? current : next;
       });
+      setSelectedCategory(null);
     },
     [now],
   );
@@ -232,8 +255,7 @@ export default function AnalyticsScreen() {
       currency,
       subscriptionsMonthly,
       language,
-      // Категорию в файле показываем на языке интерфейса: в записи лежит
-      // название, зафиксированное при вводе, а не текущий перевод.
+      // Категорию в файле показываем на языке интерфейса.
       (expense) => expenseCategoryLabel(expense.categoryId, expense.categoryName),
     );
 
@@ -249,486 +271,459 @@ export default function AnalyticsScreen() {
     }
   }, [monthExpenses, selectedMonth, currency, subscriptionsMonthly, t, language, expenseCategoryLabel]);
 
-  const barItems = breakdown.map((slice, index) => {
-    // Лимит лежит в самой категории — находим её по id из слайса.
-    const limit = limitsByCategory.get(slice.key) ?? null;
-    const overLimit = limit !== null && slice.amount > limit;
-    const percent = limit ? Math.round((slice.amount / limit) * 100) : 0;
+  // --- данные для графиков --------------------------------------------------
 
-    return {
-      key: slice.key,
-      label: expenseCategoryLabel(slice.key, slice.name),
-      icon: slice.icon,
-      // Без лимита не рисуем полоску и пишем прямо, что лимита нет: иначе бар
-      // выглядит как «использование бюджета», которого не задавали.
-      value: limit
-        ? t('analytics.withinLimit', {
-            amount: formatMoney(slice.amount, currency, language),
-            limit: formatAmount(limit, language),
-            percent,
-          })
-        : t('analytics.noLimit', { amount: formatMoney(slice.amount, currency, language) }),
-      share: limit ? Math.min(1, slice.amount / limit) : null,
-      // Перерасход лимита видно сразу: строка становится красной.
-      color: overLimit ? palette.danger : BAR_COLORS[index % BAR_COLORS.length],
-    };
-  });
+  const incomeDonut = useMemo(
+    () =>
+      incomeSlices.map((slice, index) => ({
+        key: slice.key,
+        label: presetLabel(`income.${slice.key}`, slice.name, t),
+        value: slice.amount,
+        color: CHART_COLORS[index % CHART_COLORS.length],
+      })),
+    [incomeSlices, t],
+  );
 
-  // Доходы и расходы сравниваем на общей шкале: длина полоски — доля от
-  // большего из двух, иначе соотношение не читалось бы.
-  const comparisonMax = Math.max(summary.income, summary.outcome);
-  const comparisonItems = [
-    {
-      key: 'income',
-      label: t('analytics.income'),
-      icon: '📈',
-      value: formatMoney(summary.income, currency, language),
-      share: comparisonMax > 0 ? summary.income / comparisonMax : 0,
-      color: palette.success,
-    },
-    {
-      key: 'expenses',
-      label: t('analytics.expenses'),
-      icon: '📉',
-      value: formatMoney(summary.outcome, currency, language),
-      share: comparisonMax > 0 ? summary.outcome / comparisonMax : 0,
-      color: palette.danger,
-    },
-  ];
+  const expenseDonut = useMemo(
+    () =>
+      breakdown.map((slice, index) => ({
+        key: slice.key,
+        label: expenseCategoryLabel(slice.key, slice.name),
+        value: slice.amount,
+        color: CHART_COLORS[index % CHART_COLORS.length],
+      })),
+    [breakdown, expenseCategoryLabel],
+  );
 
-  const incomeBarItems = incomeSlices.map((slice, index) => ({
-    key: slice.key,
-    // У дохода ключ источника лежит в самой записи: `salary` → `income.salary`.
-    label: presetLabel(`income.${slice.key}`, slice.name, t),
-    icon: slice.icon,
-    value: `${formatMoney(slice.amount, currency, language)} · ${Math.round(slice.share * 100)}%`,
-    share: slice.share,
-    color: BAR_COLORS[index % BAR_COLORS.length],
-  }));
+  /** Выбранная категория расходов и её лимит — для кольца лимита. */
+  const limitSlice = useMemo(() => {
+    if (!selectedCategory) return null;
+    const slice = expenseDonut.find((item) => item.key === selectedCategory);
+    if (!slice) return null;
+    return { slice, limit: limitsByCategory.get(selectedCategory) ?? null };
+  }, [selectedCategory, expenseDonut, limitsByCategory]);
 
-  const seriesMax = series.reduce((value, point) => Math.max(value, point.amount), 0);
+  const averageBars = useMemo(
+    () =>
+      averages.map((item) => ({
+        key: item.key,
+        label: expenseCategoryLabel(item.key, item.name),
+        average: item.average,
+        count: item.count,
+      })),
+    [averages, expenseCategoryLabel],
+  );
 
   const forecastHint =
     forecast.income === null
       ? t('analytics.forecastNoIncome')
       : forecast.overBy !== null
-        ? t('analytics.forecastOver', {
-            amount: formatMoney(forecast.overBy, currency, language),
-          })
+        ? t('analytics.forecastOver', { amount: formatMoney(forecast.overBy, currency, language) })
         : t('analytics.forecastWithin', {
             amount: formatMoney(forecast.income, currency, language),
           });
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={styles.title}>{t('tabs.analytics')}</Text>
-            <Text style={styles.subtitle}>{formatMonthTitle(selectedMonth, language)}</Text>
+    <ImageBackground source={pageGradient} style={styles.safeArea} resizeMode="cover">
+      <SafeAreaView style={styles.flex} edges={['top']}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <Text style={styles.title}>{t('tabs.analytics')}</Text>
+
+          {/* Месяц: та же пилюля, что на макете. */}
+          <View style={styles.monthPill}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('calendar.prev')}
+              onPress={() => goToMonth(-1)}
+              hitSlop={8}
+              style={({ pressed }) => [styles.pillArrow, pressed && styles.pressed]}>
+              <Text style={styles.pillArrowText}>‹</Text>
+            </Pressable>
+
+            <Text style={styles.pillLabel}>{formatMonthTitle(selectedMonth, language)}</Text>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('calendar.next')}
+              disabled={isCurrentMonth}
+              onPress={() => goToMonth(1)}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.pillArrow,
+                isCurrentMonth && styles.pillArrowDisabled,
+                pressed && styles.pressed,
+              ]}>
+              <Text style={styles.pillArrowText}>›</Text>
+            </Pressable>
           </View>
-        </View>
 
-        <View style={styles.monthSwitcher}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('calendar.prev')}
-            onPress={() => goToMonth(-1)}
-            style={styles.monthButton}>
-            <Text style={styles.monthButtonText}>‹</Text>
-          </Pressable>
+          {expenses.length === 0 ? (
+            <HintCard
+              icon="📊"
+              text={t('analytics.notice')}
+              actionLabel={t('analytics.noticeAction')}
+              onPress={() => router.push('/add-expense')}
+            />
+          ) : null}
 
-          <Text style={styles.monthLabel}>{formatMonthTitle(selectedMonth, language)}</Text>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('calendar.next')}
-            disabled={isCurrentMonth}
-            onPress={() => goToMonth(1)}
-            style={[styles.monthButton, isCurrentMonth && styles.monthButtonDisabled]}>
-            <Text style={styles.monthButtonText}>›</Text>
-          </Pressable>
-        </View>
-
-        {expenses.length === 0 ? (
-          <HintCard
-            icon="📊"
-            text={t('analytics.notice')}
-            actionLabel={t('analytics.noticeAction')}
-            onPress={() => router.push('/add-expense')}
-          />
-        ) : null}
-
-        {/* 3. Подписки за месяц: оплаченное плюс предстоящее */}
-        <StatCard
-          label={t('analytics.subscriptionsMonth')}
-          value={formatMoney(
-            summary.subscriptionsCharged + subscriptionsUpcoming,
-            currency,
-            language,
-          )}
-        />
-
-        {/* 4. Прогноз до конца месяца (для текущего месяца) */}
-        {isCurrentMonth ? (
-          <StatCard
-            label={t('analytics.forecast')}
-            value={formatMoney(forecast.projected, currency, language)}
-            tone={forecast.overBy !== null ? 'danger' : 'accent'}
-            hint={forecastHint}
-          />
-        ) : (
-          <StatCard
-            label={t('analytics.monthSpent')}
-            value={formatMoney(monthTotal, currency, language)}
-          />
-        )}
-
-        {/* 1. Доходы и расходы по категориям */}
-        <SectionCard
-          title={t('analytics.incomeAndExpenses')}
-          hint={formatMonthTitle(selectedMonth, language)}>
-          {summary.income > 0 || summary.outcome > 0 ? (
-            <View style={styles.summaryBlock}>
-              <BarList items={comparisonItems} />
-              <Text
-                style={[
-                  styles.summaryText,
-                  { color: summary.left < 0 ? palette.danger : palette.success },
-                ]}>
-                {summary.left < 0
-                  ? t('analytics.overspent', {
-                      amount: formatMoney(Math.abs(summary.left), currency, language),
-                    })
-                  : t('analytics.left', {
-                      amount: formatMoney(summary.left, currency, language),
-                    })}
-              </Text>
-            </View>
-          ) : (
-            <EmptyHint>{t('analytics.noMoney')}</EmptyHint>
-          )}
-
-          <View style={styles.subsection}>
-            <Text style={styles.subsectionTitle}>{t('analytics.incomeByCategory')}</Text>
-            {incomeBarItems.length > 0 ? (
-              <BarList items={incomeBarItems} />
+          {/* Доходы и расходы: свой график вместо прежних полосок. */}
+          <ChartCard title={t('analytics.incomeAndExpenses')}>
+            {summary.income > 0 || summary.outcome > 0 ? (
+              <IncomeExpenseBars
+                income={summary.income}
+                expenses={summary.outcome}
+                left={summary.left}
+                currency={currency}
+                language={language}
+              />
             ) : (
-              <EmptyHint>{t('analytics.noIncome')}</EmptyHint>
+              <Text style={styles.empty}>{t('analytics.noMoney')}</Text>
             )}
-          </View>
+          </ChartCard>
 
-          <View style={styles.subsection}>
-            <Text style={styles.subsectionTitle}>{t('analytics.expensesByCategory')}</Text>
-            {barItems.length > 0 ? (
-              <BarList items={barItems} />
-            ) : (
-              <EmptyHint>{t('analytics.noExpenses')}</EmptyHint>
-            )}
-          </View>
-        </SectionCard>
-
-        {/* 2. Динамика расходов по месяцам */}
-        <SectionCard
-          title={t('analytics.dynamics')}
-          hint={t('analytics.monthsHint', { count: DYNAMIC_MONTHS })}>
-          <MonthBars
-            points={series}
-            caption={
-              seriesMax > 0
-                ? t('analytics.dynamicsMax', {
-                    amount: formatMoney(seriesMax, currency, language),
-                  })
-                : t('analytics.dynamicsEmpty')
-            }
-          />
-        </SectionCard>
-
-        {/* 8. Сравнение месяцев */}
-        <SectionCard title={t('analytics.comparison')}>
-          {comparison.changePercent === null ? (
-            <EmptyHint>
-              {t('analytics.comparisonEmpty', { month: comparison.previousMonth })}
-            </EmptyHint>
-          ) : (
-            <Text style={styles.comparisonText}>
-              {t('analytics.comparisonBefore', { month: comparison.currentMonth })}
-              <Text
-                style={[
-                  styles.comparisonAccent,
-                  {
-                    color:
-                      comparison.changePercent > 0 ? palette.danger : palette.success,
-                  },
-                ]}>
-                {comparison.changePercent > 0
-                  ? t('analytics.comparisonMore', {
-                      percent: Math.abs(Math.round(comparison.changePercent)),
-                    })
-                  : t('analytics.comparisonLess', {
-                      percent: Math.abs(Math.round(comparison.changePercent)),
-                    })}
-              </Text>
-              {t('analytics.comparisonAfter', {
-                month: comparison.previousMonth,
-                previous: formatMoney(comparison.previous, currency, language),
-                current: formatMoney(comparison.current, currency, language),
-              })}
+          {/* Подписки за месяц */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{t('analytics.subscriptionsMonth')}</Text>
+            <Text style={styles.bigValue}>
+              {formatMoney(
+                summary.subscriptionsCharged + subscriptionsUpcoming,
+                currency,
+                language,
+              )}
             </Text>
-          )}
-        </SectionCard>
+            <Text style={styles.cardHint}>{t('analytics.subscriptionsCaption')}</Text>
+          </View>
 
-        {/* 9. Средний чек по категории */}
-        <SectionCard title={t('analytics.average')}>
-          {averages.length > 0 ? (
-            <View style={styles.averageList}>
-              {averages.map((item) => (
-                <View key={item.key} style={styles.averageRow}>
-                  <Text style={styles.averageName} numberOfLines={1}>
-                    {item.icon} {expenseCategoryLabel(item.key, item.name)}
-                  </Text>
-                  <View style={styles.averageValues}>
-                    <Text style={styles.averageValue}>
-                      {formatMoney(item.average, currency, language)}
-                    </Text>
-                    <Text style={styles.averageCount}>
-                      {t('analytics.averageCount', { count: item.count })}
-                    </Text>
-                  </View>
-                </View>
-              ))}
+          {/* Прогноз (текущий месяц) или потрачено (прошлый) */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>
+              {isCurrentMonth ? t('analytics.forecast') : t('analytics.monthSpent')}
+            </Text>
+            <Text style={styles.bigValue}>
+              {isCurrentMonth
+                ? formatMoney(forecast.projected, currency, language)
+                : formatMoney(monthTotal, currency, language)}
+            </Text>
+            {isCurrentMonth ? <Text style={styles.cardHint}>{forecastHint}</Text> : null}
+          </View>
+
+          {/* Доходы по категориям — кольцо */}
+          <ChartCard title={t('analytics.incomeByCategory')}>
+            {incomeDonut.length > 0 ? (
+              <CategoryDonut
+                slices={incomeDonut}
+                centerTitle={t('analytics.income')}
+                centerValue={formatMoney(summary.income, currency, language)}
+              />
+            ) : (
+              <Text style={styles.empty}>{t('analytics.noIncome')}</Text>
+            )}
+          </ChartCard>
+
+          {/* Расходы по категориям — кольцо + лимит выбранной категории */}
+          <ChartCard
+            title={t('analytics.expensesByCategory')}
+            subtitle={expenseDonut.length > 0 ? t('analytics.tapSliceHint') : undefined}>
+            {expenseDonut.length > 0 ? (
+              <>
+                <CategoryDonut
+                  slices={expenseDonut}
+                  centerTitle={t('analytics.expenses')}
+                  centerValue={formatMoney(summary.outcome, currency, language)}
+                  selectedKey={selectedCategory}
+                  onSelect={(key) => setSelectedCategory((current) => (current === key ? null : key))}
+                />
+
+                {limitSlice ? (
+                  limitSlice.limit !== null ? (
+                    <View style={styles.limitBlock}>
+                      <Text style={styles.limitBlockTitle}>{t('analytics.limitTitle')}</Text>
+                      <LimitRing
+                        spent={limitSlice.slice.value}
+                        limit={limitSlice.limit}
+                        label={limitSlice.slice.label}
+                        currency={currency}
+                        language={language}
+                      />
+                    </View>
+                  ) : (
+                    <Text style={styles.empty}>{t('analytics.noLimitHint')}</Text>
+                  )
+                ) : null}
+              </>
+            ) : (
+              <Text style={styles.empty}>{t('analytics.noExpenses')}</Text>
+            )}
+          </ChartCard>
+
+          {/* Динамика расходов по месяцам */}
+          <ChartCard
+            title={t('analytics.dynamics')}
+            subtitle={t('analytics.monthsHint', { count: DYNAMIC_MONTHS })}>
+            {series.some((point) => point.amount > 0) ? (
+              <MonthBarsChart points={series} language={language} />
+            ) : (
+              <Text style={styles.empty}>{t('analytics.dynamicsEmpty')}</Text>
+            )}
+          </ChartCard>
+
+          {/* Сравнение месяцев — текстом */}
+          <ChartCard title={t('analytics.comparison')}>
+            {comparison.changePercent === null ? (
+              <Text style={styles.empty}>
+                {t('analytics.comparisonEmpty', { month: comparison.previousMonth })}
+              </Text>
+            ) : (
+              <Text style={styles.comparisonText}>
+                {t('analytics.comparisonBefore', { month: comparison.currentMonth })}
+                <Text
+                  style={[
+                    styles.comparisonAccent,
+                    { color: comparison.changePercent > 0 ? design.red : design.green },
+                  ]}>
+                  {comparison.changePercent > 0
+                    ? t('analytics.comparisonMore', {
+                        percent: Math.abs(Math.round(comparison.changePercent)),
+                      })
+                    : t('analytics.comparisonLess', {
+                        percent: Math.abs(Math.round(comparison.changePercent)),
+                      })}
+                </Text>
+                {t('analytics.comparisonAfter', {
+                  month: comparison.previousMonth,
+                  previous: formatMoney(comparison.previous, currency, language),
+                  current: formatMoney(comparison.current, currency, language),
+                })}
+              </Text>
+            )}
+          </ChartCard>
+
+          {/* Средний чек */}
+          <ChartCard title={t('analytics.average')}>
+            {averageBars.length > 0 ? (
+              <AverageBars items={averageBars} currency={currency} language={language} />
+            ) : (
+              <Text style={styles.empty}>{t('analytics.averageEmpty')}</Text>
+            )}
+          </ChartCard>
+
+          {/* Календарь списаний — как было */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>{t('analytics.calendar')}</Text>
+
+              <View style={styles.calendarPager}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('calendar.prev')}
+                  onPress={() => setCalendarMonth((current) => shiftMonth(current, -1))}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.pagerButton, pressed && styles.pressed]}>
+                  <Text style={styles.pagerText}>‹</Text>
+                </Pressable>
+
+                <Text style={styles.pagerLabel}>{formatMonthTitle(calendarMonth, language)}</Text>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('calendar.next')}
+                  onPress={() => setCalendarMonth((current) => shiftMonth(current, 1))}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.pagerButton, pressed && styles.pressed]}>
+                  <Text style={styles.pagerText}>›</Text>
+                </Pressable>
+              </View>
             </View>
-          ) : (
-            <EmptyHint>{t('analytics.averageEmpty')}</EmptyHint>
-          )}
-        </SectionCard>
 
-        {/* 5. Календарь списаний — листается отдельно, включая будущие месяцы */}
-        <SectionCard
-          title={t('analytics.calendar')}
-          action={
-            <View style={styles.calendarPager}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('calendar.prev')}
-                onPress={() => setCalendarMonth((current) => shiftMonth(current, -1))}
-                style={styles.pagerButton}>
-                <Text style={styles.pagerText}>‹</Text>
-              </Pressable>
+            <PaymentsCalendar
+              month={calendarMonth}
+              payments={calendarPayments}
+              currency={currency}
+              now={now}
+              note={
+                calendarPayments.length > 0
+                  ? t('analytics.calendarNote', {
+                      total: formatMoney(paymentsTotal(calendarPayments), currency, language),
+                    })
+                  : undefined
+              }
+            />
+          </View>
 
-              <Text style={styles.pagerLabel}>{formatMonthTitle(calendarMonth, language)}</Text>
+          {/* Экспорт отчёта — как было */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{t('analytics.export')}</Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={monthExpenses.length === 0}
+              onPress={handleExport}
+              style={({ pressed }) => [
+                styles.exportButton,
+                monthExpenses.length === 0 && styles.exportButtonDisabled,
+                pressed && styles.pressed,
+              ]}>
+              <Text style={styles.exportButtonText}>{t('analytics.shareCsv')}</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('calendar.next')}
-                onPress={() => setCalendarMonth((current) => shiftMonth(current, 1))}
-                style={styles.pagerButton}>
-                <Text style={styles.pagerText}>›</Text>
-              </Pressable>
-            </View>
-          }>
-          <PaymentsCalendar
-            month={calendarMonth}
-            payments={calendarPayments}
-            currency={currency}
-            now={now}
-            note={
-              calendarPayments.length > 0
-                ? t('analytics.calendarNote', {
-                    total: formatMoney(paymentsTotal(calendarPayments), currency, language),
-                  })
-                : undefined
-            }
-          />
-        </SectionCard>
-
-        {/* 10. Экспорт отчёта */}
-        <SectionCard title={t('analytics.export')} hint="CSV">
-          <Pressable
-            accessibilityRole="button"
-            disabled={monthExpenses.length === 0}
-            onPress={handleExport}
-            style={({ pressed }) => [
-              styles.exportButton,
-              monthExpenses.length === 0 && styles.exportButtonDisabled,
-              pressed && styles.exportButtonPressed,
-            ]}>
-            <Text style={styles.exportButtonText}>{t('analytics.shareCsv')}</Text>
-          </Pressable>
-        </SectionCard>
-      </ScrollView>
-
-      <MessageDialog
-        visible={shareError !== null}
-        title={t('analytics.shareFailed')}
-        message={shareError ?? ''}
-        onClose={() => setShareError(null)}
-      />
-    </SafeAreaView>
+        <MessageDialog
+          visible={shareError !== null}
+          title={t('analytics.shareFailed')}
+          message={shareError ?? ''}
+          onClose={() => setShareError(null)}
+        />
+      </SafeAreaView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: palette.background,
+    backgroundColor: design.page,
+  },
+  flex: {
+    flex: 1,
   },
   content: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 24,
+    paddingHorizontal: 18,
+    paddingTop: 6,
+    paddingBottom: 20,
     gap: 12,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  headerText: {
-    gap: 2,
   },
   title: {
-    color: palette.text,
-    fontSize: 24,
-    fontWeight: '700',
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 30,
   },
-  subtitle: {
-    color: palette.textMuted,
-    fontSize: 13,
-  },
-  exportButtonPressed: {
-    opacity: 0.85,
-  },
-  summaryBlock: {
-    gap: 10,
-  },
-  summaryText: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-  },
-  subsection: {
-    gap: 8,
-  },
-  subsectionTitle: {
-    color: palette.text,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  monthSwitcher: {
+  monthPill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    height: 54,
     paddingHorizontal: 8,
-    borderRadius: radii.button,
-    backgroundColor: palette.card,
-    ...softShadow,
+    borderRadius: 16,
+    backgroundColor: design.card,
   },
-  monthButton: {
-    width: 36,
-    height: 36,
+  pillArrow: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.18)',
   },
-  monthButtonDisabled: {
-    opacity: 0.3,
+  pillArrowDisabled: {
+    opacity: 0.4,
   },
-  monthButtonText: {
-    color: palette.accent,
-    fontSize: 22,
-    fontWeight: '700',
-    lineHeight: 26,
+  pillArrowText: {
+    color: design.surface,
+    fontFamily: fonts.semibold,
+    fontSize: 20,
+    lineHeight: 22,
   },
-  monthLabel: {
-    color: palette.text,
+  pillLabel: {
+    color: design.surface,
+    fontFamily: fonts.semibold,
+    fontSize: 16,
+  },
+  pressed: {
+    opacity: 0.8,
+  },
+  card: {
+    backgroundColor: design.surface,
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    gap: 8,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cardTitle: {
+    color: design.ink,
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
+  },
+  cardHint: {
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  bigValue: {
+    color: design.card,
+    fontFamily: fonts.bold,
+    fontSize: 28,
+  },
+  empty: {
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  limitBlock: {
+    marginTop: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: design.border,
+    gap: 8,
+  },
+  limitBlockTitle: {
+    color: design.muted,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+  },
+  comparisonText: {
+    color: design.ink,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  comparisonAccent: {
+    fontFamily: fonts.semibold,
   },
   calendarPager: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   pagerButton: {
     width: 28,
     height: 28,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
-    backgroundColor: palette.accentSofter,
+    backgroundColor: design.tile,
   },
   pagerText: {
-    color: palette.accent,
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 21,
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    lineHeight: 17,
   },
   pagerLabel: {
-    minWidth: 92,
-    textAlign: 'center',
-    color: palette.text,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  notice: {
-    padding: 12,
-    borderRadius: radii.button,
-    backgroundColor: palette.accentSofter,
-  },
-  noticeText: {
-    color: palette.text,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  comparisonText: {
-    color: palette.text,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  comparisonAccent: {
-    fontWeight: '700',
-  },
-  averageList: {
-    gap: 10,
-  },
-  averageRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  averageName: {
-    flexShrink: 1,
-    color: palette.text,
-    fontSize: 14,
-  },
-  averageValues: {
-    alignItems: 'flex-end',
-  },
-  averageValue: {
-    color: palette.text,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  averageCount: {
-    color: palette.textMuted,
-    fontSize: 11,
+    color: design.muted,
+    fontFamily: fonts.medium,
+    fontSize: 12,
   },
   exportButton: {
+    height: 50,
+    borderRadius: 14,
     alignItems: 'center',
-    paddingVertical: 12,
-    borderRadius: radii.button,
-    backgroundColor: palette.accentSoft,
+    justifyContent: 'center',
+    backgroundColor: design.card,
   },
   exportButtonDisabled: {
     opacity: 0.5,
   },
   exportButtonText: {
-    color: palette.accent,
+    color: design.surface,
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
   },
 });

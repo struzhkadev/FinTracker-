@@ -334,6 +334,11 @@ export const en: Record<TranslationKey, string> = {
   'analytics.subscriptionsMonth': 'Subscriptions this month',
   'analytics.subscriptionsHint':
     '{paid} paid · {upcoming} upcoming',
+  'analytics.subscriptionsCaption':
+    'From the schedule: yearly plans are converted to a month. Actual charges are in spending.',
+  'analytics.tapSliceHint': 'Tap a category to see its limit',
+  'analytics.limitTitle': 'Category limit',
+  'analytics.noLimitHint': 'This category has no limit set.',
   'analytics.subscriptionsEmpty': 'No subscriptions.',
   'analytics.forecast': 'Forecast to the end of the month',
   'analytics.forecastNoIncome':
