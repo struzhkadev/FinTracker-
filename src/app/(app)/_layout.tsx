@@ -1,6 +1,6 @@
 import { Slot, usePathname, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, ImageBackground, StyleSheet, View } from 'react-native';
 
 import { MessageDialog } from '@/components/message-dialog';
 import { AppToast } from '@/components/toast';
@@ -8,6 +8,7 @@ import { AppTabBar } from '@/components/tab-bar';
 import { getNotificationsModule } from '@/features/notifications/native';
 import { configureNotificationHandler } from '@/features/notifications/service';
 import { useNotificationScheduler } from '@/features/notifications/use-notification-scheduler';
+import { DEFAULT_NOTIFICATION_TOPICS } from '@/features/notifications/topics';
 import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
 import { useSubscriptionCharges } from '@/features/subscriptions/use-subscription-charges';
 import { subscribeToUserProfile } from '@/features/user/user-document';
@@ -17,7 +18,9 @@ import { mmkv } from '@/lib/storage';
 import { useAuthStore } from '@/store/auth-store';
 import { reportSyncError, useSyncErrorStore } from '@/store/sync-error-store';
 import { useAppFonts } from '@/theme/fonts';
-import { palette } from '@/theme/palette';
+import { design } from '@/theme/design';
+
+import pageGradient from '../../../assets/ui/page-gradient.png';
 
 // Обработчик показывания ставим один раз до первого рендера: без него система
 // проглатывает напоминание, пришедшее на открытое приложение.
@@ -57,8 +60,10 @@ export default function AppLayout() {
   const pathname = usePathname();
   const router = useRouter();
   const [onboarding, setOnboarding] = useState<OnboardingState>('loading');
-  /** Единственный переключатель напоминаний из профиля. */
+  /** Общий переключатель напоминаний из профиля. */
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  /** Разделы напоминаний: подписки, аналитика, баланс, цели. */
+  const [notificationTopics, setNotificationTopics] = useState(DEFAULT_NOTIFICATION_TOPICS);
   /** Начальный остаток: нужен, чтобы понять, ушли ли свободные деньги в минус. */
   const [startingBalance, setStartingBalance] = useState<number | null>(null);
   /** Валюта профиля: цели в других валютах не складываем с остатком. */
@@ -83,6 +88,7 @@ export default function AppLayout() {
       (snapshot) => {
         setOnboarding(snapshot.profile?.onboardingCompleted === true ? 'done' : 'pending');
         setNotificationsEnabled(snapshot.profile?.notificationsEnabled ?? false);
+        setNotificationTopics(snapshot.profile?.notificationTopics ?? DEFAULT_NOTIFICATION_TOPICS);
         setStartingBalance(snapshot.profile?.currentBalance ?? null);
         setCurrency(snapshot.profile?.currency ?? 'BYN');
       },
@@ -106,6 +112,7 @@ export default function AppLayout() {
   useNotificationScheduler(
     uid,
     notificationsEnabled && onboarding === 'done',
+    notificationTopics,
     startingBalance,
     currency,
   );
@@ -181,7 +188,12 @@ export default function AppLayout() {
   if (!fontsLoaded) return null;
 
   return (
-    <View style={styles.root}>
+    /**
+     * Градиент страницы живёт здесь, а не в каждом экране: иначе его нижняя
+     * точка приходится на край контента, а под панелью навигации остаётся
+     * ровная подложка — её и было видно светлой полосой под панелью.
+     */
+    <ImageBackground source={pageGradient} style={styles.root} resizeMode="stretch">
       <View style={styles.content}>
         <Slot />
       </View>
@@ -197,14 +209,15 @@ export default function AppLayout() {
         message={syncError ?? ''}
         onClose={dismissSyncError}
       />
-    </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: palette.background,
+    // Цвет-страховка до загрузки картинки; сама подложка — градиент выше.
+    backgroundColor: design.page,
   },
   content: {
     flex: 1,

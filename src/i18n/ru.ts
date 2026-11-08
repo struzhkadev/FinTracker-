@@ -96,8 +96,8 @@ export const ru = {
   'profile.settings.about': 'О приложении',
   'profile.settings.language': 'Язык приложения',
 
-  'profile.section.categories': 'Категории',
-  'profile.section.categoriesSubtitle': 'Расходы и доходы',
+  'profile.section.categories': 'Настройки категорий',
+  'profile.section.categoriesSubtitle': 'Добавляйте или изменяйте категории',
   'profile.section.currency': 'Валюта',
   'profile.section.currencySubtitle': '{code} — {name}',
   'profile.section.currencyFallback': 'валюта профиля',
@@ -107,14 +107,14 @@ export const ru = {
     'Заполните остаток и доход — посчитаем свободные деньги.',
   'profile.moneyHintAction': 'Заполнить',
 
-  'profile.notifications.title': 'Уведомления',
+  'profile.notifications.title': 'Настройка оповещения',
   'profile.notifications.subtitle': 'Напоминания о деньгах',
   'profile.notifications.summary': 'Списания, лимиты, цели и итоги. Не чаще раза в день.',
   'profile.notifications.subscriptions': 'О подписках',
   'profile.notifications.analytics': 'Об аналитике',
   'profile.notifications.balance': 'О балансе',
   'profile.notifications.goals': 'О целях',
-  'profile.notifications.all': 'Все уведомления приложения',
+  'profile.notifications.all': 'Все оповещения в приложении',
   'profile.notifications.enable': 'Получать уведомления',
   'profile.notifications.what':
     'Списания, лимиты, цели и минусовой баланс.',
@@ -140,7 +140,9 @@ export const ru = {
   'profile.signOut.hint': 'Завершить сессию и выйти',
   'profile.signOut.confirmTitle': 'Выйти из аккаунта?',
   'profile.signOut.confirmText': 'Придётся войти заново.',
-  'profile.signOut.confirmAction': 'Выйти',
+  'profile.signOut.question': 'Вы действительно хотите выйти?',
+  'profile.signOut.confirmAction': 'Да, выйти',
+  'profile.signOut.cancelAction': 'Нет, остаться',
 
   // ── Вход ─────────────────────────────────────────────────────────────────
   'signIn.tagline': 'Подписки, расходы и цели — в одном месте',
@@ -619,8 +621,8 @@ export const ru = {
   'home.addRecord': '+ Записать расход или доход',
   'home.addRecordA11y': 'Записать расход или доход',
   'home.attention': 'Внимание',
-  'home.upcoming': 'Ближайшие списания',
-  'home.upcomingAll': 'Все подписки →',
+  'home.upcoming': 'Ближайшие платежи',
+  'home.upcomingAll': 'Все',
   'home.goals': 'Цели',
   'home.goalsNoDeadline': 'без срока',
   'home.goalsLeft': ' · осталось {days}',
@@ -688,8 +690,8 @@ export const ru = {
     'Из трат {charged} — списания подписок. Ещё {planned} они стоят по графику в месяц.',
 
   // ── Подписки ─────────────────────────────────────────────────────────────
-  'subscriptions.activeCount': 'Активных',
-  'subscriptions.monthlyTotal': 'В месяц',
+  'subscriptions.activeCount': 'Активные подписки',
+  'subscriptions.monthlyTotal': 'Общие расходы за месяц',
   // Нижняя строка карточки подписки: она же на Главной в блоке «Скоро списания».
   'subscriptions.card.accessUntil': 'Доступ до {date}',
   'subscriptions.card.trialUntil': 'Пробный до {date}',
@@ -732,8 +734,8 @@ export const ru = {
   'subscriptions.pausedSuffix': ' · Пауза',
   'subscriptions.paused': 'Пауза',
   'subscriptions.trial': 'Trial',
-  'subscriptions.perMonth': '/ мес',
-  'subscriptions.perYear': '/ год',
+  'subscriptions.perMonth': '/месяц',
+  'subscriptions.perYear': '/год',
   'subscriptions.swipeCancel': 'Отменить',
 
   // Действия, ошибки и подтверждения
@@ -820,6 +822,9 @@ export const ru = {
   'subscriptions.cost': 'Стоимость',
   'subscriptions.nextPayment': 'Следующее списание',
   'subscriptions.history': 'История платежей',
+  'subscriptions.all': 'Все',
+  'subscriptions.paymentMethod': 'Способ оплаты',
+  'subscriptions.manageSubscription': 'Управлять подпиской',
   'subscriptions.historyEmpty':
     'Оплат пока не было.',
   'subscriptions.paidTotal': 'Всего оплачено: {total}',
@@ -838,6 +843,71 @@ export const ru = {
   'subscriptions.deleteConfirm': 'Удалить',
   'subscriptions.cancelDetailsText':
     'Доступ сохранится до {date}.',
+  // ── Экран «Главная» ──────────────────────────────────────────────────────
+  'home.availableThisMonth': 'Доступно в этом месяце',
+  'home.expensesMonth': 'Расходы за месяц',
+  'home.limitsMonth': 'Лимиты на месяц',
+  'home.limitNotSet': 'Не задан',
+  'home.action.income': 'Доходы',
+  'home.action.expense': 'Расход',
+  'home.action.calc': 'Расчёт',
+  'home.action.goals': 'Цели',
+  'home.reminders': 'Напоминания',
+  'home.reminders.emptyTitle': 'Списаний пока нет',
+  'home.reminders.emptyText':
+    'Добавьте подписку - приложение напомнит о дате списания заранее',
+  'home.reminders.soonTitle': 'Скоро списание',
+  'home.reminders.soonText': '{name}: {amount}, {when}',
+  'home.goalsRecent': 'Последние цели',
+  'home.notifications': 'Напоминания и уведомления',
+
+  // ── Экран «Уведомления» ──────────────────────────────────────────────────
+  'notifications.title': 'Уведомления',
+  'notifications.emptyTitle': 'Пока нечего напоминать',
+  'notifications.emptyText':
+    'Добавьте подписку или цель — здесь появится то, о чём приложение напомнит.',
+
+  // ── Профиль: средства и подписи строк ────────────────────────────────────
+  'profile.money.title': 'Мои средства',
+  'profile.money.subtitle': 'Карты, счета, наличные',
+  'profile.money.add': 'Добавить новые способы оплаты',
+  'profile.pickCurrency': 'Выберите валюту для сумм приложения.',
+  'profile.pickLanguage': 'Выберите язык интерфейса.',
+  'profile.saveFailedMoney': 'Не удалось сохранить остаток и доход.',
+
+  // ── Категории ────────────────────────────────────────────────────────────
+  'categories.tab.subscriptions': 'Подписки',
+  'categories.addNew': 'Добавить новую',
+  'categories.deleteA11y': 'Удалить категорию {name}',
+
+  // ── Цели ─────────────────────────────────────────────────────────────────
+  'goals.until': 'До {date}',
+  'goals.saved': 'Накоплено',
+  'goals.expected': 'Ожидается',
+  'goals.addNew': 'Добавить новую цель',
+  'goals.editA11y': 'Редактировать список целей',
+  'goals.doneA11y': 'Закончить редактирование',
+  'goals.deleteA11y': 'Удалить цель {title}',
+
+  // ── Подписки: строка «когда спишутся деньги» ─────────────────────────────
+  'subscriptions.card.chargeIn': 'Списание средств через {days}',
+  'subscriptions.card.chargeToday': 'Списание средств сегодня',
+  'subscriptions.card.paused': 'Подписка на паузе',
+  // ── Калькулятор (плитка «Расчёт») ────────────────────────────────────────
+  'calc.title': 'Калькулятор',
+  'calc.error': 'Ошибка',
+  'calc.clear': 'Сбросить',
+  'calc.backspace': 'Удалить последний символ',
+  'calc.percent': 'Процент',
+  'calc.divide': 'Разделить',
+  'calc.multiply': 'Умножить',
+  'calc.subtract': 'Вычесть',
+  'calc.add': 'Сложить',
+  'calc.equals': 'Равно',
+  'calc.decimal': 'Десятая запятая',
+  'calc.quickYear': 'Умножить на 12: цена за год',
+  'calc.quickHalf': 'Разделить пополам',
+  'calc.quickDiscount': 'Скидка 10 процентов',
 } as const;
 
 export type TranslationKey = keyof typeof ru;

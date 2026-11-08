@@ -1,12 +1,26 @@
 /**
  * Иконки нижней навигации и разделов профиля.
  *
- * Библиотеки иконок в проекте нет (`@expo/vector-icons` не установлен), поэтому
- * знаки нарисованы вьюхами. Все они монохромные: цвет приходит пропом, чтобы
- * одна и та же иконка работала и серой в неактивной вкладке, и белой внутри
- * синего круга активной.
+ * Иконки самой навигации пришли из макета в виде SVG (`assets/Icons/*.svg`).
+ * React Native не умеет рисовать SVG в `<Image>`, поэтому рядом лежат
+ * растрированные копии в PNG — они и грузятся. Растр сделан с запасом ×8 от
+ * размера макета (иконка занимает ~27 dp, на плотности 3.5x это ~95 px), так
+ * что на любом экране она остаётся резкой. Если исходник обновят — PNG надо
+ * пересобрать.
+ *
+ * `tintColor` перекрашивает PNG по альфе: одна и та же картинка работает и
+ * тёмно-синей в активной вкладке, и приглушённой в остальных.
+ *
+ * Остальные знаки (цель, колокольчик, ползунки, питание) по-прежнему нарисованы
+ * вьюхами: они монохромные и цвет приходит пропом.
  */
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+
+import analyticsIcon from '@/assets/Icons/Analytics.png';
+import balanceIcon from '@/assets/Icons/Balance.png';
+import homeIcon from '@/assets/Icons/Home.png';
+import profileIcon from '@/assets/Icons/Profile.png';
+import subscriptionsIcon from '@/assets/Icons/Subscriptions.png';
 
 export type TabIconName =
   | 'wallet'
@@ -25,139 +39,25 @@ type TabIconProps = {
   color: string;
 };
 
-/** Кошелёк: карта с полосой и точкой-чипом. */
-function WalletIcon({ size, color }: { size: number; color: string }) {
-  const border = Math.max(1.5, size / 12);
+/**
+ * Иконки из макета вместе с их пропорциями.
+ *
+ * Ширина и высота — размеры из SVG: у дома и календаря картинка выше, потому
+ * что в макете у них есть выступы (крыша, кольца). Масштабируем их одним
+ * коэффициентом, иначе набор «поедет» друг относительно друга.
+ */
+const NAV_ARTWORK: Partial<
+  Record<TabIconName, { source: ImageSourcePropType; width: number; height: number }>
+> = {
+  wallet: { source: balanceIcon, width: 38, height: 29 },
+  analytics: { source: analyticsIcon, width: 29, height: 29 },
+  home: { source: homeIcon, width: 29, height: 33 },
+  subscriptions: { source: subscriptionsIcon, width: 29, height: 32 },
+  profile: { source: profileIcon, width: 29, height: 29 },
+};
 
-  return (
-    <View
-      style={{
-        width: size,
-        height: size * 0.72,
-        borderWidth: border,
-        borderColor: color,
-        borderRadius: size * 0.2,
-        justifyContent: 'center',
-      }}>
-      <View style={{ height: border, backgroundColor: color, marginTop: -size * 0.14 }} />
-      <View
-        style={{
-          position: 'absolute',
-          right: size * 0.12,
-          width: size * 0.2,
-          height: size * 0.2,
-          borderRadius: size * 0.1,
-          backgroundColor: color,
-        }}
-      />
-    </View>
-  );
-}
-
-/** Аналитика: три столбика разной высоты. */
-function AnalyticsIcon({ size, color }: { size: number; color: string }) {
-  const barWidth = Math.max(2.5, size / 7);
-
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: barWidth * 0.8, height: size }}>
-      {[0.55, 1, 0.75].map((ratio) => (
-        <View
-          key={ratio}
-          style={{
-            width: barWidth,
-            height: size * ratio,
-            borderRadius: barWidth / 2,
-            backgroundColor: color,
-          }}
-        />
-      ))}
-    </View>
-  );
-}
-
-/** Дом: крыша-ромб и корпус. Одного цвета, поэтому стык не виден. */
-function HomeIcon({ size, color }: { size: number; color: string }) {
-  const roof = size * 0.62;
-
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'flex-end' }}>
-      <View
-        style={{
-          position: 'absolute',
-          top: size * 0.06,
-          width: roof,
-          height: roof,
-          borderRadius: size * 0.1,
-          backgroundColor: color,
-          transform: [{ rotate: '45deg' }],
-        }}
-      />
-      <View
-        style={{
-          width: size * 0.76,
-          height: size * 0.52,
-          borderBottomLeftRadius: size * 0.12,
-          borderBottomRightRadius: size * 0.12,
-          backgroundColor: color,
-        }}
-      />
-    </View>
-  );
-}
-
-/** Подписки: календарь с шапкой и двумя делениями. */
-function SubscriptionsIcon({ size, color }: { size: number; color: string }) {
-  const border = Math.max(1.5, size / 12);
-  const head = Math.round(size * 0.26);
-  const dot = Math.max(1.6, Math.round(size * 0.12));
-
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderWidth: border,
-        borderColor: color,
-        borderRadius: Math.round(size * 0.24),
-        overflow: 'hidden',
-      }}>
-      <View style={{ height: head, backgroundColor: color }} />
-      <View style={{ flexDirection: 'row', gap: dot, paddingTop: dot, paddingLeft: dot }}>
-        <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
-        <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
-      </View>
-    </View>
-  );
-}
-
-/** Профиль: голова и плечи. */
-function ProfileIcon({ size, color }: { size: number; color: string }) {
-  const head = size * 0.4;
-
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'flex-end' }}>
-      <View
-        style={{
-          position: 'absolute',
-          top: 0,
-          width: head,
-          height: head,
-          borderRadius: head / 2,
-          backgroundColor: color,
-        }}
-      />
-      <View
-        style={{
-          width: size * 0.82,
-          height: size * 0.42,
-          borderTopLeftRadius: size * 0.41,
-          borderTopRightRadius: size * 0.41,
-          backgroundColor: color,
-        }}
-      />
-    </View>
-  );
-}
+/** Высота «квадратной» иконки набора: от неё считается масштаб остальных. */
+const ARTWORK_BASE = 29;
 
 /** Цель: два вложенных кольца и точка в центре. */
 function TargetIcon({ size, color }: { size: number; color: string }) {
@@ -238,7 +138,12 @@ function SlidersIcon({ size, color }: { size: number; color: string }) {
       {knobs.map((position) => (
         <View
           key={position}
-          style={{ height: line, borderRadius: line / 2, backgroundColor: color, justifyContent: 'center' }}>
+          style={{
+            height: line,
+            borderRadius: line / 2,
+            backgroundColor: color,
+            justifyContent: 'center',
+          }}>
           <View
             style={{
               position: 'absolute',
@@ -288,17 +193,22 @@ function PowerIcon({ size, color }: { size: number; color: string }) {
 }
 
 export function TabIcon({ name, size = 22, color }: TabIconProps) {
+  const artwork = NAV_ARTWORK[name];
+
+  if (artwork) {
+    const scale = size / ARTWORK_BASE;
+
+    return (
+      <Image
+        source={artwork.source}
+        resizeMode="contain"
+        tintColor={color}
+        style={{ width: artwork.width * scale, height: artwork.height * scale }}
+      />
+    );
+  }
+
   switch (name) {
-    case 'wallet':
-      return <WalletIcon size={size} color={color} />;
-    case 'analytics':
-      return <AnalyticsIcon size={size} color={color} />;
-    case 'home':
-      return <HomeIcon size={size} color={color} />;
-    case 'subscriptions':
-      return <SubscriptionsIcon size={size} color={color} />;
-    case 'profile':
-      return <ProfileIcon size={size} color={color} />;
     case 'target':
       return <TargetIcon size={size} color={color} />;
     case 'bell':

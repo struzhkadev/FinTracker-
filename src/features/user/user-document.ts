@@ -18,6 +18,13 @@ import { toUserMessage } from '@/lib/errors';
 import { db } from '@/lib/firebase';
 import { reportSyncError } from '@/store/sync-error-store';
 
+import {
+  DEFAULT_NOTIFICATION_TOPICS,
+  NO_NOTIFICATION_TOPICS,
+  anyTopicEnabled,
+  toNotificationTopics,
+  type NotificationTopics,
+} from '@/features/notifications/topics';
 export const USERS_COLLECTION = 'users';
 
 export type UserProfile = {
@@ -38,13 +45,12 @@ export type UserProfile = {
   currentBalance: number | null;
   onboardingCompleted: boolean;
   /**
-   * Один переключатель на все напоминания — не набор категорий.
-   *
-   * Раздельные галочки по типам создавали видимость контроля: человек выключал
-   * «об аналитике» и всё равно получал сводку, потому что она тоже аналитика.
-   * Сейчас либо напоминания есть, либо их нет целиком.
+   * «Присылать ли напоминания вообще» — вычисляется из разделов и хранится для
+   * планировщика: он включает расписание, только если выбрано хоть что-то.
    */
   notificationsEnabled: boolean;
+  /** Какие разделы напоминаний выбраны: подписки, аналитика, баланс, цели. */
+  notificationTopics: NotificationTopics;
   createdAt: unknown;
 };
 
@@ -72,6 +78,18 @@ function toProfile(uid: string, data: Record<string, unknown> | undefined): User
     // По умолчанию выключено: просить разрешение и слать уведомления без
     // явного согласия нельзя.
     notificationsEnabled: (data.notificationsEnabled as boolean) ?? false,
+    /**
+     * Разделы напоминаний.
+     *
+     * Если поле ещё не сохраняли, оно выводится из старого общего флага: у тех,
+     * кто уже включил уведомления, остаются все разделы, а у нового профиля
+     * пусто — человек сам отметит нужное, а не будет отключать лишнее.
+     */
+    notificationTopics: data.notificationTopics
+      ? toNotificationTopics(data.notificationTopics)
+      : data.notificationsEnabled === true
+        ? DEFAULT_NOTIFICATION_TOPICS
+        : NO_NOTIFICATION_TOPICS,
     createdAt: data.createdAt,
   };
 }
@@ -165,7 +183,13 @@ export async function updateMoneySettings(
   );
 }
 
-/** Единственный переключатель напоминаний: включены все или ни одного. */
+/**
+ * Общий флаг напоминаний.
+ *
+ * Отдельно от разделов почти не нужен: `updateNotificationTopics` пишет его сам.
+ * Оставлен для случаев, когда надо выключить всё, не трогая выбор разделов —
+ * например, при снятии разрешения в системе.
+ */
 export async function updateNotificationSettings(
   uid: string,
   enabled: boolean,
@@ -173,6 +197,28 @@ export async function updateNotificationSettings(
   await setDoc(
     doc(db, USERS_COLLECTION, uid),
     { notificationsEnabled: enabled },
+    { merge: true },
+  );
+}
+
+/**
+ * Разделы напоминаний.
+ *
+ * Пишем весь набор целиком: частичная запись вложенной карты в Firestore
+ * заменяет её значение, а не сливает поля, — так проще не потерять остальные
+ * переключатели.
+ *
+ * Той же записью обновляем `notificationsEnabled`: он нужен планировщику и
+ * всегда равен «выбран хотя бы один раздел», поэтому второго источника правды
+ * не появляется и рассинхрона между ними не бывает.
+ */
+export async function updateNotificationTopics(
+  uid: string,
+  topics: NotificationTopics,
+): Promise<void> {
+  await setDoc(
+    doc(db, USERS_COLLECTION, uid),
+    { notificationTopics: topics, notificationsEnabled: anyTopicEnabled(topics) },
     { merge: true },
   );
 }

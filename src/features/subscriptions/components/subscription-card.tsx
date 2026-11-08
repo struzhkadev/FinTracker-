@@ -4,38 +4,43 @@ import { Swipeable } from 'react-native-gesture-handler';
 
 import { formatMoney } from '@/lib/format';
 import { useTranslation } from '@/i18n';
+import { palette, radii, cardShadow } from '@/theme/palette';
 
-import { CATEGORY_LABELS, cardLabels, remainingShare, statusOf } from '../logic';
-import { palette, radii, softShadow } from '../palette';
+import { chargeHint, statusOf } from '../logic';
 import type { Subscription, SubscriptionStatus } from '../types';
-import { CalendarOutlineIcon, ChevronRightIcon } from './icons';
+import { ChevronRightIcon } from './icons';
 import { ServiceBadge } from './service-badge';
 
-/** Цвет полоски-статуса: зелёная — активна, жёлтая — скоро списание, серая — отменена. */
+/**
+ * Цвет полоски-статуса: зелёная — оплачена и дальше по графику, оранжевая —
+ * списание в ближайшие дни, серая — отменена или на паузе, красная — период
+ * закончился. Оттенки взяты из макета, а не из общих статусов темы.
+ */
 const STATUS_COLORS: Record<SubscriptionStatus, string> = {
-  active: palette.success,
-  soon: palette.warning,
-  cancelled: palette.textMuted,
-  expired: palette.danger,
+  active: palette.stripeActive,
+  soon: palette.stripeSoon,
+  cancelled: palette.stripeIdle,
+  expired: palette.stripeExpired,
 };
 
 /** Ширина открывающегося действия при свайпе. */
 const ACTION_WIDTH = 124;
+/** Размер плашки сервиса и шеврона: подобраны по макету. */
+const BADGE = 52;
 
 type SubscriptionCardProps = {
   subscription: Subscription;
   now: Date;
   currency: string;
   /**
-   * Ключ «текущего вида списка» (категория + сортировка). Когда он меняется,
-   * карточки проигрывают анимацию появления заново — этого и требует макет.
+   * Ключ «текущего вида списка» (категория). Когда он меняется, карточки
+   * проигрывают анимацию появления заново — этого и требует макет.
    */
   appearKey: string;
   /** Порядковый номер в списке: задаёт небольшую задержку, чтобы шёл «каскад». */
   index: number;
   onPress: (subscription: Subscription) => void;
   onCancel: (subscription: Subscription) => void;
-  onChangeDate: (subscription: Subscription) => void;
 };
 
 /** Действие, которое открывается свайпом. */
@@ -66,11 +71,12 @@ function SwipeAction({
 }
 
 /**
- * Карточка подписки.
+ * Карточка подписки из макета: полоска статуса, белая плашка с логотипом,
+ * три строки текста (цена за период, название, когда спишутся деньги) и шеврон.
  *
- * Свайп влево открывает «Отменить», свайп вправо — «Продлить» и «Дата». Свайп
- * выбран вместо кнопок на карточке: макет требует, чтобы на поверхности карточки
- * не было лишних элементов, а действия оставались доступны в один жест.
+ * Свайп влево открывает «Отменить»: на поверхности карточки лишних кнопок нет,
+ * но действия должны оставаться в один жест. Свайпа вправо нет — подписка
+ * продлевается сама, как списание с карты.
  */
 export function SubscriptionCard({
   subscription,
@@ -80,7 +86,6 @@ export function SubscriptionCard({
   index,
   onPress,
   onCancel,
-  onChangeDate,
 }: SubscriptionCardProps) {
   // Значения анимации создаём ленивым инициализатором useState, а не через
   // useRef(...).current: читать ref во время рендера запрещено (react-hooks/refs),
@@ -91,8 +96,8 @@ export function SubscriptionCard({
   const swipeRef = useRef<Swipeable | null>(null);
   const { t, language } = useTranslation();
 
-  // Появление при смене фильтра или сортировки: карточка выезжает на 10 точек
-  // вверх и проявляется. Задержка по индексу даёт эффект последовательного списка.
+  // Появление при смене фильтра: карточка выезжает на 10 точек вверх и
+  // проявляется. Задержка по индексу даёт эффект последовательного списка.
   useEffect(() => {
     appear.setValue(0);
     const animation = Animated.timing(appear, {
@@ -106,21 +111,19 @@ export function SubscriptionCard({
   }, [appear, appearKey, index]);
 
   const status = statusOf(subscription, now);
-  // Приоритет цвета: отменённая — серая, пробный период — синяя (денег ещё нет),
-  // дальше по статусу: скоро списание — жёлтая, иначе зелёная.
-  const stripColor = subscription.isCancelled
-    ? STATUS_COLORS.cancelled
-    : status === 'expired'
-      ? STATUS_COLORS.expired
-      : subscription.isPaused
-        ? palette.textMuted
-        : subscription.isTrial
-          ? palette.accent
-          : STATUS_COLORS[status];
+  // Приоритет цвета: отменённая и приостановленная — серые (денег не будет),
+  // истёкшая — красная, дальше по статусу.
+  const stripColor =
+    subscription.isCancelled || subscription.isPaused
+      ? STATUS_COLORS.cancelled
+      : STATUS_COLORS[status];
 
-  const share = remainingShare(subscription, now);
-  const labels = cardLabels(subscription, now, language);
+  const hint = chargeHint(subscription, now, language);
   const isMuted = subscription.isCancelled || subscription.isPaused;
+  const periodLabel =
+    subscription.period === 'month'
+      ? t('subscriptions.perMonth')
+      : t('subscriptions.perYear');
 
   function pressIn() {
     Animated.spring(scale, { toValue: 0.98, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
@@ -138,8 +141,7 @@ export function SubscriptionCard({
       rightThreshold={ACTION_WIDTH / 2}
       overshootLeft={false}
       overshootRight={false}
-      // Один жест — одно действие: свайп влево отменяет подписку. Свайпа вправо
-      // нет: подписка продлевается сама, как списание с карты.
+      // Один жест — одно действие: свайп влево отменяет подписку.
       onSwipeableWillOpen={(direction) => {
         if (direction === 'right') onCancel(subscription);
 
@@ -169,70 +171,33 @@ export function SubscriptionCard({
         ]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${subscription.name}, ${labels.primary}`}
+          accessibilityLabel={`${subscription.name}, ${hint}`}
           onPress={() => onPress(subscription)}
           onPressIn={pressIn}
           onPressOut={pressOut}
           style={styles.card}>
           <View style={[styles.strip, { backgroundColor: stripColor }]} />
 
-          <ServiceBadge subscription={subscription} size={54} />
+          <ServiceBadge subscription={subscription} size={BADGE} />
 
           <View style={styles.content}>
-            <View style={styles.topRow}>
-              <View style={styles.titleBlock}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {subscription.name}
-                </Text>
-                <Text style={styles.category} numberOfLines={1}>
-                  {t(CATEGORY_LABELS[subscription.category])}
-                  {subscription.isPaused ? t('subscriptions.pausedSuffix') : ''}
-                </Text>
-              </View>
-
-              {subscription.isTrial ? (
-                <View style={styles.trialChip}>
-                  <Text style={styles.trialChipText}>{t('subscriptions.trial')}</Text>
-                </View>
-              ) : null}
-
-              <View style={styles.priceBlock}>
-                <Text style={[styles.price, isMuted && styles.priceMuted]} numberOfLines={1}>
-                  {formatMoney(subscription.isTrial ? 0 : subscription.price, currency, language)}
-                </Text>
-                {subscription.isTrial ? null : (
-                  <Text style={styles.period}>
-                    {subscription.period === 'month'
-                      ? t('subscriptions.perMonth')
-                      : t('subscriptions.perYear')}
-                  </Text>
-                )}
-              </View>
-
-              <ChevronRightIcon size={20} color={palette.textMuted} />
-            </View>
-
-            <View style={styles.track}>
-              <View
-                style={[
-                  styles.fill,
-                  { width: `${Math.round(share * 100)}%`, backgroundColor: stripColor },
-                ]}
-              />
-            </View>
-
-            <View style={styles.bottomRow}>
-              <CalendarOutlineIcon size={14} color={palette.textMuted} />
-              <Text style={styles.dateLabel} numberOfLines={1}>
-                {labels.primary}
+            <View style={styles.priceRow}>
+              <Text style={[styles.price, isMuted && styles.priceMuted]} numberOfLines={1}>
+                {formatMoney(subscription.isTrial ? 0 : subscription.price, currency, language)}
               </Text>
-              {labels.secondary ? (
-                <Text style={styles.dateValue} numberOfLines={1}>
-                  {labels.secondary}
-                </Text>
-              ) : null}
+              <Text style={styles.period}>{periodLabel}</Text>
             </View>
+
+            <Text style={styles.name} numberOfLines={1}>
+              {subscription.name}
+            </Text>
+
+            <Text style={styles.hint} numberOfLines={1}>
+              {hint}
+            </Text>
           </View>
+
+          <ChevronRightIcon size={20} color={palette.ink} />
         </Pressable>
       </Animated.View>
     </Swipeable>
@@ -241,114 +206,73 @@ export function SubscriptionCard({
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginBottom: 10,
+    marginBottom: 16,
     borderRadius: radii.card,
     backgroundColor: palette.card,
-    ...softShadow,
+    ...cardShadow,
   },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     borderRadius: radii.card,
     backgroundColor: palette.card,
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingLeft: 18,
-    paddingRight: 12,
+    paddingRight: 6,
   },
   strip: {
     position: 'absolute',
     left: 0,
-    top: 16,
-    bottom: 16,
-    width: 5,
-    borderTopRightRadius: 3,
-    borderBottomRightRadius: 3,
+    top: 15,
+    bottom: 15,
+    width: 4,
+    borderRadius: 2,
   },
   content: {
     flex: 1,
     gap: 0,
   },
-  topRow: {
+  priceRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  titleBlock: {
-    flex: 1,
-    gap: 2,
-  },
-  name: {
-    color: palette.text,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  category: {
-    color: palette.textMuted,
-    fontSize: 12,
-  },
-  trialChip: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: radii.chip,
-    backgroundColor: palette.accentSoft,
-  },
-  trialChipText: {
-    color: palette.accent,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  priceBlock: {
-    alignItems: 'flex-end',
-    gap: 1,
+    alignItems: 'baseline',
   },
   price: {
-    color: palette.text,
+    color: palette.ink,
     fontSize: 15,
+    lineHeight: 19,
     fontWeight: '700',
+    letterSpacing: -0.2,
   },
   priceMuted: {
-    color: palette.textMuted,
+    color: palette.inkMuted,
   },
   period: {
-    color: palette.textMuted,
+    color: palette.inkMuted,
     fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '700',
   },
-  track: {
-    height: 4,
-    marginTop: 10,
-    marginBottom: 8,
-    borderRadius: 2,
-    backgroundColor: palette.neutralSoft,
-    overflow: 'hidden',
+  name: {
+    marginTop: 1,
+    color: palette.ink,
+    fontSize: 15,
+    lineHeight: 19,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
-  fill: {
-    height: 4,
-    borderRadius: 2,
-  },
-  bottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  dateLabel: {
-    flexShrink: 1,
-    color: palette.textMuted,
-    fontSize: 11,
-  },
-  dateValue: {
-    marginLeft: 'auto',
-    color: palette.textMuted,
-    fontSize: 11,
+  hint: {
+    marginTop: 8,
+    color: palette.inkMuted,
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: '500',
   },
   action: {
     width: ACTION_WIDTH,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.card,
-  },
-  leftActions: {
-    flexDirection: 'row',
   },
   actionLeft: {
     marginRight: 8,

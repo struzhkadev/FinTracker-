@@ -15,27 +15,64 @@ export type IconProps = {
   color?: string;
 };
 
-/** Календарь: рамка с залитой «шапкой» и двумя делениями под ней. */
-export function CalendarIcon({ size = 16, color = palette.textMuted }: IconProps) {
-  const border = Math.max(1.4, size / 12);
-  const head = Math.round(size * 0.27);
-  const dot = Math.max(1.6, Math.round(size * 0.12));
+/** Календарь: рамка, залитая «шапка», точки-дни и два кольца сверху. */
+export function CalendarIcon({ size = 24, color = palette.accent }: IconProps) {
+  const px = (value: number) => (value * size) / 24;
+  const stroke = Math.max(1.6, px(2));
+  const frameWidth = 19.4;
+  const frameHeight = 16;
+  const frameLeft = (24 - frameWidth) / 2;
+  const frameTop = 6;
+  const dot = px(2.6);
 
   return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderWidth: border,
-        borderColor: color,
-        borderRadius: Math.round(size * 0.24),
-        overflow: 'hidden',
-      }}>
-      <View style={{ height: head, backgroundColor: color }} />
-      <View style={{ flexDirection: 'row', gap: dot, paddingTop: dot, paddingLeft: dot }}>
-        <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
-        <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          position: 'absolute',
+          left: px(frameLeft),
+          top: px(frameTop),
+          width: px(frameWidth),
+          height: px(frameHeight),
+          borderWidth: stroke,
+          borderColor: color,
+          borderRadius: px(4.4),
+          overflow: 'hidden',
+        }}>
+        <View style={{ height: px(3.4), backgroundColor: color }} />
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            width: px(11.4),
+            marginTop: px(2.1),
+            marginLeft: px(2.7),
+            gap: px(1.5),
+          }}>
+          {[0, 1, 2, 3, 4, 5].map((index) => (
+            <View
+              key={index}
+              style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }}
+            />
+          ))}
+        </View>
       </View>
+
+      {/* Кольца выходят за верхний край рамки. */}
+      {[6.4, 15.6].map((left) => (
+        <View
+          key={left}
+          style={{
+            position: 'absolute',
+            left: px(left),
+            top: px(3.4),
+            width: stroke,
+            height: px(4.4),
+            borderRadius: stroke / 2,
+            backgroundColor: color,
+          }}
+        />
+      ))}
     </View>
   );
 }
@@ -138,11 +175,33 @@ function Glyph({
   );
 }
 
-export const PlusIcon = ({ size = 28, color = palette.accent }: IconProps) => (
-  <Glyph size={size} color={color}>
-    +
-  </Glyph>
-);
+export const PlusIcon = ({ size = 26, color = palette.accent }: IconProps) => {
+  const stroke = Math.max(2, (size * 3.2) / 24);
+  const length = (size * 13.5) / 24;
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          position: 'absolute',
+          width: length,
+          height: stroke,
+          borderRadius: stroke,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          width: stroke,
+          height: length,
+          borderRadius: stroke,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  );
+};
 
 export const ChevronLeftIcon = ({ size = 30, color = palette.text }: IconProps) => (
   <Glyph size={size} color={color}>
@@ -150,11 +209,35 @@ export const ChevronLeftIcon = ({ size = 30, color = palette.text }: IconProps) 
   </Glyph>
 );
 
-export const ChevronRightIcon = ({ size = 22, color = palette.textMuted }: IconProps) => (
-  <Glyph size={size} color={color}>
-    ›
-  </Glyph>
-);
+/** Шеврон вправо: две линии под 45°, как в макете, а не типографский «›». */
+export const ChevronRightIcon = ({ size = 22, color = palette.textMuted }: IconProps) => {
+  const stroke = Math.max(1.8, (size * 3) / 24);
+  const side = (size * 10) / 24;
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
+      <View
+        style={{
+          width: side,
+          height: side,
+          borderTopWidth: stroke,
+          borderRightWidth: stroke,
+          borderRadius: stroke / 3,
+          borderColor: color,
+          transform: [{ rotate: '45deg' }],
+          marginRight: side * 0.18,
+          marginTop: side * 0.06,
+        }}
+      />
+    </View>
+  );
+};
 
 export const ChevronDownIcon = ({ size = 16, color = palette.accent }: IconProps) => (
   <Glyph size={size} color={color}>

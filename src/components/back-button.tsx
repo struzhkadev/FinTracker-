@@ -2,8 +2,9 @@
  * Кнопка «Назад» для экранов-форм.
  *
  * Иконка берётся из `@expo/vector-icons`, а не рисуется текстом: обычный «←»
- * в разных шрифтах выглядел по-разному и выбивался из макета. Кнопка лежит на
- * тёмно-синей плашке со скруглением — как остальные элементы дизайна.
+ * в разных шрифтах выглядел по-разному и выбивался из макета. Плашка белая с
+ * мягкой тенью — так она выглядит на макетах «Настройка категорий» и
+ * «Уведомления», где лежит прямо на градиенте страницы.
  */
 import { Feather } from '@expo/vector-icons';
 import { Pressable, StyleSheet } from 'react-native';
@@ -22,7 +23,7 @@ export function BackButton({ onPress, label }: BackButtonProps) {
       accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <Feather name="arrow-left" size={20} color={design.surface} />
+      <Feather name="corner-up-left" size={20} color={design.ink} />
     </Pressable>
   );
 }
@@ -34,7 +35,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: design.card,
+    backgroundColor: design.surface,
+    shadowColor: design.card,
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   pressed: {
     opacity: 0.8,

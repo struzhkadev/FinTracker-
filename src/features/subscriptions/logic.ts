@@ -212,6 +212,42 @@ export function cardLabels(
 }
 
 /**
+ * Нижняя строка карточки в списке подписок: когда спишутся деньги.
+ *
+ * От `cardLabels` отличается формулировкой: там подпись стоит рядом с иконкой
+ * календаря на Главной и начинается с даты, а в макете списка строка читается
+ * целиком — «Списание средств через 12 дней». Поэтому это отдельная функция,
+ * а не ещё один флаг у общей.
+ */
+export function chargeHint(
+  subscription: Subscription,
+  now: Date,
+  language: Language = 'ru',
+): string {
+  if (subscription.isCancelled) {
+    return translate(language, 'subscriptions.card.accessUntil', {
+      date: formatFullDate(subscription.endsAt, language),
+    });
+  }
+
+  if (subscription.isPaused) return translate(language, 'subscriptions.card.paused');
+
+  if (subscription.isTrial) {
+    return translate(language, 'subscriptions.card.trialUntil', {
+      date: formatFullDate(subscription.endsAt, language),
+    });
+  }
+
+  const left = daysBetween(now, subscription.nextPaymentAt);
+  if (left < 0) return translate(language, 'subscriptions.card.expired');
+  if (left === 0) return translate(language, 'subscriptions.card.chargeToday');
+
+  return translate(language, 'subscriptions.card.chargeIn', {
+    days: formatDays(left, language),
+  });
+}
+
+/**
  * Фильтрация по чипсу категории.
  *
  * `all` и `archive` возвращают исходный массив как есть: архив отбирается по

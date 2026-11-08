@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ImageBackground, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type ImageSourcePropType } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type ImageSourcePropType } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -44,7 +44,6 @@ import { showToast } from '@/store/toast-store';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-import pageGradient from '../../../assets/ui/page-gradient.png';
 
 /** Фильтры ленты — как в макете: четыре чипа, включая отдельный «Подписки». */
 const FILTERS: { key: FilterKind; labelKey: 'balance.filter.all' | 'balance.filter.income' | 'balance.filter.expense' | 'balance.filter.subscriptions' }[] = [
@@ -230,10 +229,7 @@ export default function BalanceScreen() {
   }
 
   return (
-    // stretch, а не cover: картинка узкая и высокая, cover растянул бы её по
-    // ширине и показал только верхнюю полоску — фон выглядел однотонным.
-    <ImageBackground source={pageGradient} style={styles.safeArea} resizeMode="stretch">
-      <SafeAreaView style={styles.flex} edges={['top']}>
+    <SafeAreaView style={styles.flex} edges={['top']}>
       {/* Страница прокручивается целиком: карточка, фильтры, список и кнопки.
           Внутри списка — своя прокрутка, чтобы длинная лента не растягивала
           страницу на несколько экранов. */}
@@ -432,8 +428,7 @@ export default function BalanceScreen() {
         message={error?.message ?? ''}
         onClose={() => setError(null)}
       />
-      </SafeAreaView>
-    </ImageBackground>
+    </SafeAreaView>
   );
 }
 
@@ -443,7 +438,6 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-    backgroundColor: design.page,
   },
   page: {
     flex: 1,

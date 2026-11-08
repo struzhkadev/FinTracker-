@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   Animated,
-  ImageBackground,
   PanResponder,
   Pressable,
   ScrollView,
@@ -62,7 +61,6 @@ import { useAuthStore } from '@/store/auth-store';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-import pageGradient from '../../../assets/ui/page-gradient.png';
 
 /** Сколько месяцев истории держим для графика: окно показывает четыре, остальное листается. */
 const HISTORY_MONTHS = 12;
@@ -430,9 +428,7 @@ export default function AnalyticsScreen() {
           });
 
   return (
-    // stretch: узкая картинка градиента иначе показывается только верхней полоской.
-    <ImageBackground source={pageGradient} style={styles.safeArea} resizeMode="stretch">
-      <SafeAreaView style={styles.flex} edges={['top']}>
+    <SafeAreaView style={styles.flex} edges={['top']}>
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Text style={styles.title}>{t('tabs.analytics')}</Text>
 
@@ -681,15 +677,13 @@ export default function AnalyticsScreen() {
           message={shareError ?? ''}
           onClose={() => setShareError(null)}
         />
-      </SafeAreaView>
-    </ImageBackground>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: design.page,
   },
   flex: {
     flex: 1,

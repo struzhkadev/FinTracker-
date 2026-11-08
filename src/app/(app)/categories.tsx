@@ -1,11 +1,12 @@
+import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BackButton } from '@/components/back-button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MessageDialog } from '@/components/message-dialog';
-import { EmptyState } from '@/components/empty-state';
 import { CategorySheet, type CategoryInput } from '@/features/categories/components/category-sheet';
 import {
   createCategory,
@@ -13,44 +14,34 @@ import {
   subscribeToCategories,
   updateCategory,
 } from '@/features/finance/collections';
-import { DEFAULT_CATEGORIES, type Category, type CategoryKind } from '@/features/finance/model';
-import { INCOME_CATEGORIES } from '@/features/incomes/types';
-import { presetLabel, useTranslation, type TranslationKey } from '@/i18n';
+import type { Category, CategoryKind } from '@/features/finance/model';
+import { CATEGORY_LABELS, SUBSCRIPTION_CATEGORIES } from '@/features/subscriptions/logic';
+import { presetLabel, useTranslation } from '@/i18n';
 import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
-import { palette, radii, softShadow } from '@/theme/palette';
-
-const KINDS: {
-  value: CategoryKind;
-  labelKey: TranslationKey;
-  titleKey: TranslationKey;
-  emptyKey: TranslationKey;
-  addKey: TranslationKey;
-}[] = [
-  {
-    value: 'expense',
-    labelKey: 'categories.kind.expense',
-    titleKey: 'categories.section.expense',
-    emptyKey: 'categories.emptyExpense',
-    addKey: 'categories.addExpense',
-  },
-  {
-    value: 'income',
-    labelKey: 'categories.kind.income',
-    titleKey: 'categories.section.income',
-    emptyKey: 'categories.emptyIncome',
-    addKey: 'categories.addIncome',
-  },
-];
-
-type Suggested = { name: string; icon: string; presetKey: TranslationKey };
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 /**
- * Управление категориями: отдельно расходные, отдельно источники дохода.
+ * Вкладки экрана. «Подписки» — не вид категории в документе, а справочник:
+ * категории подписок заданы приложением (развлечения, софт, здоровье, другое),
+ * поэтому в этой вкладке список только для чтения — без правки и удаления.
+ */
+type Tab = CategoryKind | 'subscriptions';
+
+const TABS: { value: Tab; labelKey: 'categories.kind.expense' | 'categories.kind.income' | 'categories.tab.subscriptions' }[] = [
+  { value: 'income', labelKey: 'categories.kind.income' },
+  { value: 'expense', labelKey: 'categories.kind.expense' },
+  { value: 'subscriptions', labelKey: 'categories.tab.subscriptions' },
+];
+
+/**
+ * Экран «Настройка категорий» по макету: возврат, заголовок, вкладки и одна
+ * карточка со списком.
  *
- * Оба списка — одна коллекция `users/{uid}/categories` с пометкой вида, поэтому
- * правила Firestore описываются один раз. Наборы из онбординга и из кода — лишь
- * стартовая подсказка: дальше пользователь ведёт списки сам.
+ * Оба списка — одна коллекция `users/{uid}/categories` с пометкой вида. Строку
+ * можно нажать и отредактировать (там же задаётся лимит месяца), «−» удаляет
+ * категорию с подтверждением, «Добавить новую» открывает форму.
  *
  * Удаление и переименование безопасны: и расход, и доход хранят название
  * категории у себя, поэтому история записей не меняется задним числом.
@@ -61,7 +52,7 @@ export default function CategoriesScreen() {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [categories, setCategories] = useState<Category[]>([]);
-  const [kind, setKind] = useState<CategoryKind>('expense');
+  const [tab, setTab] = useState<Tab>('expense');
   /** null — открыта форма новой категории. */
   const [editing, setEditing] = useState<Category | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
@@ -71,33 +62,12 @@ export default function CategoriesScreen() {
     return subscribeToCategories(uid, setCategories);
   }, [uid]);
 
-  const active = KINDS.find((item) => item.value === kind) ?? KINDS[0];
+  const isSubscriptionTab = tab === 'subscriptions';
+
   const visible = useMemo(
-    () => categories.filter((item) => item.kind === kind),
-    [categories, kind],
+    () => (isSubscriptionTab ? [] : categories.filter((item) => item.kind === tab)),
+    [categories, tab, isSubscriptionTab],
   );
-
-  // Предлагаем только то, чего у пользователя ещё нет в этом списке.
-  const suggested = useMemo<Suggested[]>(() => {
-    const defaults: Suggested[] =
-      kind === 'income'
-        ? INCOME_CATEGORIES.map((item) => ({
-            name: item.name,
-            icon: item.icon,
-            // В записи дохода ключ источника хранится как `income.salary`,
-            // поэтому у пресета категории он собрается так же.
-            presetKey: `income.${item.key}` as TranslationKey,
-          }))
-        : DEFAULT_CATEGORIES.map((item) => ({
-            name: item.name,
-            icon: item.icon,
-            presetKey: item.presetKey,
-          }));
-
-    return defaults.filter(
-      (item) => !categories.some((category) => category.kind === kind && category.name === item.name),
-    );
-  }, [categories, kind]);
 
   /** Ошибка сохранения — своим диалогом, а не системным окном. */
   const [error, setError] = useState<{ title: string; message: string } | null>(null);
@@ -107,16 +77,6 @@ export default function CategoriesScreen() {
   function reportFailure(cause: unknown, action: string) {
     const message = cause instanceof Error ? cause.message : String(cause);
     setError({ title: t('categories.failed', { action }), message });
-  }
-
-  function addSuggested(item: Suggested) {
-    if (!uid) return;
-
-    // Подтверждения сервера не ждём: офлайн запись уходит в локальную очередь,
-    // а категория появляется в списке сразу — по локальному кэшу.
-    void createCategory(uid, { ...item, isCustom: false, kind, limit: null }).catch(
-      (cause: unknown) => reportFailure(cause, t('categories.action.add')),
-    );
   }
 
   function closeSheet() {
@@ -141,7 +101,7 @@ export default function CategoriesScreen() {
   }
 
   function handleDelete() {
-    if (!uid || !editing) return;
+    if (!editing) return;
 
     setPendingDelete(editing);
   }
@@ -157,112 +117,113 @@ export default function CategoriesScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={styles.flex} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => goBackOrHome(router)}
-          style={styles.back}>
-          <Text style={styles.backText}>{t('common.back')}</Text>
-        </Pressable>
-        <Text style={styles.title}>{t('categories.title')}</Text>
-      </View>
-
-      <View style={styles.switcher}>
-        {KINDS.map((item) => {
-          const selected = item.value === kind;
-          return (
-            <Pressable
-              key={item.value}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              onPress={() => {
-                setKind(item.value);
-                closeSheet();
-              }}
-              style={[styles.switchChip, selected && styles.switchChipActive]}>
-              <Text style={[styles.switchLabel, selected && styles.switchLabelActive]}>
-                {t(item.labelKey)}
-              </Text>
-            </Pressable>
-          );
-        })}
+        <BackButton onPress={() => goBackOrHome(router)} label={t('common.backA11y')} />
+        <Text style={styles.title} numberOfLines={2}>
+          {t('profile.section.categories')}
+        </Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionTitle}>{t(active.titleKey)}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}>
+          {TABS.map((item) => {
+            const selected = item.value === tab;
 
-        {visible.length > 0 ? (
-          <View style={styles.card}>
-            {visible.map((category, index) => {
-              const label = presetLabel(category.presetKey, category.name, t);
+            return (
+              <Pressable
+                key={item.value}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  setTab(item.value);
+                  closeSheet();
+                }}
+                style={({ pressed }) => [
+                  styles.chip,
+                  selected && styles.chipActive,
+                  pressed && styles.pressed,
+                ]}>
+                <Text style={[styles.chipLabel, selected && styles.chipLabelActive]}>
+                  {t(item.labelKey)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
-              return (
-              <View key={category.id}>
-                {index > 0 ? <View style={styles.divider} /> : null}
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('categories.editA11y', { name: label })}
-                  onPress={() => {
-                    setEditing(category);
-                    setIsSheetOpen(true);
-                  }}
-                  style={styles.row}>
-                  <Text style={styles.rowIcon}>{category.icon}</Text>
-                  <Text style={styles.rowLabel} numberOfLines={1}>
-                    {label}
-                  </Text>
-                  <Text style={styles.chevron}>›</Text>
-                </Pressable>
-              </View>
-              );
-            })}
-          </View>
-        ) : (
-          <EmptyState title={t(active.emptyKey)} />
-        )}
-
-        {suggested.length > 0 ? (
-          <View style={styles.group}>
-            <Text style={styles.groupTitle}>{t('categories.suggested')}</Text>
-            <View style={styles.chips}>
-              {suggested.map((item) => {
-                const label = presetLabel(item.presetKey, item.name, t);
+        <View style={styles.card}>
+          {isSubscriptionTab
+            ? SUBSCRIPTION_CATEGORIES.map((value, index) => (
+                <View key={value}>
+                  {index > 0 ? <View style={styles.divider} /> : null}
+                  <View style={styles.row}>
+                    <Text style={styles.rowLabel} numberOfLines={1}>
+                      {t(CATEGORY_LABELS[value])}
+                    </Text>
+                  </View>
+                </View>
+              ))
+            : visible.map((category, index) => {
+                const label = presetLabel(category.presetKey, category.name, t);
 
                 return (
-                  <Pressable
-                    key={item.name}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('categories.addSuggestedA11y', { name: label })}
-                    onPress={() => addSuggested(item)}
-                    style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}>
-                    <Text style={styles.chipText}>
-                      {item.icon} {label}
-                    </Text>
-                    <Text style={styles.chipPlus}>+</Text>
-                  </Pressable>
+                  <View key={category.id}>
+                    {index > 0 ? <View style={styles.divider} /> : null}
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('categories.editA11y', { name: label })}
+                      onPress={() => {
+                        setEditing(category);
+                        setIsSheetOpen(true);
+                      }}
+                      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                      <Text style={styles.rowLabel} numberOfLines={1}>
+                        {label}
+                      </Text>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('categories.deleteA11y', { name: label })}
+                        onPress={() => setPendingDelete(category)}
+                        hitSlop={10}
+                        style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+                        <Feather name="minus" size={20} color={design.ink} />
+                      </Pressable>
+                    </Pressable>
+                  </View>
                 );
               })}
-            </View>
-          </View>
-        ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            setEditing(null);
-            setIsSheetOpen(true);
-          }}
-          style={({ pressed }) => [styles.addButton, pressed && styles.addButtonPressed]}>
-          <Text style={styles.addLabel}>{t(active.addKey)}</Text>
-        </Pressable>
+          {/* В справочнике подписок добавлять нечего — категории заданы приложением. */}
+          {isSubscriptionTab ? null : (
+            <>
+              {visible.length > 0 ? <View style={styles.divider} /> : null}
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('categories.addNew')}
+                onPress={() => {
+                  setEditing(null);
+                  setIsSheetOpen(true);
+                }}
+                style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                <Text style={styles.addLabel}>{t('categories.addNew')}</Text>
+                <Feather name="plus" size={20} color={design.ink} />
+              </Pressable>
+            </>
+          )}
+        </View>
       </ScrollView>
 
       {isSheetOpen ? (
         <CategorySheet
           category={editing}
-          kind={kind}
+          kind={tab === 'income' ? 'income' : 'expense'}
           onClose={closeSheet}
           onSubmit={handleSubmit}
           onDelete={handleDelete}
@@ -299,146 +260,98 @@ export default function CategoriesScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  flex: {
     flex: 1,
-    backgroundColor: palette.background,
   },
   header: {
-    gap: 4,
-    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 18,
     paddingTop: 8,
-  },
-  back: {
-    alignSelf: 'flex-start',
-    paddingVertical: 4,
-  },
-  backText: {
-    color: palette.accent,
-    fontSize: 15,
-    fontWeight: '600',
+    paddingBottom: 16,
   },
   title: {
-    color: palette.text,
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  switcher: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-  },
-  switchChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: radii.chip,
-    backgroundColor: palette.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
-  },
-  switchChipActive: {
-    backgroundColor: palette.accent,
-    borderColor: palette.accent,
-  },
-  switchLabel: {
-    color: palette.textMuted,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  switchLabelActive: {
-    color: palette.card,
+    flex: 1,
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 28,
+    letterSpacing: -0.5,
+    textAlign: 'center',
   },
   content: {
+    paddingHorizontal: 18,
+    paddingBottom: 16,
     gap: 16,
-    padding: 16,
-    paddingBottom: 32,
   },
-  sectionTitle: {
-    color: palette.text,
-    fontSize: 17,
-    fontWeight: '600',
+  chips: {
+    gap: 8,
+  },
+  chip: {
+    height: 38,
+    paddingHorizontal: 18,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: design.surface,
+    shadowColor: design.card,
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  chipActive: {
+    shadowOpacity: 0.16,
+  },
+  chipLabel: {
+    color: '#6A80B0',
+    fontFamily: fonts.semibold,
+    fontSize: 13.5,
+  },
+  chipLabelActive: {
+    color: design.card,
+    fontFamily: fonts.bold,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   card: {
-    borderRadius: radii.card,
-    backgroundColor: palette.card,
+    borderRadius: 16,
+    backgroundColor: design.surface,
     overflow: 'hidden',
-    ...softShadow,
+    shadowColor: design.card,
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 56,
-    backgroundColor: palette.border,
+    backgroundColor: design.border,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 14,
+    minHeight: 42,
     paddingHorizontal: 16,
-  },
-  rowIcon: {
-    fontSize: 20,
+    paddingVertical: 11,
   },
   rowLabel: {
     flex: 1,
-    color: palette.text,
-    fontSize: 15,
-  },
-  chevron: {
-    color: palette.textMuted,
-    fontSize: 20,
-    fontWeight: '600',
-  },
-  group: {
-    gap: 10,
-  },
-  groupTitle: {
-    color: palette.text,
-    fontSize: 17,
-    fontWeight: '600',
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: radii.chip,
-    backgroundColor: palette.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
-  },
-  chipPressed: {
-    opacity: 0.7,
-  },
-  chipText: {
-    color: palette.text,
-    fontSize: 14,
-  },
-  chipPlus: {
-    color: palette.accent,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  addButton: {
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: palette.accent,
-    ...softShadow,
-  },
-  addButtonPressed: {
-    opacity: 0.85,
+    color: '#1E3A6B',
+    fontFamily: fonts.semibold,
+    fontSize: 14.5,
   },
   addLabel: {
-    color: palette.card,
-    fontSize: 16,
-    fontWeight: '600',
+    flex: 1,
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 14.5,
+  },
+  action: {
+    width: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

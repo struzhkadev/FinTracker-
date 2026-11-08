@@ -1,7 +1,8 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
 
+import { palette, tileShadow } from '@/theme/palette';
+
 import { findCatalogService } from '../service-catalog';
-import { radii } from '../palette';
 import type { Subscription } from '../types';
 
 type ServiceBadgeProps = {
@@ -10,14 +11,19 @@ type ServiceBadgeProps = {
 };
 
 /**
- * Плашка сервиса: цветной квадрат со скруглением и белый знак внутри.
+ * Плашка сервиса из макета: белый квадрат с мягкой тенью, внутри — цветной знак.
  *
- * Знак берётся из каталога по `serviceKey`. Если у сервиса иконки нет
- * (подписка добавлена вручную), рисуем первую букву названия — так список
- * остаётся читаемым и не требует картинки для каждого сервиса.
+ * Раньше плашка была залита цветом сервиса, а знак лежал белым. В макете
+ * наоборот: фон всегда белый (он же цвет карточки, поэтому плашка читается
+ * только тенью), а цвет несёт сам знак. Цвет знака берётся из каталога
+ * (`mark`): Spotify — зелёный диск с белыми волнами, ChatGPT — чёрный контур.
+ *
+ * Для подписки, добавленной вручную, знака нет — рисуем первую букву названия
+ * цветом её плашки: список остаётся читаемым без картинки на каждый сервис.
  */
-export function ServiceBadge({ subscription, size = 54 }: ServiceBadgeProps) {
+export function ServiceBadge({ subscription, size = 52 }: ServiceBadgeProps) {
   const service = findCatalogService(subscription.serviceKey);
+  const logo = Math.round(size * 0.64);
 
   return (
     <View
@@ -26,18 +32,40 @@ export function ServiceBadge({ subscription, size = 54 }: ServiceBadgeProps) {
         {
           width: size,
           height: size,
-          borderRadius: Math.round(size * 0.3),
-          backgroundColor: subscription.color,
+          borderRadius: Math.round(size * 0.27),
         },
       ]}>
       {service?.glyph ? (
-        <Image
-          source={service.glyph}
-          resizeMode="contain"
-          style={{ width: size * 0.56, height: size * 0.56 }}
-        />
+        service.mark.disc ? (
+          <View
+            style={{
+              width: logo,
+              height: logo,
+              borderRadius: logo / 2,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: service.mark.disc,
+            }}>
+            <Image
+              source={service.glyph}
+              resizeMode="contain"
+              style={{ width: logo * 0.62, height: logo * 0.62 }}
+            />
+          </View>
+        ) : (
+          <Image
+            source={service.glyph}
+            resizeMode="contain"
+            tintColor={service.mark.tint}
+            style={{ width: logo, height: logo }}
+          />
+        )
       ) : (
-        <Text style={[styles.letter, { fontSize: Math.round(size * 0.4) }]}>
+        <Text
+          style={[
+            styles.letter,
+            { fontSize: Math.round(size * 0.4), color: subscription.color || palette.navy },
+          ]}>
           {subscription.badge}
         </Text>
       )}
@@ -49,10 +77,10 @@ const styles = StyleSheet.create({
   badge: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.icon,
+    backgroundColor: palette.tile,
+    ...tileShadow,
   },
   letter: {
-    color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '800',
   },
 });

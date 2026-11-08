@@ -1,28 +1,31 @@
 import { usePathname, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabIcon, type TabIconName } from '@/components/tab-icons';
 import { useTranslation, type TranslationKey } from '@/i18n';
-import { palette, softShadow } from '@/theme/palette';
+import { palette, radii, softShadow, tileShadow } from '@/theme/palette';
 
-/** Высота плашки навигации. Она стоит в потоке, поэтому экраны под неё ничего не прячут. */
-const BAR_HEIGHT = 70;
-const BAR_MARGIN = 16;
-const CIRCLE = 76;
-const SLOTS_PADDING = 6;
+/**
+ * Плитка вкладки: квадрат со скруглением, как на макете. Отступы плашки
+ * подобраны так, чтобы белые плитки стояли ровно по центру панели.
+ */
+const TILE = 48;
+const TRAY_PADDING = 18;
+const TRAY_PADDING_H = 24;
+/** Зона нажатия больше плитки: по ней удобнее попадать пальцем. */
+const TOUCH = 56;
 
 type TabDefinition = {
   key: string;
-  /** Ключ перевода: панель перерисовывается при смене языка. */
+  /** Ключ перевода: подпись нужна только для скринридера. */
   labelKey: TranslationKey;
   icon: TabIconName;
   /** Маршрут вкладки. null — вкладка ещё не готова и не нажимается. */
   href: '/' | '/balance' | '/analytics' | '/subscriptions' | '/profile' | null;
   /**
    * Второстепенные экраны, которые открываются «из» этой вкладки: на них панель
-   * подсвечивает её, а не Главную. Без этого круг уезжал на середину.
+   * подсвечивает её, а не Главную.
    */
   owns?: readonly string[];
 };
@@ -49,7 +52,7 @@ const TABS: readonly TabDefinition[] = [
     labelKey: 'tabs.profile',
     icon: 'profile',
     href: '/profile',
-    owns: ['/categories'],
+    owns: ['/categories', '/notifications'],
   },
 ];
 
@@ -58,23 +61,19 @@ const DEFAULT_ACTIVE = 2;
 /**
  * Нижняя навигация.
  *
- * Активная вкладка — единственное выделение на панели: синий круг с белой
- * иконкой и подписью. Круг один на всю панель и переезжает пружиной к нужной
- * вкладке, поэтому переключение выглядит как движение, а не как смена цвета
- * у двух элементов.
+ * Плашка лежит поверх градиента страницы (`(app)/_layout`) и скруглена сверху:
+ * в углах видно продолжение страницы, а не отдельная подложка. Вкладка — белая
+ * плитка; активная отличается цветом иконки и поднятой тенью — в макете все
+ * плитки белые, поэтому заливкой её не выделяют.
  *
- * Круг нарисован поверх слотов и сам несёт иконку с подписью активной вкладки.
- * Слот активной вкладки в это время прозрачный — так содержимое не двоится и
- * не «мигает» в момент смены вкладки.
+ * Панель стоит в потоке (её высоту занимает контейнер экранов), поэтому
+ * списки под неё не прокручиваются.
  */
 export function AppTabBar() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-
-  const [barWidth, setBarWidth] = useState(0);
-  const [translateX] = useState(() => new Animated.Value(0));
 
   // Активная вкладка — та, чей маршрут открыт. Второстепенные экраны (цели,
   // формы, категории) принадлежат своей вкладке и подсвечивают её.
@@ -84,32 +83,6 @@ export function AppTabBar() {
       (tab.owns?.some((route) => pathname === route || pathname.startsWith(`${route}/`)) ?? false),
   );
   const activeIndex = foundIndex === -1 ? DEFAULT_ACTIVE : foundIndex;
-  const activeTab = TABS[activeIndex];
-  const slotWidth = barWidth > 0 ? (barWidth - SLOTS_PADDING * 2) / TABS.length : 0;
-  const targetX = SLOTS_PADDING + activeIndex * slotWidth + (slotWidth - CIRCLE) / 2;
-
-  useEffect(() => {
-    if (!barWidth) return;
-    Animated.spring(translateX, {
-      toValue: targetX,
-      useNativeDriver: true,
-      speed: 14,
-      bounciness: 6,
-    }).start();
-  }, [barWidth, targetX, translateX]);
-
-  function handleLayout(event: LayoutChangeEvent) {
-    const width = event.nativeEvent.layout.width;
-    const isFirstMeasure = barWidth === 0;
-    setBarWidth(width);
-
-    // На первом измерении ставим круг сразу на место: иначе он «приедет»
-    // из левого края при открытии экрана.
-    if (isFirstMeasure) {
-      const slot = (width - SLOTS_PADDING * 2) / TABS.length;
-      translateX.setValue(SLOTS_PADDING + activeIndex * slot + (slot - CIRCLE) / 2);
-    }
-  }
 
   function openTab(tab: TabDefinition) {
     if (!tab.href) return;
@@ -117,105 +90,70 @@ export function AppTabBar() {
   }
 
   return (
-    <View style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-      <View style={styles.bar} onLayout={handleLayout}>
-        <View style={styles.slots}>
-          {TABS.map((tab, index) => {
-            const isActive = index === activeIndex;
-            const isDisabled = tab.href === null;
+    <View style={[styles.tray, { paddingBottom: Math.max(insets.bottom, TRAY_PADDING) }]}>
+      {TABS.map((tab, index) => {
+        const isActive = index === activeIndex;
+        const isDisabled = tab.href === null;
 
-            return (
-              <Pressable
-                key={tab.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isActive, disabled: isDisabled }}
-                disabled={isDisabled}
-                onPress={() => openTab(tab)}
-                style={styles.slot}>
-                {/* Содержимое активной вкладки рисует круг, поэтому здесь оно скрыто. */}
-                <View style={[styles.slotContent, isActive && styles.hidden]}>
-                  <TabIcon name={tab.icon} size={21} color={isDisabled ? palette.border : palette.textMuted} />
-                  <Text style={[styles.label, isDisabled && styles.labelDisabled]}>
-                    {t(tab.labelKey)}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {barWidth > 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.circle, { transform: [{ translateX }] }]}>
-            <TabIcon name={activeTab.icon} size={22} color="#FFFFFF" />
-            <Text style={styles.circleLabel}>{t(activeTab.labelKey)}</Text>
-          </Animated.View>
-        ) : null}
-      </View>
+        return (
+          <Pressable
+            key={tab.key}
+            accessibilityRole="tab"
+            accessibilityLabel={t(tab.labelKey)}
+            accessibilityState={{ selected: isActive, disabled: isDisabled }}
+            disabled={isDisabled}
+            onPress={() => openTab(tab)}
+            style={({ pressed }) => [styles.slot, pressed && styles.pressed]}>
+            <View style={[styles.tile, isActive && styles.tileActive]}>
+              <TabIcon
+                name={tab.icon}
+                size={26}
+                color={isActive ? palette.navy : palette.navyMuted}
+              />
+            </View>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    paddingHorizontal: BAR_MARGIN,
-    paddingTop: 6,
-  },
-  bar: {
-    height: BAR_HEIGHT,
-    borderRadius: 24,
-    backgroundColor: palette.card,
-    ...softShadow,
-  },
-  slots: {
-    flex: 1,
+  /**
+   * Плашка панели со скруглением верхних углов, как в макете.
+   *
+   * Под ней лежит градиент страницы из `(app)/_layout`, поэтому в скруглённых
+   * углах видно его продолжение, а не белое пятно.
+   */
+  tray: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SLOTS_PADDING,
+    justifyContent: 'space-between',
+    paddingTop: TRAY_PADDING,
+    paddingHorizontal: TRAY_PADDING_H,
+    backgroundColor: palette.tray,
+    borderTopLeftRadius: radii.tray,
+    borderTopRightRadius: radii.tray,
   },
   slot: {
-    flex: 1,
-    height: '100%',
+    width: TOUCH,
+    height: TOUCH,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  slotContent: {
-    alignItems: 'center',
-    gap: 3,
-    opacity: 1,
+  pressed: {
+    opacity: 0.65,
   },
-  hidden: {
-    opacity: 0,
-  },
-  label: {
-    color: palette.textMuted,
-    fontSize: 10,
-    fontWeight: '500',
-  },
-  labelDisabled: {
-    color: palette.border,
-  },
-  circle: {
-    position: 'absolute',
-    top: (BAR_HEIGHT - CIRCLE) / 2,
-    left: 0,
-    width: CIRCLE,
-    height: CIRCLE,
-    borderRadius: CIRCLE / 2,
+  tile: {
+    width: TILE,
+    height: TILE,
+    borderRadius: radii.tile,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-    backgroundColor: palette.accent,
-    shadowColor: palette.accent,
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    backgroundColor: palette.tile,
+    ...softShadow,
   },
-  circleLabel: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '600',
+  tileActive: {
+    ...tileShadow,
   },
 });

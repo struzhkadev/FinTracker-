@@ -11,30 +11,26 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuthStore } from '@/store/auth-store';
-import { formatDayAndMonth, formatDays, formatFullDate } from '@/lib/format';
+import { formatFullDate } from '@/lib/format';
+import { palette, radii, softShadow } from '@/theme/palette';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { ActionDialog } from '@/components/action-dialog';
 import { MessageDialog } from '@/components/message-dialog';
 import { AddSubscriptionSheet } from '@/features/subscriptions/components/add-subscription-sheet';
 import { CategoryFilterRow } from '@/features/subscriptions/components/category-filter';
 import { DetailsSheet } from '@/features/subscriptions/components/details-sheet';
-import { ChevronLeftIcon, PlusIcon } from '@/features/subscriptions/components/icons';
+import { PlusIcon } from '@/features/subscriptions/components/icons';
 import { SubscriptionCard } from '@/features/subscriptions/components/subscription-card';
 import { SummaryCard } from '@/features/subscriptions/components/summary-card';
-import { TipCard } from '@/features/subscriptions/components/tip-card';
 import {
   DEFAULT_SORT,
-  buildTip,
   filterByCategory,
   isArchived,
   sortSubscriptions,
   summarize,
   type CategoryFilter,
-  type SortMode,
 } from '@/features/subscriptions/logic';
 import { useTranslation } from '@/i18n';
-import { palette, radii, softShadow } from '@/features/subscriptions/palette';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToUserProfile } from '@/features/user/user-document';
@@ -53,19 +49,23 @@ import type {
   SubscriptionNote,
 } from '@/features/subscriptions/types';
 
-/** Сколько дней добавляем к дате списания в быстрых вариантах. */
-const DATE_SHIFT_OPTIONS = [3, 7] as const;
+/**
+ * Горизонтальные поля экрана. Значение нужно и в стилях, и в строке чипсов:
+ * та выходит за поля, чтобы последний чипс уходил за край экрана, как в макете.
+ */
+const CONTENT_PADDING = 20;
 
 /**
- * Экран «Подписки».
+ * Экран «Подписки» по макету: градиентный фон, крупный заголовок, синяя сводка,
+ * чипсы категорий и список карточек.
  *
  * Данные живут в Firestore: `users/{uid}/subscriptions/{id}`. Экран только
  * читает их через подписку и передаёт изменения в repository.ts — поэтому
  * список переживает и перезапуск приложения, и выход на главный экран.
  */
 export default function SubscriptionsScreen() {
-  const router = useRouter();
   const { t, language } = useTranslation();
+  const router = useRouter();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [items, setItems] = useState<Subscription[]>([]);
@@ -80,7 +80,6 @@ export default function SubscriptionsScreen() {
   const [loadedUid, setLoadedUid] = useState<string | null>(null);
 
   const [category, setCategory] = useState<CategoryFilter>('all');
-  const [sort, setSort] = useState<SortMode>(DEFAULT_SORT);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Подписка, отмену которой подтверждаем. */
   const [pendingCancel, setPendingCancel] = useState<Subscription | null>(null);
@@ -88,7 +87,7 @@ export default function SubscriptionsScreen() {
   // монтировалась заново на каждое открытие и не «запоминала» прошлый ввод.
   const [addSession, setAddSession] = useState(0);
 
-  // «Сейчас» обновляем вместе с данными: подписи вида «Осталось 12 дней» должны
+  // «Сейчас» обновляем вместе с данными: подписи вида «через 12 дней» должны
   // считаться от текущей даты, но не пересчитываться на каждом рендере.
   const [now, setNow] = useState(() => new Date());
 
@@ -153,26 +152,17 @@ export default function SubscriptionsScreen() {
     const active = items.filter((item) => !isArchived(item, now));
     const scoped = category === 'archive' ? inArchive : filterByCategory(active, category);
 
-    return sortSubscriptions(scoped, sort);
-  }, [items, category, sort, now]);
-
-  const tip = useMemo(
-    () => buildTip(items, now, currency, language),
-    [items, now, currency, language],
-  );
+    return sortSubscriptions(scoped, DEFAULT_SORT);
+  }, [items, category, now]);
 
   // Выбранную подписку ищем в items, а не храним копию: после отмены или паузы
   // окно деталей должно показывать уже новое состояние.
   const selected = items.find((item) => item.id === selectedId) ?? null;
 
-  const appearKey = `${category}:${sort}`;
+  const appearKey = category;
 
   /** Ошибка сохранения — своим диалогом, а не системным окном. */
   const [error, setError] = useState<{ title: string; message: string } | null>(null);
-  /** Подписка, дату которой переносим. */
-  const [pendingShift, setPendingShift] = useState<Subscription | null>(null);
-  /** Справка «как считается совет». */
-  const [isTipInfoOpen, setIsTipInfoOpen] = useState(false);
 
   function reportFailure(cause: unknown, action: string) {
     const message = cause instanceof Error ? cause.message : String(cause);
@@ -194,145 +184,101 @@ export default function SubscriptionsScreen() {
     setPendingCancel(subscription);
   }
 
-  function promptChangeDate(subscription: Subscription) {
-    setPendingShift(subscription);
-  }
-
-  function shiftDate(subscription: Subscription, days: number) {
-    const nextPaymentAt = new Date(subscription.nextPaymentAt);
-    nextPaymentAt.setDate(nextPaymentAt.getDate() + days);
-    const endsAt = new Date(subscription.endsAt);
-    endsAt.setDate(endsAt.getDate() + days);
-    setPendingShift(null);
-    void patch(subscription.id, { nextPaymentAt, endsAt }, t('subscriptions.action.changeDate'));
-  }
-
   const isAdding = addSession > 0;
 
   function openAddSheet() {
     setAddSession((value) => value + 1);
   }
 
-  function goBack() {
-    // Экран можно открыть и по прямой ссылке — тогда возвращаться некуда.
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
-  }
-
-  function showTipDetails() {
-    setIsTipInfoOpen(true);
-  }
-
   const hasItems = items.length > 0;
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <FlatList
-        data={visible}
-        keyExtractor={(item) => item.id}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-        // Ключ анимации: при смене фильтра или сортировки карточки появляются заново.
-        extraData={appearKey}
-        ListHeaderComponent={
-          <View style={styles.headerBlock}>
-            <View style={styles.titleBlock}>
-              <View style={styles.headerRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('common.backA11y')}
-                  onPress={goBack}
-                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-                  <ChevronLeftIcon size={30} color={palette.text} />
-                </Pressable>
-
+    <>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <FlatList
+          data={visible}
+          keyExtractor={(item) => item.id}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+          // Ключ анимации: при смене фильтра карточки появляются заново.
+          extraData={appearKey}
+          ListHeaderComponent={
+            <View style={styles.headerBlock}>
+              <View style={styles.titleRow}>
                 <Text style={styles.title}>{t('tabs.subscriptions')}</Text>
 
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('subscriptions.add')}
                   onPress={openAddSheet}
-                  style={({ pressed }) => [
-                    styles.iconButton,
-                    styles.addButton,
-                    pressed && styles.pressed,
-                  ]}>
-                  <PlusIcon size={26} color={palette.accent} />
+                  style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}>
+                  <PlusIcon size={22} color={palette.navy} />
                 </Pressable>
               </View>
-            </View>
 
-            <SummaryCard
-              activeCount={summary.activeCount}
-              monthlyTotal={summary.monthlyTotal}
-              currency={currency}
-            />
-
-            {/* Фильтры и сортировка нужны только когда есть что фильтровать. */}
-            {hasItems ? (
-              <CategoryFilterRow
-                category={category}
-                onCategoryChange={setCategory}
-                sort={sort}
-                onSortChange={setSort}
+              <SummaryCard
+                activeCount={summary.activeCount}
+                monthlyTotal={summary.monthlyTotal}
+                currency={currency}
               />
-            ) : null}
-          </View>
-        }
-        renderItem={({ item, index }) => (
-          <SubscriptionCard
-            subscription={item}
-            now={now}
-            currency={currency}
-            appearKey={appearKey}
-            index={index}
-            onPress={(subscription) => setSelectedId(subscription.id)}
-            onCancel={handleCancel}
-            onChangeDate={promptChangeDate}
-          />
-        )}
-        ListEmptyComponent={
-          isLoading ? (
-            <View style={styles.stateBlock}>
-              <ActivityIndicator color={palette.accent} />
-              <Text style={styles.stateText}>{t('subscriptions.loading')}</Text>
+
+              {/* Фильтры нужны только когда есть что фильтровать. */}
+              {hasItems ? (
+                <CategoryFilterRow
+                  category={category}
+                  onCategoryChange={setCategory}
+                  inset={CONTENT_PADDING}
+                />
+              ) : null}
             </View>
-          ) : loadError ? (
-            <View style={styles.stateBlock}>
-              <Text style={styles.stateTitle}>{t('subscriptions.loadError')}</Text>
-              <Text style={styles.stateText}>{loadError}</Text>
-            </View>
-          ) : category === 'archive' ? (
-            <View style={styles.stateBlock}>
-              <Text style={styles.stateTitle}>{t('subscriptions.archiveEmptyTitle')}</Text>
-              <Text style={styles.stateText}>{t('subscriptions.archiveEmptyText')}</Text>
-            </View>
-          ) : category === 'all' ? (
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>{t('subscriptions.emptyTitle')}</Text>
-              <Text style={styles.emptyText}>{t('subscriptions.emptyText')}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={openAddSheet}
-                style={({ pressed }) => [styles.emptyButton, pressed && styles.pressed]}>
-                <Text style={styles.emptyButtonLabel}>{t('subscriptions.add')}</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>{t('subscriptions.filterEmptyTitle')}</Text>
-              <Text style={styles.emptyText}>{t('subscriptions.filterEmptyText')}</Text>
-            </View>
-          )
-        }
-        ListFooterComponent={
-          visible.length > 0 ? (
-            <View style={styles.footer}>
-              <TipCard text={tip} onLearnMore={showTipDetails} />
-            </View>
-          ) : null
-        }
-      />
+          }
+          renderItem={({ item, index }) => (
+            <SubscriptionCard
+              subscription={item}
+              now={now}
+              currency={currency}
+              appearKey={appearKey}
+              index={index}
+              onPress={(subscription) => router.push({ pathname: '/subscription-profile', params: { id: subscription.id } })}
+              onCancel={handleCancel}
+            />
+          )}
+          ListEmptyComponent={
+            isLoading ? (
+              <View style={styles.stateBlock}>
+                <ActivityIndicator color={palette.navy} />
+                <Text style={styles.stateText}>{t('subscriptions.loading')}</Text>
+              </View>
+            ) : loadError ? (
+              <View style={styles.stateBlock}>
+                <Text style={styles.stateTitle}>{t('subscriptions.loadError')}</Text>
+                <Text style={styles.stateText}>{loadError}</Text>
+              </View>
+            ) : category === 'archive' ? (
+              <View style={styles.stateBlock}>
+                <Text style={styles.stateTitle}>{t('subscriptions.archiveEmptyTitle')}</Text>
+                <Text style={styles.stateText}>{t('subscriptions.archiveEmptyText')}</Text>
+              </View>
+            ) : category === 'all' ? (
+              <View style={styles.empty}>
+                <Text style={styles.emptyTitle}>{t('subscriptions.emptyTitle')}</Text>
+                <Text style={styles.emptyText}>{t('subscriptions.emptyText')}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={openAddSheet}
+                  style={({ pressed }) => [styles.emptyButton, pressed && styles.pressed]}>
+                  <Text style={styles.emptyButtonLabel}>{t('subscriptions.add')}</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.empty}>
+                <Text style={styles.emptyTitle}>{t('subscriptions.filterEmptyTitle')}</Text>
+                <Text style={styles.emptyText}>{t('subscriptions.filterEmptyText')}</Text>
+              </View>
+            )
+          }
+        />
+      </SafeAreaView>
 
       <DetailsSheet
         subscription={selected}
@@ -404,34 +350,6 @@ export default function SubscriptionsScreen() {
         onCancel={() => setPendingCancel(null)}
       />
 
-      <ActionDialog
-        visible={pendingShift !== null}
-        title={t('subscriptions.changeDateTitle')}
-        message={
-          pendingShift
-            ? t('subscriptions.changeDateText', {
-                name: pendingShift.name,
-                date: formatDayAndMonth(pendingShift.nextPaymentAt, language),
-              })
-            : ''
-        }
-        actions={DATE_SHIFT_OPTIONS.map((days) => ({
-          key: `shift_${days}`,
-          label: t('subscriptions.shiftDays', { days: formatDays(days, language) }),
-          onPress: () => {
-            if (pendingShift) shiftDate(pendingShift, days);
-          },
-        }))}
-        onClose={() => setPendingShift(null)}
-      />
-
-      <MessageDialog
-        visible={isTipInfoOpen}
-        title={t('subscriptions.tipHowTitle')}
-        message={t('subscriptions.tipHowText')}
-        onClose={() => setIsTipInfoOpen(false)}
-      />
-
       <MessageDialog
         visible={error !== null}
         title={error?.title ?? ''}
@@ -455,58 +373,49 @@ export default function SubscriptionsScreen() {
           }}
         />
       ) : null}
-    </SafeAreaView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
+  safeArea: {
     flex: 1,
-    backgroundColor: palette.background,
   },
   content: {
-    paddingHorizontal: 20,
-    paddingBottom: 28,
+    paddingHorizontal: CONTENT_PADDING,
+    paddingBottom: 24,
   },
   headerBlock: {
-    gap: 16,
-    paddingTop: 8,
-    paddingBottom: 18,
+    gap: 22,
+    paddingTop: 6,
+    paddingBottom: 20,
   },
-  titleBlock: {
-    gap: 6,
-  },
-  headerRow: {
+  titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingTop: 10,
   },
-  iconButton: {
-    width: 40,
-    height: 40,
+  title: {
+    flexShrink: 1,
+    color: palette.ink,
+    fontSize: 36,
+    lineHeight: 42,
+    fontWeight: '800',
+    letterSpacing: -1,
+  },
+  addButton: {
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.button,
-  },
-  addButton: {
     backgroundColor: palette.card,
     ...softShadow,
   },
   pressed: {
     opacity: 0.6,
-  },
-  title: {
-    flex: 1,
-    textAlign: 'center',
-    color: palette.text,
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  subtitle: {
-    textAlign: 'center',
-    color: palette.textMuted,
-    fontSize: 13,
-    lineHeight: 18,
   },
   stateBlock: {
     alignItems: 'center',
@@ -515,40 +424,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   stateTitle: {
-    color: palette.text,
+    color: palette.ink,
     fontSize: 15,
     fontWeight: '600',
   },
   stateText: {
-    color: palette.textMuted,
+    color: palette.inkMuted,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 18,
-  },
-  stateHint: {
-    marginTop: 4,
-    color: palette.accent,
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 17,
   },
   empty: {
     alignItems: 'center',
     gap: 6,
     paddingVertical: 28,
     paddingHorizontal: 18,
-    borderRadius: radii.card,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: palette.border,
   },
   emptyTitle: {
-    color: palette.text,
+    color: palette.ink,
     fontSize: 16,
     fontWeight: '700',
   },
   emptyText: {
-    color: palette.textMuted,
+    color: palette.inkMuted,
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
@@ -558,14 +456,11 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 22,
     borderRadius: radii.button,
-    backgroundColor: palette.accent,
+    backgroundColor: palette.navy,
   },
   emptyButtonLabel: {
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
-  },
-  footer: {
-    paddingTop: 6,
   },
 });

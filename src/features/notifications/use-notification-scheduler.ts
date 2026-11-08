@@ -20,6 +20,7 @@ import { useTranslation } from '@/i18n';
 
 import { planNotifications } from './plan';
 import { syncNotifications } from './service';
+import { filterByTopics, type NotificationTopics } from './topics';
 
 /** Пауза после последнего изменения: не пересобирать на каждую запись. */
 const DEBOUNCE_MS = 2000;
@@ -27,6 +28,8 @@ const DEBOUNCE_MS = 2000;
 export function useNotificationScheduler(
   uid: string | null,
   enabled: boolean,
+  /** Разделы, по которым человек согласился получать напоминания. */
+  topics: NotificationTopics,
   /** Начальный остаток из профиля: без него нельзя понять, ушли ли деньги в минус. */
   startingBalance: number | null,
   /** Валюта профиля: цели в других валютах не складываем с остатком. */
@@ -71,12 +74,13 @@ export function useNotificationScheduler(
         now: new Date(),
       });
 
-      void syncNotifications(planned);
+      void syncNotifications(filterByTopics(planned, topics));
     }, DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
   }, [
     enabled,
+    topics,
     expenses,
     incomes,
     subscriptions,

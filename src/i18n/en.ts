@@ -90,8 +90,8 @@ export const en: Record<TranslationKey, string> = {
   'profile.settings.about': 'About the app',
   'profile.settings.language': 'App language',
 
-  'profile.section.categories': 'Categories',
-  'profile.section.categoriesSubtitle': 'Expenses and income',
+  'profile.section.categories': 'Category settings',
+  'profile.section.categoriesSubtitle': 'Add or edit categories',
   'profile.section.currency': 'Currency',
   'profile.section.currencySubtitle': '{code} — {name}',
   'profile.section.currencyFallback': 'profile currency',
@@ -101,14 +101,14 @@ export const en: Record<TranslationKey, string> = {
     'Fill in the balance and income — we will compute free money.',
   'profile.moneyHintAction': 'Fill in',
 
-  'profile.notifications.title': 'Notifications',
+  'profile.notifications.title': 'Notification settings',
   'profile.notifications.subtitle': 'Money reminders',
   'profile.notifications.summary': 'Charges, limits, goals and recaps. At most once a day.',
   'profile.notifications.subscriptions': 'About subscriptions',
   'profile.notifications.analytics': 'About analytics',
   'profile.notifications.balance': 'About balance',
   'profile.notifications.goals': 'About goals',
-  'profile.notifications.all': 'All app notifications',
+  'profile.notifications.all': 'All in-app notifications',
   'profile.notifications.enable': 'Receive notifications',
   'profile.notifications.what':
     'Charges, limits, goals and a negative balance.',
@@ -134,7 +134,9 @@ export const en: Record<TranslationKey, string> = {
   'profile.signOut.hint': 'End the session and sign out',
   'profile.signOut.confirmTitle': 'Sign out?',
   'profile.signOut.confirmText': 'You will have to sign in again.',
-  'profile.signOut.confirmAction': 'Sign out',
+  'profile.signOut.question': 'Do you really want to sign out?',
+  'profile.signOut.confirmAction': 'Yes, sign out',
+  'profile.signOut.cancelAction': 'No, stay',
 
   // ── Sign in ──────────────────────────────────────────────────────────────
   'signIn.tagline': 'Subscriptions, expenses and goals — all in one place',
@@ -601,8 +603,8 @@ export const en: Record<TranslationKey, string> = {
   'home.addRecord': '+ Add expense or income',
   'home.addRecordA11y': 'Add an expense or income',
   'home.attention': 'Attention',
-  'home.upcoming': 'Upcoming charges',
-  'home.upcomingAll': 'All subscriptions →',
+  'home.upcoming': 'Upcoming payments',
+  'home.upcomingAll': 'All',
   'home.goals': 'Goals',
   'home.goalsNoDeadline': 'no deadline',
   'home.goalsLeft': ' · {days} left',
@@ -670,8 +672,8 @@ export const en: Record<TranslationKey, string> = {
     'Of the spending, {charged} are subscription charges. On schedule they cost {planned} per month.',
 
   // ── Subscriptions ────────────────────────────────────────────────────────
-  'subscriptions.activeCount': 'Active',
-  'subscriptions.monthlyTotal': 'Per month',
+  'subscriptions.activeCount': 'Active subscriptions',
+  'subscriptions.monthlyTotal': 'Total spent per month',
   // Bottom line of a subscription card; it is also shown on Home.
   'subscriptions.card.accessUntil': 'Access until {date}',
   'subscriptions.card.trialUntil': 'Trial until {date}',
@@ -714,8 +716,8 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.pausedSuffix': ' · Paused',
   'subscriptions.paused': 'Paused',
   'subscriptions.trial': 'Trial',
-  'subscriptions.perMonth': '/ mo',
-  'subscriptions.perYear': '/ yr',
+  'subscriptions.perMonth': '/month',
+  'subscriptions.perYear': '/year',
   'subscriptions.swipeCancel': 'Cancel',
 
   // Actions, errors and confirmations
@@ -802,6 +804,9 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.cost': 'Cost',
   'subscriptions.nextPayment': 'Next charge',
   'subscriptions.history': 'Payment history',
+  'subscriptions.all': 'All',
+  'subscriptions.paymentMethod': 'Payment method',
+  'subscriptions.manageSubscription': 'Manage subscription',
   'subscriptions.historyEmpty':
     'No payments yet.',
   'subscriptions.paidTotal': 'Total paid: {total}',
@@ -820,4 +825,69 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.deleteConfirm': 'Delete',
   'subscriptions.cancelDetailsText':
     'Access lasts until {date}.',
+  // ── Home screen ──────────────────────────────────────────────────────────
+  'home.availableThisMonth': 'Available this month',
+  'home.expensesMonth': 'Spent this month',
+  'home.limitsMonth': 'Monthly limits',
+  'home.limitNotSet': 'Not set',
+  'home.action.income': 'Income',
+  'home.action.expense': 'Expense',
+  'home.action.calc': 'Breakdown',
+  'home.action.goals': 'Goals',
+  'home.reminders': 'Reminders',
+  'home.reminders.emptyTitle': 'No charges yet',
+  'home.reminders.emptyText':
+    'Add a subscription - the app will remind you about the charge date in advance',
+  'home.reminders.soonTitle': 'Charge soon',
+  'home.reminders.soonText': '{name}: {amount}, {when}',
+  'home.goalsRecent': 'Recent goals',
+  'home.notifications': 'Reminders and notifications',
+
+  // ── Notifications screen ─────────────────────────────────────────────────
+  'notifications.title': 'Notifications',
+  'notifications.emptyTitle': 'Nothing to remind about yet',
+  'notifications.emptyText':
+    'Add a subscription or a goal — everything the app will remind you about appears here.',
+
+  // ── Profile: funds and row captions ──────────────────────────────────────
+  'profile.money.title': 'My funds',
+  'profile.money.subtitle': 'Cards, accounts, cash',
+  'profile.money.add': 'Add new payment methods',
+  'profile.pickCurrency': 'Choose the currency for amounts.',
+  'profile.pickLanguage': 'Choose the interface language.',
+  'profile.saveFailedMoney': 'Could not save the balance and income.',
+
+  // ── Categories ───────────────────────────────────────────────────────────
+  'categories.tab.subscriptions': 'Subscriptions',
+  'categories.addNew': 'Add new',
+  'categories.deleteA11y': 'Delete category {name}',
+
+  // ── Goals ────────────────────────────────────────────────────────────────
+  'goals.until': 'Until {date}',
+  'goals.saved': 'Saved',
+  'goals.expected': 'Target',
+  'goals.addNew': 'Add a new goal',
+  'goals.editA11y': 'Edit the goal list',
+  'goals.doneA11y': 'Finish editing',
+  'goals.deleteA11y': 'Delete goal {title}',
+
+  // ── Subscriptions: charge line ───────────────────────────────────────────
+  'subscriptions.card.chargeIn': 'Charged in {days}',
+  'subscriptions.card.chargeToday': 'Charged today',
+  'subscriptions.card.paused': 'Subscription paused',
+  // ── Calculator ("Breakdown" tile) ────────────────────────────────────────
+  'calc.title': 'Calculator',
+  'calc.error': 'Error',
+  'calc.clear': 'Clear',
+  'calc.backspace': 'Delete last digit',
+  'calc.percent': 'Percent',
+  'calc.divide': 'Divide',
+  'calc.multiply': 'Multiply',
+  'calc.subtract': 'Subtract',
+  'calc.add': 'Add',
+  'calc.equals': 'Equals',
+  'calc.decimal': 'Decimal comma',
+  'calc.quickYear': 'Multiply by 12: yearly cost',
+  'calc.quickHalf': 'Split in half',
+  'calc.quickDiscount': 'Ten percent off',
 };

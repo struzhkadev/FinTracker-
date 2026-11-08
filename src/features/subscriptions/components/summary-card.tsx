@@ -2,8 +2,8 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { formatMoney } from '@/lib/format';
 import { useTranslation } from '@/i18n';
+import { palette, radii, softShadow } from '@/theme/palette';
 
-import { palette, radii } from '../palette';
 import { CalendarIcon } from './icons';
 
 type SummaryCardProps = {
@@ -13,30 +13,38 @@ type SummaryCardProps = {
 };
 
 /**
- * Блок сводки: слева количество активных подписок, справа сумма за месяц.
+ * Тёмно-синий блок сводки из макета: слева количество активных подписок,
+ * справа сумма за месяц.
  *
  * Считается по всему списку, а не по выбранному фильтру: это состояние счёта,
- * а не результат фильтрации.
+ * а не результат фильтрации. Сумма поджата `adjustsFontSizeToFit`, потому что
+ * она не помещается в колонку при трёхзначных значениях.
  */
 export function SummaryCard({ activeCount, monthlyTotal, currency }: SummaryCardProps) {
   const { t, language } = useTranslation();
 
   return (
     <View style={styles.card}>
-      <View style={styles.icon}>
-        <CalendarIcon size={22} color={palette.accent} />
+      <View style={styles.iconTile}>
+        <CalendarIcon size={26} color={palette.navy} />
       </View>
 
       <View style={styles.column}>
-        <Text style={styles.label}>{t('subscriptions.activeCount')}</Text>
+        <Text style={styles.label} numberOfLines={1}>
+          {t('subscriptions.activeCount')}
+        </Text>
         <Text style={styles.count}>{activeCount}</Text>
       </View>
 
-      <View style={styles.divider} />
-
       <View style={[styles.column, styles.columnWide]}>
-        <Text style={styles.label}>{t('subscriptions.monthlyTotal')}</Text>
-        <Text style={styles.total} numberOfLines={2}>
+        <Text style={styles.label} numberOfLines={1}>
+          {t('subscriptions.monthlyTotal')}
+        </Text>
+        <Text
+          style={styles.total}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}>
           {formatMoney(monthlyTotal, currency, language)}
         </Text>
       </View>
@@ -49,45 +57,45 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 13,
     borderRadius: radii.card,
-    backgroundColor: palette.accentSoft,
+    backgroundColor: palette.navy,
+    ...softShadow,
   },
-  icon: {
-    width: 52,
-    height: 52,
+  iconTile: {
+    width: 46,
+    height: 46,
     borderRadius: radii.icon,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: palette.card,
   },
   column: {
-    flex: 0.8,
-    gap: 2,
+    flex: 0.9,
+    gap: 1,
   },
   columnWide: {
-    flex: 1.2,
+    flex: 1.1,
   },
   label: {
-    color: palette.text,
-    fontSize: 12,
-    lineHeight: 16,
+    color: palette.onAccentMuted,
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '700',
+    letterSpacing: 0.1,
   },
   count: {
-    color: palette.text,
-    fontSize: 26,
-    fontWeight: '700',
-  },
-  divider: {
-    width: 1,
-    alignSelf: 'stretch',
-    marginVertical: 4,
-    backgroundColor: palette.accentSofter,
+    color: '#FFFFFF',
+    fontSize: 21,
+    lineHeight: 26,
+    fontWeight: '800',
   },
   total: {
-    color: palette.text,
-    fontSize: 24,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontSize: 19,
+    lineHeight: 26,
+    fontWeight: '800',
+    letterSpacing: -0.3,
   },
 });

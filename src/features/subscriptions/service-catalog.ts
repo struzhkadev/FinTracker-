@@ -38,6 +38,14 @@ export type CatalogService = {
   color: string;
   /** Белый глиф на прозрачном фоне. Если не задан — рисуется буква. */
   glyph?: ImageSourcePropType;
+  /**
+   * Как знак выглядит на белой плашке из макета.
+   *
+   * `tint` перекрашивает глиф: PNG у нас белый, а на белой плашке он должен быть
+   * своего цвета (у ChatGPT — чёрный). `disc` рисует под глифом цветной круг —
+   * так знак Spotify остаётся зелёным диском с белыми волнами.
+   */
+  mark: { tint: string; disc?: string };
   /** Поддерживает ли сервис паузу. */
   canPause: boolean;
 };
@@ -53,6 +61,7 @@ export const SERVICE_CATALOG: readonly CatalogService[] = [
     period: 'month',
     color: '#1DB954',
     glyph: spotifyGlyph,
+    mark: { tint: '#FFFFFF', disc: '#1ED760' },
     canPause: true,
   },
   {
@@ -64,6 +73,7 @@ export const SERVICE_CATALOG: readonly CatalogService[] = [
     period: 'month',
     color: '#0F172A',
     glyph: chatgptGlyph,
+    mark: { tint: '#0B0F14' },
     canPause: false,
   },
 ];

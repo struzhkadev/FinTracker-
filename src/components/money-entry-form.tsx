@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
-  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -26,7 +25,6 @@ import { showToast } from '@/store/toast-store';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-import pageGradient from '../../assets/ui/page-gradient.png';
 
 /**
  * Общая форма ввода суммы — для расходов и доходов.
@@ -318,8 +316,7 @@ export function MoneyEntryForm({
   }
 
   return (
-    <ImageBackground source={pageGradient} style={styles.safeArea} resizeMode="cover">
-      <SafeAreaView style={styles.flex} edges={['top']}>
+    <SafeAreaView style={styles.flex} edges={['top']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -533,15 +530,13 @@ export function MoneyEntryForm({
         }}
         onCancel={() => setIsConfirmingExit(false)}
       />
-      </SafeAreaView>
-    </ImageBackground>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: design.page,
   },
   flex: {
     flex: 1,

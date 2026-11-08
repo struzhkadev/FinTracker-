@@ -1,36 +1,33 @@
+import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ActionDialog } from '@/components/action-dialog';
-import { HintCard } from '@/components/hint-card';
-import { ProgressBar } from '@/components/progress-bar';
-import { Screen } from '@/components/screen';
-import { Section } from '@/components/section';
-import { liveBalance, operationTitle, toOperations } from '@/features/balance/logic';
-import { buildMonthSummary } from '@/features/money/logic';
-import { isSameMonth } from '@/features/analytics/logic';
-import { createExpense, subscribeToExpenses } from '@/features/expenses/repository';
+import { liveBalance } from '@/features/balance/logic';
+import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
-import { daysUntil, formatIsoDate, type Category, type Goal } from '@/features/finance/model';
-import { createIncome, subscribeToIncomes } from '@/features/incomes/repository';
-import type { Income } from '@/features/incomes/types';
+import type { Category, Goal } from '@/features/finance/model';
+import { CalculatorSheet } from '@/features/home/components/calculator-sheet';
 import { FreeMoneySheet } from '@/features/home/components/free-money-sheet';
-import {
-  SOON_THRESHOLD_DAYS,
-  cardLabels,
-  daysBetween,
-  sortSubscriptions,
-} from '@/features/subscriptions/logic';
+import { HomeHero } from '@/features/home/components/home-hero';
+import { QuickActions } from '@/features/home/components/quick-actions';
+import { RecentGoals } from '@/features/home/components/recent-goals';
+import { RemindersCard } from '@/features/home/components/reminders-card';
+import { SectionHeading } from '@/features/home/components/section-heading';
+import { UpcomingPayments } from '@/features/home/components/upcoming-payments';
+import { subscribeToIncomes } from '@/features/incomes/repository';
+import type { Income } from '@/features/incomes/types';
+import { buildMonthSummary } from '@/features/money/logic';
+import { daysBetween, sortSubscriptions } from '@/features/subscriptions/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import {
@@ -38,33 +35,28 @@ import {
   subscribeToUserProfile,
   type UserProfile,
 } from '@/features/user/user-document';
-import { presetLabel, useTranslation } from '@/i18n';
+import { useTranslation } from '@/i18n';
 import { toUserMessage } from '@/lib/errors';
-import { formatAmount, formatDays, formatMoney, formatRelativeDay, formatSignedMoney } from '@/lib/format';
+import { formatDays, formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { reportSyncError } from '@/store/sync-error-store';
-import { showToast } from '@/store/toast-store';
-import { radius, spacing, useTheme } from '@/theme';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
-/** Пункт блока «Требует внимания»: текст, иконка и куда ведёт. */
-type AttentionItem = {
-  key: string;
-  icon: string;
-  text: string;
-  action: string;
-  onPress: () => void;
-};
+/** Сколько строк показываем в «Ближайших платежах» и «Последних целях». */
+const UPCOMING_LIMIT = 5;
+const GOALS_LIMIT = 3;
 
 /**
- * Главный экран — «что сейчас с деньгами и что требует внимания».
+ * Главный экран по макету: сводка месяца, четыре быстрых действия, ближайшие
+ * платежи, напоминания и последние цели.
  *
- * Это лента приоритетов, а не копия других вкладок: одна главная цифра, блок
- * внимания, ближайшие списания, последние операции и цель. Все суммы считает
- * общий модуль `@/features/money`, поэтому цифры совпадают с Балансом и
- * аналитикой. Заглушек здесь нет: если показывать нечего, блок скрывается.
+ * Цифры берутся из тех же модулей, что на Балансе и в аналитике
+ * (`@/features/money`, `@/features/balance`), поэтому «доступно» и «расходы за
+ * месяц» совпадают на всех экранах. Расшифровка свободной суммы открывается по
+ * нажатию на карточку — там видно, из чего она сложилась.
  */
 export default function HomeScreen() {
-  const theme = useTheme();
   const router = useRouter();
   const { t, language } = useTranslation();
   const user = useAuthStore((state) => state.user);
@@ -73,7 +65,7 @@ export default function HomeScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [isFreeSheetOpen, setIsFreeSheetOpen] = useState(false);
-  const [isRecordDialogOpen, setIsRecordDialogOpen] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -86,8 +78,7 @@ export default function HomeScreen() {
     const currentUser = user;
 
     // Подписку на профиль запускаем сразу: Firestore отдаёт локальный кэш
-    // мгновенно, поэтому главная не должна ждать сервер. Раньше здесь сначала
-    // ждали ensureUserDocument, и при недоступной сети экран висел на загрузке.
+    // мгновенно, поэтому главная не должна ждать сервер.
     const unsubscribe = subscribeToUserProfile(
       currentUser.uid,
       (snapshot) => {
@@ -102,8 +93,7 @@ export default function HomeScreen() {
       },
     );
 
-    // Документ создаём параллельно и показ не блокируем: на первом входе без
-    // сети данные всё равно возьмём из Firebase Auth.
+    // Документ создаём параллельно и показ не блокируем.
     void ensureUserDocument(currentUser).catch(() => {
       // Нет сети на первом входе — это не повод не показывать экран.
     });
@@ -115,7 +105,7 @@ export default function HomeScreen() {
     if (!uid) return;
 
     // Всё это живёт, пока открыт экран. Firestore отдаёт данные из локального
-    // кэша, поэтому офлайн они тоже появятся — и онбординг допишет их сам.
+    // кэша, поэтому офлайн они тоже появятся.
     const unsubscribers = [
       // Категории нужны ради лимитов: они лежат в самих категориях.
       subscribeToCategories(uid, setCategories),
@@ -130,20 +120,14 @@ export default function HomeScreen() {
     };
   }, [uid]);
 
-  const displayName = profile?.displayName ?? user?.displayName ?? t('common.viewer');
-  const photoURL = profile?.photoURL ?? user?.photoURL ?? null;
   const currency = profile?.currency ?? 'BYN';
-  const firstName = displayName.trim().split(/\s+/)[0] || t('home.friendName');
-  const initials = displayName.trim().charAt(0).toUpperCase() || '?';
-
-  // «Сегодня» фиксируем на момент открытия экрана: границы месяца и подписи
-  // «Осталось 12 дней» не должны пересчитываться на каждом рендере.
-  const [now] = useState(() => new Date());
-
   const monthlyIncome = profile?.monthlyIncome ?? null;
 
-  // Единый расчёт месяца — тот же модуль, что на Балансе и в аналитике, поэтому
-  // «осталось» на всех трёх экранах совпадает.
+  // «Сегодня» фиксируем на момент открытия экрана: границы месяца и подписи
+  // «через 12 дней» не должны пересчитываться на каждом рендере.
+  const [now] = useState(() => new Date());
+
+  // Единый расчёт месяца — тот же модуль, что на Балансе и в аналитике.
   const summary = useMemo(
     () =>
       buildMonthSummary({
@@ -163,27 +147,7 @@ export default function HomeScreen() {
     [profile, expenses, incomes],
   );
 
-  // Последние операции для дашборда — те же записи, что в ленте Баланса.
-  const recentOperations = useMemo(
-    () => toOperations(expenses, incomes).slice(0, 3),
-    [expenses, incomes],
-  );
-
-  /**
-   * Последняя операция — для «как в последний раз».
-   *
-   * Списания подписок пропускаем: их нельзя «повторить» вручную, они приходят
-   * из графика подписок и живут со служебной категорией.
-   */
-  const latestOperation = useMemo(() => {
-    const repeatable = toOperations(
-      expenses.filter((item) => item.source !== 'subscription'),
-      incomes,
-    );
-    return repeatable[0] ?? null;
-  }, [expenses, incomes]);
-
-  // Отложенное в целях — деньги уже распределённые, поэтому из «свободных» их
+  // Отложенное в целях — деньги уже распределённые, поэтому из свободных их
   // вычитаем. Считаем только цели в валюте профиля: разные валюты не сложить.
   const goalsSaved = useMemo(
     () => goals.reduce((sum, item) => sum + (item.currency === currency ? item.savedAmount : 0), 0),
@@ -196,482 +160,168 @@ export default function HomeScreen() {
 
     return subscriptions
       .filter((item) => !item.isCancelled && !item.isPaused)
-      // Просроченные тоже считаем: планировщик спишет их при первом удобном
-      // случае, а раньше они не попадали ни в списания, ни в «ещё спишут».
+      // Просроченные тоже считаем: планировщик спишет их при первом удобном случае.
       .filter((item) => item.nextPaymentAt <= monthEnd)
       .reduce((sum, item) => sum + (item.isTrial ? 0 : item.price), 0);
   }, [subscriptions, now]);
 
-  // «Свободно» — сколько можно тратить, не трогая отложенное и помня о том,
-  // что ещё спишут до конца месяца.
-  const freeNow = currentBalance - goalsSaved - upcomingThisMonth;
+  // «Доступно» — сколько можно тратить, не трогая отложенное и помня о том, что
+  // ещё спишут до конца месяца.
+  const available = currentBalance - goalsSaved - upcomingThisMonth;
 
-  // Блок внимания: только то, что требует решения или срока. Пусто — блока нет.
-  const attention = useMemo<AttentionItem[]>(() => {
-    const items: AttentionItem[] = [];
-
-    // Категория, которая подошла к лимиту: считаем факт месяца по категориям.
-    const spentByCategory = new Map<string, number>();
-    for (const expense of expenses) {
-      if (!isSameMonth(expense.spentAt, now)) continue;
-      spentByCategory.set(
-        expense.categoryId,
-        (spentByCategory.get(expense.categoryId) ?? 0) + expense.amount,
-      );
-    }
-
-    const overLimit = categories
+  // Сумма лимитов по категориям: null — ни одного лимита не задано, и в карточке
+  // будет «Не задан», как в макете.
+  const limits = useMemo(() => {
+    const total = categories
       .filter((item) => item.kind === 'expense' && item.limit !== null && item.limit > 0)
-      .map((item) => ({ item, spent: spentByCategory.get(item.id) ?? 0 }))
-      .filter((entry) => entry.spent >= (entry.item.limit ?? 0) * 0.8)
-      .sort(
-        (left, right) =>
-          right.spent / (right.item.limit ?? 1) - left.spent / (left.item.limit ?? 1),
-      )[0];
+      .reduce((sum, item) => sum + (item.limit ?? 0), 0);
 
-    if (overLimit) {
-      const limit = overLimit.item.limit ?? 0;
-      const isOver = overLimit.spent > limit;
+    return total > 0 ? total : null;
+  }, [categories]);
 
-      items.push({
-        key: 'limit',
-        icon: isOver ? '🚫' : '📊',
-        text:
-          t('home.overLimit', {
-            name: presetLabel(overLimit.item.presetKey, overLimit.item.name, t),
-            spent: formatAmount(overLimit.spent, language),
-            limit: formatAmount(limit, language),
-          }) + t(isOver ? 'home.overLimitExceeded' : 'home.overLimitAlmost'),
-        action: t('tabs.analytics'),
-        onPress: () => router.push('/analytics'),
-      });
-    }
-
-    const soon = subscriptions
-      .filter((item) => !item.isCancelled && !item.isPaused && !item.isTrial)
-      .map((item) => ({ item, days: daysBetween(now, item.nextPaymentAt) }))
-      .filter((entry) => entry.days >= 0 && entry.days <= SOON_THRESHOLD_DAYS)
-      .sort((left, right) => left.days - right.days)[0];
-
-    if (soon) {
-      const when =
-        soon.days === 0
-          ? t('date.today')
-          : soon.days === 1
-            ? t('home.tomorrow')
-            : t('home.inDays', { days: formatDays(soon.days, language) });
-
-      items.push({
-        key: 'charge',
-        icon: '💳',
-        text: t('home.chargeSoon', {
-          when,
-          amount: formatMoney(soon.item.price, currency, language),
-          name: soon.item.name,
-        }),
-        action: t('tabs.subscriptions'),
-        onPress: () => router.push('/subscriptions'),
-      });
-    }
-
-    if (summary.left < 0) {
-      items.push({
-        key: 'deficit',
-        icon: '⚠️',
-        text: t('home.deficit', {
-          amount: formatMoney(Math.abs(summary.left), currency, language),
-        }),
-        action: t('tabs.analytics'),
-        onPress: () => router.push('/analytics'),
-      });
-    }
-
-    if (monthlyIncome === null) {
-      items.push({
-        key: 'plan',
-        icon: '🎯',
-        text: t('home.noPlan'),
-        action: t('home.setPlan'),
-        onPress: () => router.push('/balance'),
-      });
-    }
-
-    const reached = goals.find(
-      (item) => item.targetAmount > 0 && item.savedAmount >= item.targetAmount,
-    );
-    if (reached) {
-      items.push({
-        key: 'goal',
-        icon: '🎉',
-        text: t('home.goalReached', { title: reached.title }),
-        action: t('common.goals'),
-        onPress: () => router.push('/goals'),
-      });
-    }
-
-    return items.slice(0, 3);
-  }, [
-    subscriptions,
-    goals,
-    categories,
-    expenses,
-    summary.left,
-    monthlyIncome,
-    currency,
-    now,
-    router,
-    t,
-    language,
-  ]);
-
-  function askWhatToRecord() {
-    setIsRecordDialogOpen(true);
-  }
-
-  /**
-   * «Как в последний раз»: копия последней операции на сегодня.
-   *
-   * Люди записывают одно и то же — кофе, проезд, продукты. Повтор в один тап
-   * экономит три-четыре нажатия и не требует искать категорию заново.
-   */
-  function repeatLast() {
-    setIsRecordDialogOpen(false);
-    if (!uid || !latestOperation) return;
-
-    const amount = latestOperation.amount;
-
-    if (latestOperation.kind === 'expense') {
-      const source = expenses.find((item) => item.id === latestOperation.id);
-      if (!source) return;
-
-      void createExpense(uid, {
-        amount,
-        categoryId: source.categoryId,
-        categoryName: source.categoryName,
-        categoryIcon: source.categoryIcon,
-        comment: source.comment,
-        spentAt: new Date(),
-      }).catch((cause: unknown) => {
-        reportSyncError(toUserMessage(cause, t('home.repeatFailedExpense')));
-      });
-    } else {
-      const source = incomes.find((item) => item.id === latestOperation.id);
-      if (!source) return;
-
-      void createIncome(uid, {
-        amount,
-        categoryKey: source.categoryKey,
-        categoryName: source.categoryName,
-        categoryIcon: source.categoryIcon,
-        comment: source.comment,
-        receivedAt: new Date(),
-      }).catch((cause: unknown) => {
-        reportSyncError(toUserMessage(cause, t('home.repeatFailedIncome')));
-      });
-    }
-
-    showToast(t('home.recorded', { amount: formatAmount(amount, language) }));
-  }
-
-  const goal = goals[0] ?? null;
-
-  // Человеческая строка вместо ряда цифр: подробности — в шторке по тапу.
-  const freeHint = [
-    goalsSaved > 0
-      ? t('home.goalsSaved', { amount: formatAmount(goalsSaved, language) })
-      : null,
-    upcomingThisMonth > 0
-      ? t('home.upcomingToEnd', { amount: formatAmount(upcomingThisMonth, language) })
-      : null,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(' · ');
-
-  // Ближайшие платежи: сортируем по дате списания и убираем отменённые и
-  // приостановленные — по ним платить уже нечего. Показываем первые три.
+  // Ближайшие платежи: отменённые и приостановленные не показываем — по ним
+  // платить нечего.
   const upcomingPayments = useMemo(
     () =>
       sortSubscriptions(
         subscriptions.filter((item) => !item.isCancelled && !item.isPaused),
         'paymentDate',
-      ).slice(0, 2),
+      )
+        .slice(0, UPCOMING_LIMIT)
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          amount: item.isTrial ? 0 : item.price,
+          color: item.color || design.card,
+        })),
     [subscriptions],
+  );
+
+  /**
+   * Напоминание: ближайшее списание, если оно есть, иначе текст из макета.
+   *
+   * Отдельной коллекции напоминаний нет — их планирует
+   * `useNotificationScheduler` по датам подписок, поэтому показываем то же
+   * ближайшее списание.
+   */
+  const reminder = useMemo(() => {
+    const next = upcomingPayments[0];
+    const subscription = next ? subscriptions.find((item) => item.id === next.id) : undefined;
+
+    if (!next || !subscription) {
+      return {
+        title: t('home.reminders.emptyTitle'),
+        text: t('home.reminders.emptyText'),
+      };
+    }
+
+    const days = daysBetween(now, subscription.nextPaymentAt);
+    const when =
+      days <= 0
+        ? t('date.today')
+        : days === 1
+          ? t('home.tomorrow')
+          : t('home.inDays', { days: formatDays(days, language) });
+
+    return {
+      title: t('home.reminders.soonTitle'),
+      text: t('home.reminders.soonText', {
+        name: next.name,
+        amount: formatMoney(next.amount, currency, language),
+        when,
+      }),
+    };
+  }, [upcomingPayments, subscriptions, now, currency, language, t]);
+
+  // «Последние цели»: кольцо прогресса в процентах от суммы цели.
+  const recentGoals = useMemo(
+    () =>
+      goals.slice(0, GOALS_LIMIT).map((item) => ({
+        id: item.id,
+        title: item.title,
+        progress: item.targetAmount > 0 ? item.savedAmount / item.targetAmount : 0,
+      })),
+    [goals],
   );
 
   // Пока не пришёл ни один снимок профиля, показывать нечего: иначе на секунду
   // мелькнёт дашборд, а поверх него появится онбординг.
   if (!hasLoadedProfile) {
     return (
-      <Screen contentStyle={styles.loading}>
-        <ActivityIndicator color={theme.primary} />
-      </Screen>
+      <SafeAreaView style={styles.flex} edges={['top']}>
+        <View style={styles.loading}>
+          <ActivityIndicator color={design.card} />
+        </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <View style={styles.root}>
-      {/* Нижняя навигация живёт в (app)/_layout, поэтому снизу отступ не нужен. */}
-      <Screen contentStyle={styles.screen} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <>
+      <SafeAreaView style={styles.flex} edges={['top']}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={[styles.greeting, { color: theme.text }]} numberOfLines={1}>
-                {t('home.greeting', { name: firstName })}
-              </Text>
-            </View>
+            <Text style={styles.title}>{t('tabs.home')}</Text>
 
-            {photoURL ? (
-              <Image source={{ uri: photoURL }} style={styles.avatar} />
-            ) : (
-              <View
-                style={[styles.avatar, styles.avatarFallback, { backgroundColor: theme.primary }]}>
-                <Text style={[styles.avatarText, { color: theme.onPrimary }]}>{initials}</Text>
-              </View>
-            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('home.notifications')}
+              onPress={() => router.push('/notifications')}
+              style={({ pressed }) => [styles.bell, pressed && styles.pressed]}>
+              <Feather name="bell" size={20} color={design.ink} />
+            </Pressable>
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('home.hero.a11y')}
+          <HomeHero
+            available={available}
+            expenses={summary.spent}
+            limits={limits}
+            currency={currency}
+            language={language}
             onPress={() => setIsFreeSheetOpen(true)}
-            style={({ pressed }) => [
-              styles.hero,
-              { backgroundColor: theme.primary },
-              pressed && styles.heroPressed,
-            ]}>
-            <Text style={styles.heroLabel}>{t('home.hero.label')}</Text>
-            <Text style={styles.heroValue}>{formatMoney(freeNow, currency, language)}</Text>
+          />
 
-            {/* Одна человеческая строка вместо двух рядов цифр. */}
-            {freeHint ? <Text style={styles.heroMetaLabel}>{freeHint}</Text> : null}
-
-            <Text style={styles.heroMore}>{t('home.hero.more')}</Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('home.addRecordA11y')}
-            onPress={askWhatToRecord}
-            style={({ pressed }) => [
-              styles.quickAdd,
-              { backgroundColor: theme.primary },
-              pressed && styles.quickAddPressed,
-            ]}>
-            <Text style={[styles.quickAddText, { color: theme.onPrimary }]}>
-              {t('home.addRecord')}
-            </Text>
-          </Pressable>
-
-          {/* Блок появляется только тогда, когда есть на что обратить внимание. */}
-          {attention.length > 0 ? (
-            <Section title={t('home.attention')}>
-              <View style={styles.list}>
-                {attention.map((item) => (
-                  <Pressable
-                    key={item.key}
-                    accessibilityRole="button"
-                    accessibilityLabel={item.text}
-                    onPress={item.onPress}
-                    style={[
-                      styles.row,
-                      { backgroundColor: theme.surface, borderColor: theme.border },
-                    ]}>
-                    <Text style={styles.rowIcon}>{item.icon}</Text>
-
-                    <View style={styles.rowText}>
-                      <Text style={[styles.rowTitle, { color: theme.text }]}>{item.text}</Text>
-                    </View>
-
-                    <Text style={[styles.rowMeta, { color: theme.primary }]}>{item.action} ›</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </Section>
-          ) : null}
-
-          {/* Скоро списания: две ближайшие строки и переход в раздел. Если
-              подписок нет — подсказка, иначе блок исчезал бы молча. */}
-          {upcomingPayments.length === 0 ? (
-            <Section title={t('home.upcoming')}>
-              <HintCard
-                icon="💳"
-                text={t('home.upcomingEmpty')}
-                actionLabel={t('home.upcomingEmptyAction')}
-                onPress={() => router.push('/subscriptions')}
-              />
-            </Section>
-          ) : null}
+          <QuickActions
+            onIncome={() => router.push('/add-income')}
+            onExpense={() => router.push('/add-expense')}
+            onBreakdown={() => setIsCalculatorOpen(true)}
+            onGoals={() => router.push('/goals')}
+          />
 
           {upcomingPayments.length > 0 ? (
-            <Section title={t('home.upcoming')}>
-              <View style={styles.list}>
-                {upcomingPayments.map((subscription) => {
-                  const labels = cardLabels(subscription, now, language);
+            <View style={styles.section}>
+              <SectionHeading
+                title={t('home.upcoming')}
+                actionLabel={t('home.upcomingAll')}
+                onAction={() => router.push('/subscriptions')}
+              />
 
-                  return (
-                    <View
-                      key={subscription.id}
-                      style={[
-                        styles.row,
-                        { backgroundColor: theme.surface, borderColor: theme.border },
-                      ]}>
-                      <View style={styles.rowText}>
-                        <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                          {subscription.name}
-                        </Text>
-                        <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                          {labels.secondary
-                            ? `${labels.primary} · ${labels.secondary}`
-                            : labels.primary}
-                        </Text>
-                      </View>
-                      <Text style={[styles.rowAmount, { color: theme.text }]}>
-                        {formatMoney(
-                          subscription.isTrial ? 0 : subscription.price,
-                          currency,
-                          language,
-                        )}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-
-              <Pressable
-                accessibilityRole="button"
+              <UpcomingPayments
+                items={upcomingPayments}
+                currency={currency}
+                language={language}
                 onPress={() => router.push('/subscriptions')}
-                style={styles.sectionLink}>
-                <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
-                  {t('home.upcomingAll')}
-                </Text>
-              </Pressable>
-            </Section>
+              />
+            </View>
           ) : null}
 
-          <Section title={t('home.goals')}>
-            {goal ? (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('home.goalsOpenA11y')}
-                  onPress={() => router.push('/goals')}
-                  style={[
-                    styles.goal,
-                    { backgroundColor: theme.surface, borderColor: theme.border },
-                  ]}>
-                  <View style={styles.goalHeader}>
-                    <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                      {goal.title}
-                    </Text>
-                    <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                      {goal.deadline
-                        ? formatIsoDate(goal.deadline, language)
-                        : t('home.goalsNoDeadline')}
-                    </Text>
-                  </View>
+          <View style={styles.section}>
+            <SectionHeading title={t('home.reminders')} />
+            <RemindersCard title={reminder.title} text={reminder.text} />
+          </View>
 
-                  <ProgressBar
-                    value={goal.targetAmount > 0 ? goal.savedAmount / goal.targetAmount : 0}
-                  />
-
-                  <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                    {t('home.goalProgress', {
-                      saved: formatMoney(goal.savedAmount, goal.currency, language),
-                      target: formatMoney(goal.targetAmount, goal.currency, language),
-                    })}
-                    {goal.deadline && daysUntil(goal.deadline) > 0
-                      ? t('home.goalsLeft', { days: formatDays(daysUntil(goal.deadline), language) })
-                      : ''}
-                  </Text>
-                </Pressable>
-
-                {/* На Главной одна цель, остальные — за этой ссылкой. */}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('home.goalsOpenAllA11y')}
-                  onPress={() => router.push('/goals')}
-                  style={styles.sectionLink}>
-                  <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
-                    {goals.length > 1
-                      ? t('home.goalsAll', { count: goals.length })
-                      : t('home.goalsAllPlain')}
-                  </Text>
-                </Pressable>
-              </>
-            ) : (
-              <HintCard
-                icon="🎯"
-                text={t('home.goalsEmptyHint')}
-                actionLabel={t('home.goalsEmptyAction')}
-                onPress={() => router.push('/goals')}
-              />
-            )}
-          </Section>
-
-          {/* Последние операции: короткая лента и переход на Баланс. Если
-              записей нет — подсказка с первым действием вместо пустоты. */}
-          {recentOperations.length === 0 ? (
-            <Section title={t('home.operations')}>
-              <HintCard
-                icon="🧾"
-                text={t('home.operationsEmpty')}
-                actionLabel={t('home.operationsEmptyAction')}
-                onPress={askWhatToRecord}
-              />
-            </Section>
-          ) : null}
-
-          {recentOperations.length > 0 ? (
-            <Section title={t('home.operations')}>
-              <View style={styles.list}>
-                {recentOperations.map((operation) => (
-                  <Pressable
-                    key={operation.key}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.operationsOpenA11y')}
-                    onPress={() => router.push('/balance')}
-                    style={[
-                      styles.row,
-                      { backgroundColor: theme.surface, borderColor: theme.border },
-                    ]}>
-                    <Text style={styles.rowIcon}>{operation.icon}</Text>
-
-                    <View style={styles.rowText}>
-                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                        {operationTitle(operation, categories, t)}
-                      </Text>
-                      <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
-                        {formatRelativeDay(operation.date, language)}
-                      </Text>
-                    </View>
-
-                    <Text
-                      style={[
-                        styles.rowAmount,
-                        { color: operation.kind === 'income' ? theme.success : theme.text },
-                      ]}>
-                      {formatSignedMoney(
-                        operation.kind === 'income' ? operation.amount : -operation.amount,
-                        language,
-                      )}
-                      {operation.pending ? ' ⏳' : ''}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push('/balance')}
-                style={styles.sectionLink}>
-                <Text style={[styles.sectionLinkText, { color: theme.primary }]}>
-                  {t('home.operationsAll')}
-                </Text>
-              </Pressable>
-            </Section>
+          {recentGoals.length > 0 ? (
+            <View style={styles.section}>
+              <SectionHeading title={t('home.goalsRecent')} />
+              <RecentGoals items={recentGoals} onPress={() => router.push('/goals')} />
+            </View>
           ) : null}
         </ScrollView>
-      </Screen>
+      </SafeAreaView>
+
+      {isCalculatorOpen ? <CalculatorSheet onClose={() => setIsCalculatorOpen(false)} /> : null}
 
       <FreeMoneySheet
         visible={isFreeSheetOpen}
@@ -679,187 +329,57 @@ export default function HomeScreen() {
         balance={currentBalance}
         goalsSaved={goalsSaved}
         upcoming={upcomingThisMonth}
-        free={freeNow}
+        free={available}
         summary={summary}
         onClose={() => setIsFreeSheetOpen(false)}
       />
-
-      <ActionDialog
-        visible={isRecordDialogOpen}
-        title={t('home.whatToRecord')}
-        message={t('home.whatToRecordText')}
-        actions={[
-          { key: 'expense', label: t('home.expense'), onPress: () => router.push('/add-expense') },
-          { key: 'income', label: t('home.income'), onPress: () => router.push('/add-income') },
-          // Быстрый повтор: чаще всего записывают то же, что и в прошлый раз.
-          ...(latestOperation
-            ? [
-                {
-                  key: 'repeat',
-                  label: t('home.repeatLast', {
-                    amount: formatAmount(latestOperation.amount, language),
-                    title: operationTitle(latestOperation, categories, t),
-                  }),
-                  onPress: repeatLast,
-                },
-              ]
-            : []),
-        ]}
-        onClose={() => setIsRecordDialogOpen(false)}
-      />
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
+  flex: {
     flex: 1,
   },
-  screen: {
-    paddingHorizontal: 0,
-  },
   loading: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   content: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xl,
-    gap: spacing.lg,
+    paddingHorizontal: 18,
+    paddingTop: 6,
+    paddingBottom: 16,
+    gap: 18,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-  },
-  headerText: {
-    flex: 1,
-    gap: 2,
-  },
-  greeting: {
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  email: {
-    fontSize: 13,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-  },
-  avatarFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  hero: {
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.xs,
-  },
-  // На цветной подложке используем белый в обеих темах — контраст всегда достаточный.
-  heroLabel: {
-    color: 'rgba(255, 255, 255, 0.82)',
-    fontSize: 14,
-  },
-  heroValue: {
-    color: '#FFFFFF',
-    fontSize: 32,
-    fontWeight: '700',
-  },
-  heroMetaLabel: {
-    color: 'rgba(255, 255, 255, 0.82)',
-    fontSize: 13,
-  },
-  heroPressed: {
-    opacity: 0.92,
-  },
-  heroMore: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-    marginTop: 4,
-  },
-  quickAdd: {
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-  },
-  quickAddPressed: {
-    opacity: 0.85,
-  },
-  quickAddText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  sectionLink: {
-    alignSelf: 'flex-start',
-    paddingVertical: 4,
-  },
-  sectionLinkText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  rowIcon: {
-    fontSize: 20,
-    marginRight: 4,
-  },
-  list: {
-    gap: spacing.sm,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    padding: spacing.md,
-  },
-  rowText: {
-    flex: 1,
-    gap: 2,
-  },
-  rowTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  rowMeta: {
-    fontSize: 13,
-  },
-  rowAmount: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  goal: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  goalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: 12,
   },
-  syncRow: {
-    flexDirection: 'row',
+  title: {
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 30,
+  },
+  bell: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     alignItems: 'center',
-    gap: spacing.sm,
+    justifyContent: 'center',
+    backgroundColor: design.surface,
+    shadowColor: design.card,
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
-  syncDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  pressed: {
+    opacity: 0.7,
   },
-  syncText: {
-    flex: 1,
-    fontSize: 13,
+  section: {
+    gap: 12,
   },
 });
