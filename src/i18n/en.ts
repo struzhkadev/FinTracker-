@@ -514,6 +514,8 @@ export const en: Record<TranslationKey, string> = {
   'goals.form.deadlineA11y': 'Change the goal deadline',
   'goals.form.depositLabel': 'Add or withdraw',
   'goals.form.depositAction': 'Add',
+  'goals.form.currencyNotice':
+    'This goal is in {currency}: the deposit and the target are counted in it.',
   'goals.form.depositHint': 'A minus sign withdraws.',
   'goals.form.editAction': 'Edit the goal',
   'goals.form.deleteAction': 'Delete the goal',

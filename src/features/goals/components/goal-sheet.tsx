@@ -47,6 +47,16 @@ export function GoalSheet({
   onDelete,
 }: GoalSheetProps) {
   const { t, language } = useTranslation();
+  /**
+   * Валюта цели, а не профиля.
+   *
+   * Накопления хранятся в валюте цели (`goal.currency`), и пополнение
+   * прибавляется к ним как есть. Если человек сменил валюту профиля после
+   * создания цели, суммы остаются в прежней — значит и поле, и подписи должны
+   * быть в валюте цели, иначе введённое «100 BYN» молча станет «100 USD».
+   */
+  const goalCurrency = goal?.currency ?? currency;
+  const isForeignCurrency = Boolean(goal && goal.currency !== currency);
   const [mode, setMode] = useState<'deposit' | 'form'>(goal ? 'deposit' : 'form');
   const [title, setTitle] = useState(goal?.title ?? '');
   const [target, setTarget] = useState(goal ? formatAmount(goal.targetAmount, language) : '');
@@ -71,7 +81,7 @@ export function GoalSheet({
     if (goal && goal.savedAmount + value < 0) {
       setError(
         t('goals.form.errorWithdraw', {
-          amount: formatMoney(goal.savedAmount, currency, language),
+          amount: formatMoney(goal.savedAmount, goalCurrency, language),
         }),
       );
       return;
@@ -121,8 +131,8 @@ export function GoalSheet({
                 <Text style={styles.title}>{goal.title}</Text>
                 <Text style={styles.hint}>
                   {t('goals.form.summary', {
-                    saved: formatMoney(goal.savedAmount, currency, language),
-                    target: formatMoney(goal.targetAmount, currency, language),
+                    saved: formatMoney(goal.savedAmount, goalCurrency, language),
+                    target: formatMoney(goal.targetAmount, goalCurrency, language),
                     date: formatIsoDate(goal.deadline, language),
                   })}
                 </Text>
@@ -155,7 +165,7 @@ export function GoalSheet({
                       keyboardType="decimal-pad"
                       style={styles.amountInput}
                     />
-                    <Text style={styles.currency}>{currency}</Text>
+                    <Text style={styles.currency}>{goalCurrency}</Text>
                   </View>
 
                   <Pressable
@@ -168,6 +178,14 @@ export function GoalSheet({
                 </View>
 
                 <Text style={styles.hint}>{t('goals.form.depositHint')}</Text>
+
+                {/* Валюта профиля сменилась после создания цели — говорим прямо,
+                    в чём считать: суммы цели живут в её собственной валюте. */}
+                {isForeignCurrency ? (
+                  <Text style={styles.notice}>
+                    {t('goals.form.currencyNotice', { currency: goalCurrency })}
+                  </Text>
+                ) : null}
 
                 {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -217,13 +235,19 @@ export function GoalSheet({
                       setTarget(text);
                       setError(null);
                     }}
-                    placeholder={t('goals.form.targetPlaceholder', { currency })}
+                    placeholder={t('goals.form.targetPlaceholder', { currency: goalCurrency })}
                     placeholderTextColor={design.muted}
                     keyboardType="decimal-pad"
                     style={styles.amountInput}
                   />
-                  <Text style={styles.currency}>{currency}</Text>
+                  <Text style={styles.currency}>{goalCurrency}</Text>
                 </View>
+
+                {isForeignCurrency ? (
+                  <Text style={styles.notice}>
+                    {t('goals.form.currencyNotice', { currency: goalCurrency })}
+                  </Text>
+                ) : null}
 
                 <Text style={styles.label}>{t('goals.form.deadline')}</Text>
                 <Pressable
@@ -313,6 +337,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 20,
     marginBottom: 2,
+  },
+  notice: {
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    lineHeight: 16,
   },
   hint: {
     color: design.muted,

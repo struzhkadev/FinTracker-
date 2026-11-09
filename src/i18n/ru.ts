@@ -530,6 +530,8 @@ export const ru = {
   'goals.form.deadlineA11y': 'Изменить срок цели',
   'goals.form.depositLabel': 'Пополнить или снять',
   'goals.form.depositAction': 'Пополнить',
+  'goals.form.currencyNotice':
+    'Цель в {currency}: пополнение и сумма цели считаются в этой валюте.',
   'goals.form.depositHint': 'С минусом — снять.',
   'goals.form.editAction': 'Изменить цель',
   'goals.form.deleteAction': 'Удалить цель',
