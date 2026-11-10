@@ -110,6 +110,8 @@ export const en: Record<TranslationKey, string> = {
   'profile.notifications.goals': 'About goals',
   'profile.notifications.all': 'All in-app notifications',
   'profile.notifications.enable': 'Receive notifications',
+  'profile.notifications.singleHint':
+    'Subscription charges, limits, goals and the month summary. At most one notification per day.',
   'profile.notifications.what':
     'Charges, limits, goals and a negative balance.',
   'profile.notifications.digest':
@@ -808,7 +810,7 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.history': 'Payment history',
   'subscriptions.all': 'All',
   'subscriptions.paymentMethod': 'Payment method',
-  'subscriptions.manageSubscription': 'Manage subscription',
+  'subscriptions.manageSubscription': 'Cancel subscription',
   'subscriptions.historyEmpty':
     'No payments yet.',
   'subscriptions.paidTotal': 'Total paid: {total}',

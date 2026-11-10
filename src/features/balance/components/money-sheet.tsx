@@ -3,7 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 
 import { useTranslation } from '@/i18n';
 import { formatAmount, parseAmount } from '@/lib/format';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 type MoneySheetProps = {
@@ -151,6 +151,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     backgroundColor: '#F5F8FE',
+    ...cardShadow,
   },
   handle: {
     alignSelf: 'center',

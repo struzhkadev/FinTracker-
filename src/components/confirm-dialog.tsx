@@ -1,7 +1,7 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 type ConfirmDialogProps = {
@@ -90,6 +90,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     borderRadius: 24,
     backgroundColor: design.surface,
+    ...cardShadow,
   },
   title: {
     color: design.ink,

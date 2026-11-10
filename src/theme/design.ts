@@ -29,3 +29,17 @@ export const design = {
   greenSoft: '#E3F6EC',
   neutralSoft: '#EDEFF3',
 } as const;
+
+/**
+ * Лёгкая тень карточек — та же, что во всём приложении.
+ *
+ * Без неё мои экраны выглядят «плоскими» рядом с Главной и Подписками: там
+ * карточки подняты на 6 точек с прозрачностью 0.1.
+ */
+export const cardShadow = {
+  shadowColor: design.card,
+  shadowOpacity: 0.1,
+  shadowRadius: 10,
+  shadowOffset: { width: 0, height: 6 },
+  elevation: 3,
+} as const;

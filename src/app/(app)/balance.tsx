@@ -41,7 +41,7 @@ import { formatMonthTitle } from '@/i18n/dates';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { showToast } from '@/store/toast-store';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 
@@ -546,6 +546,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 12,
     overflow: 'hidden',
+    ...cardShadow,
   },
   listContent: {
     paddingBottom: 2,
@@ -561,7 +562,9 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: design.card,
+    // Цвета как у плиток быстрых действий на Главной: доход — зелёный.
+    backgroundColor: design.green,
+    ...cardShadow,
   },
   addPrimaryText: {
     color: design.surface,
@@ -574,12 +577,12 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: design.surface,
-    borderWidth: 1,
-    borderColor: design.border,
+    // Расход — красный, как на Главной.
+    backgroundColor: design.red,
+    ...cardShadow,
   },
   addSecondaryText: {
-    color: design.card,
+    color: design.surface,
     fontFamily: fonts.semibold,
     fontSize: 15,
   },

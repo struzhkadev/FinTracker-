@@ -58,7 +58,7 @@ import { presetLabel, useTranslation } from '@/i18n';
 import { formatMonthTitle } from '@/i18n/dates';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 
@@ -739,6 +739,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
     gap: 8,
+    ...cardShadow,
   },
   cardHeader: {
     flexDirection: 'row',

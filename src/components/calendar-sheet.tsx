@@ -4,7 +4,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { monthName, weekdayLabels } from '@/i18n/dates';
 import { useTranslation } from '@/i18n';
 import { formatFullDate } from '@/lib/format';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 type CalendarSheetProps = {
@@ -192,6 +192,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     backgroundColor: '#F5F8FE',
+    ...cardShadow,
   },
   handle: {
     alignSelf: 'center',

@@ -116,6 +116,8 @@ export const ru = {
   'profile.notifications.goals': 'О целях',
   'profile.notifications.all': 'Все оповещения в приложении',
   'profile.notifications.enable': 'Получать уведомления',
+  'profile.notifications.singleHint':
+    'Списания подписок, лимиты, цели и итоги месяца. Не чаще одного уведомления в день.',
   'profile.notifications.what':
     'Списания, лимиты, цели и минусовой баланс.',
   'profile.notifications.digest':
@@ -826,7 +828,7 @@ export const ru = {
   'subscriptions.history': 'История платежей',
   'subscriptions.all': 'Все',
   'subscriptions.paymentMethod': 'Способ оплаты',
-  'subscriptions.manageSubscription': 'Управлять подпиской',
+  'subscriptions.manageSubscription': 'Отменить подписку',
   'subscriptions.historyEmpty':
     'Оплат пока не было.',
   'subscriptions.paidTotal': 'Всего оплачено: {total}',
@@ -850,7 +852,7 @@ export const ru = {
   'home.expensesMonth': 'Расходы за месяц',
   'home.limitsMonth': 'Лимиты на месяц',
   'home.limitNotSet': 'Не задан',
-  'home.action.income': 'Доходы',
+  'home.action.income': 'Доход',
   'home.action.expense': 'Расход',
   'home.action.calc': 'Расчёт',
   'home.action.goals': 'Цели',

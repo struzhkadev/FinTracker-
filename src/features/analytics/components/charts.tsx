@@ -10,7 +10,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Language } from '@/i18n/types';
 import { formatAmount, formatMoney } from '@/lib/format';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 import { RoundedDonut } from './rounded-donut';
@@ -233,6 +233,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
     gap: 8,
+    ...cardShadow,
   },
   cardHeader: {
     flexDirection: 'row',

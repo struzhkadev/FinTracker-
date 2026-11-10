@@ -22,7 +22,7 @@ import { LIMITS } from '@/lib/limits';
 import { goBackOrHome } from '@/lib/navigation';
 import { reportSyncError } from '@/store/sync-error-store';
 import { showToast } from '@/store/toast-store';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 
@@ -566,6 +566,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 22,
     backgroundColor: design.surface,
+    ...cardShadow,
   },
   label: {
     color: design.muted,

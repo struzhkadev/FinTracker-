@@ -7,25 +7,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionDialog } from '@/components/action-dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MessageDialog } from '@/components/message-dialog';
-import { MoneySheet } from '@/features/balance/components/money-sheet';
 import { signOut } from '@/features/auth/google-sign-in';
 import { CURRENCIES, findCurrency } from '@/features/finance/currencies';
 import { cancelScheduledNotifications, ensurePermission } from '@/features/notifications/service';
 import {
   DEFAULT_NOTIFICATION_TOPICS,
   anyTopicEnabled,
-  type NotificationTopic,
   type NotificationTopics,
 } from '@/features/notifications/topics';
 import { ActionCard } from '@/features/profile/components/action-card';
-import { MoneyCard } from '@/features/profile/components/money-card';
 import { NotificationsCard } from '@/features/profile/components/notifications-card';
-import { SignOutDialog } from '@/features/profile/components/sign-out-dialog';
 import { UserCard } from '@/features/profile/components/user-card';
 import {
   subscribeToUserProfile,
   updateCurrency,
-  updateMoneySettings,
   updateNotificationTopics,
   type UserProfile,
 } from '@/features/user/user-document';
@@ -59,7 +54,6 @@ export default function ProfileScreen() {
   const [isPermissionDenied, setIsPermissionDenied] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
-  const [isEditingMoney, setIsEditingMoney] = useState(false);
   /** Какой список выбора открыт: валюта, язык или никакой. */
   const [picker, setPicker] = useState<'currency' | 'language' | null>(null);
   const [error, setError] = useState<{ title: string; message: string } | null>(null);
@@ -132,11 +126,6 @@ export default function ProfileScreen() {
     }
   }
 
-  function toggleTopic(topic: NotificationTopic, next: boolean) {
-    void applyTopics({ ...topics, [topic]: next }, topics);
-  }
-
-  /** Общий переключатель: включает или выключает все разделы разом. */
   function toggleAll(next: boolean) {
     void applyTopics(
       {
@@ -165,22 +154,6 @@ export default function ProfileScreen() {
     }
   }
 
-  /** Остаток и доход: шторка общая с экраном «Баланс». */
-  async function saveMoney(values: { startingBalance: number; monthlyIncome: number | null }) {
-    if (!uid) return;
-
-    setIsEditingMoney(false);
-
-    try {
-      await updateMoneySettings(uid, {
-        currentBalance: values.startingBalance,
-        monthlyIncome: values.monthlyIncome,
-      });
-    } catch (cause) {
-      reportFailure(cause, t('profile.saveFailedMoney'));
-    }
-  }
-
   async function performSignOut() {
     setIsConfirmingSignOut(false);
     setIsSigningOut(true);
@@ -201,15 +174,9 @@ export default function ProfileScreen() {
 
         <UserCard displayName={displayName} email={email} photoURL={photoURL} />
 
-        <MoneyCard
-          onOpen={() => setIsEditingMoney(true)}
-          onAdd={() => setIsEditingMoney(true)}
-        />
-
         <NotificationsCard
           topics={topics}
           busy={isBusyNotifications}
-          onToggleTopic={toggleTopic}
           onToggleAll={toggleAll}
         />
 
@@ -249,16 +216,6 @@ export default function ProfileScreen() {
         />
       </ScrollView>
 
-      {isEditingMoney ? (
-        <MoneySheet
-          startingBalance={profile?.currentBalance ?? null}
-          monthlyIncome={profile?.monthlyIncome ?? null}
-          currency={currency}
-          onClose={() => setIsEditingMoney(false)}
-          onSubmit={saveMoney}
-        />
-      ) : null}
-
       <ActionDialog
         visible={picker === 'currency'}
         title={t('profile.section.currency')}
@@ -286,8 +243,14 @@ export default function ProfileScreen() {
         onClose={() => setPicker(null)}
       />
 
-      <SignOutDialog
+      {/* Выход — общий диалог приложения: по центру, «Остаться» / «Выйти». */}
+      <ConfirmDialog
         visible={isConfirmingSignOut}
+        title={t('profile.signOut.confirmTitle')}
+        message={t('profile.signOut.question')}
+        confirmLabel={t('entry.exitConfirm')}
+        cancelLabel={t('common.stay')}
+        destructive
         onConfirm={performSignOut}
         onCancel={() => setIsConfirmingSignOut(false)}
       />

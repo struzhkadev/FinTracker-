@@ -1,27 +1,25 @@
+import { useEffect, useState } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabIcon, type TabIconName } from '@/components/tab-icons';
 import { useTranslation, type TranslationKey } from '@/i18n';
-import { palette, radii, softShadow, tileShadow } from '@/theme/palette';
+import { cardShadow, design } from '@/theme/design';
+import { palette, radii } from '@/theme/palette';
 
-/**
- * Плитка вкладки: квадрат со скруглением, как на макете. Отступы плашки
- * подобраны так, чтобы белые плитки стояли ровно по центру панели.
- */
-const TILE = 48;
-const TRAY_PADDING = 18;
-const TRAY_PADDING_H = 24;
-/** Зона нажатия больше плитки: по ней удобнее попадать пальцем. */
+/** Высота плашки панели и её внутренние отступы. */
+const TRAY_PADDING = 14;
+const TRAY_PADDING_H = 16;
+/** Зона нажатия: по ней удобнее попадать пальцем, чем по иконке. */
 const TOUCH = 56;
+/** Тёмно-синий круг под активной вкладкой. */
+const CIRCLE = 52;
 
 type TabDefinition = {
   key: string;
-  /** Ключ перевода: подпись нужна только для скринридера. */
   labelKey: TranslationKey;
   icon: TabIconName;
-  /** Маршрут вкладки. null — вкладка ещё не готова и не нажимается. */
   href: '/' | '/balance' | '/analytics' | '/subscriptions' | '/profile' | null;
   /**
    * Второстепенные экраны, которые открываются «из» этой вкладки: на них панель
@@ -30,7 +28,6 @@ type TabDefinition = {
   owns?: readonly string[];
 };
 
-/** Порядок как в макете: «Баланс» слева от «Главной». */
 const TABS: readonly TabDefinition[] = [
   {
     key: 'balance',
@@ -61,13 +58,9 @@ const DEFAULT_ACTIVE = 2;
 /**
  * Нижняя навигация.
  *
- * Плашка лежит поверх градиента страницы (`(app)/_layout`) и скруглена сверху:
- * в углах видно продолжение страницы, а не отдельная подложка. Вкладка — белая
- * плитка; активная отличается цветом иконки и поднятой тенью — в макете все
- * плитки белые, поэтому заливкой её не выделяют.
- *
- * Панель стоит в потоке (её высоту занимает контейнер экранов), поэтому
- * списки под неё не прокручиваются.
+ * Активная вкладка — тёмно-синий круг с белой иконкой и чуть увеличенным
+ * размером. Круг не перерисовывается на новом месте, а переезжает: позиция
+ * привязана к `Animated.Value`, который пружиной догоняет индекс вкладки.
  */
 export function AppTabBar() {
   const router = useRouter();
@@ -75,14 +68,27 @@ export function AppTabBar() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
 
-  // Активная вкладка — та, чей маршрут открыт. Второстепенные экраны (цели,
-  // формы, категории) принадлежат своей вкладке и подсвечивают её.
   const foundIndex = TABS.findIndex(
     (tab) =>
       tab.href === pathname ||
       (tab.owns?.some((route) => pathname === route || pathname.startsWith(`${route}/`)) ?? false),
   );
   const activeIndex = foundIndex === -1 ? DEFAULT_ACTIVE : foundIndex;
+
+  const [progress] = useState(() => new Animated.Value(activeIndex));
+  const [rowWidth, setRowWidth] = useState(0);
+
+  useEffect(() => {
+    Animated.spring(progress, {
+      toValue: activeIndex,
+      useNativeDriver: true,
+      friction: 9,
+      tension: 80,
+    }).start();
+  }, [activeIndex, progress]);
+
+  const slotWidth = rowWidth > 0 ? rowWidth / TABS.length : 0;
+  const translateX = Animated.multiply(progress, slotWidth);
 
   function openTab(tab: TabDefinition) {
     if (!tab.href) return;
@@ -91,69 +97,77 @@ export function AppTabBar() {
 
   return (
     <View style={[styles.tray, { paddingBottom: Math.max(insets.bottom, TRAY_PADDING) }]}>
-      {TABS.map((tab, index) => {
-        const isActive = index === activeIndex;
-        const isDisabled = tab.href === null;
+      <View
+        style={styles.row}
+        onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
+        {rowWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.circle,
+              {
+                left: (slotWidth - CIRCLE) / 2,
+                transform: [{ translateX }],
+              },
+            ]}
+          />
+        ) : null}
 
-        return (
-          <Pressable
-            key={tab.key}
-            accessibilityRole="tab"
-            accessibilityLabel={t(tab.labelKey)}
-            accessibilityState={{ selected: isActive, disabled: isDisabled }}
-            disabled={isDisabled}
-            onPress={() => openTab(tab)}
-            style={({ pressed }) => [styles.slot, pressed && styles.pressed]}>
-            <View style={[styles.tile, isActive && styles.tileActive]}>
+        {TABS.map((tab, index) => {
+          const isActive = index === activeIndex;
+          const isDisabled = tab.href === null;
+
+          return (
+            <Pressable
+              key={tab.key}
+              accessibilityRole="tab"
+              accessibilityLabel={t(tab.labelKey)}
+              accessibilityState={{ selected: isActive, disabled: isDisabled }}
+              disabled={isDisabled}
+              onPress={() => openTab(tab)}
+              style={({ pressed }) => [styles.slot, pressed && styles.pressed]}>
               <TabIcon
                 name={tab.icon}
-                size={26}
-                color={isActive ? palette.navy : palette.navyMuted}
+                size={isActive ? 27 : 24}
+                color={isActive ? design.surface : palette.navyMuted}
               />
-            </View>
-          </Pressable>
-        );
-      })}
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  /**
-   * Плашка панели со скруглением верхних углов, как в макете.
-   *
-   * Под ней лежит градиент страницы из `(app)/_layout`, поэтому в скруглённых
-   * углах видно его продолжение, а не белое пятно.
-   */
   tray: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     paddingTop: TRAY_PADDING,
     paddingHorizontal: TRAY_PADDING_H,
     backgroundColor: palette.tray,
     borderTopLeftRadius: radii.tray,
     borderTopRightRadius: radii.tray,
   },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: TOUCH,
+  },
+  circle: {
+    position: 'absolute',
+    top: (TOUCH - CIRCLE) / 2,
+    width: CIRCLE,
+    height: CIRCLE,
+    borderRadius: CIRCLE / 2,
+    backgroundColor: design.card,
+    ...cardShadow,
+  },
   slot: {
-    width: TOUCH,
+    flex: 1,
     height: TOUCH,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pressed: {
-    opacity: 0.65,
-  },
-  tile: {
-    width: TILE,
-    height: TILE,
-    borderRadius: radii.tile,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: palette.tile,
-    ...softShadow,
-  },
-  tileActive: {
-    ...tileShadow,
+    opacity: 0.7,
   },
 });
