@@ -5,11 +5,14 @@
  * перезаписывается (иначе повторный вход затирал бы пользовательские настройки).
  */
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   serverTimestamp,
   setDoc,
+  writeBatch,
 } from '@react-native-firebase/firestore';
 import type { User } from '@react-native-firebase/auth';
 
@@ -18,14 +21,9 @@ import { toUserMessage } from '@/lib/errors';
 import { db } from '@/lib/firebase';
 import { reportSyncError } from '@/store/sync-error-store';
 
-import {
-  DEFAULT_NOTIFICATION_TOPICS,
-  NO_NOTIFICATION_TOPICS,
-  anyTopicEnabled,
-  toNotificationTopics,
-  type NotificationTopics,
-} from '@/features/notifications/topics';
 export const USERS_COLLECTION = 'users';
+/** Подколлекция целей: переводим их валюту вместе с профилем. */
+const GOALS_COLLECTION = 'goals';
 
 export type UserProfile = {
   uid: string;
@@ -45,12 +43,12 @@ export type UserProfile = {
   currentBalance: number | null;
   onboardingCompleted: boolean;
   /**
-   * «Присылать ли напоминания вообще» — вычисляется из разделов и хранится для
-   * планировщика: он включает расписание, только если выбрано хоть что-то.
+   * «Присылать ли напоминания вообще» — единственный флаг уведомлений.
+   *
+   * Разделов (подписки/аналитика/баланс/цели) больше нет: в профиле один
+   * переключатель, и отдельные флаги в документе не нужны.
    */
   notificationsEnabled: boolean;
-  /** Какие разделы напоминаний выбраны: подписки, аналитика, баланс, цели. */
-  notificationTopics: NotificationTopics;
   createdAt: unknown;
 };
 
@@ -78,18 +76,6 @@ function toProfile(uid: string, data: Record<string, unknown> | undefined): User
     // По умолчанию выключено: просить разрешение и слать уведомления без
     // явного согласия нельзя.
     notificationsEnabled: (data.notificationsEnabled as boolean) ?? false,
-    /**
-     * Разделы напоминаний.
-     *
-     * Если поле ещё не сохраняли, оно выводится из старого общего флага: у тех,
-     * кто уже включил уведомления, остаются все разделы, а у нового профиля
-     * пусто — человек сам отметит нужное, а не будет отключать лишнее.
-     */
-    notificationTopics: data.notificationTopics
-      ? toNotificationTopics(data.notificationTopics)
-      : data.notificationsEnabled === true
-        ? DEFAULT_NOTIFICATION_TOPICS
-        : NO_NOTIFICATION_TOPICS,
     createdAt: data.createdAt,
   };
 }
@@ -184,11 +170,10 @@ export async function updateMoneySettings(
 }
 
 /**
- * Общий флаг напоминаний.
+ * Единственный флаг напоминаний: включены они или нет.
  *
- * Отдельно от разделов почти не нужен: `updateNotificationTopics` пишет его сам.
- * Оставлен для случаев, когда надо выключить всё, не трогая выбор разделов —
- * например, при снятии разрешения в системе.
+ * Отдельных разделов (подписки, аналитика, баланс, цели) больше нет — в
+ * профиле один переключатель, поэтому и в документе одно поле.
  */
 export async function updateNotificationSettings(
   uid: string,
@@ -202,34 +187,26 @@ export async function updateNotificationSettings(
 }
 
 /**
- * Разделы напоминаний.
- *
- * Пишем весь набор целиком: частичная запись вложенной карты в Firestore
- * заменяет её значение, а не сливает поля, — так проще не потерять остальные
- * переключатели.
- *
- * Той же записью обновляем `notificationsEnabled`: он нужен планировщику и
- * всегда равен «выбран хотя бы один раздел», поэтому второго источника правды
- * не появляется и рассинхрона между ними не бывает.
- */
-export async function updateNotificationTopics(
-  uid: string,
-  topics: NotificationTopics,
-): Promise<void> {
-  await setDoc(
-    doc(db, USERS_COLLECTION, uid),
-    { notificationTopics: topics, notificationsEnabled: anyTopicEnabled(topics) },
-    { merge: true },
-  );
-}
-
-/**
  * Смена валюты профиля.
  *
  * Меняется только формат отображения сумм: числа в записях остаются как есть,
  * поэтому переключение не портит историю. Курсы не пересчитываем — это отдельная
  * и не всегда желаемая операция.
+ *
+ * Цели переводим в новую валюту следом: иначе цель, созданная в старой валюте,
+ * выпадала из «Отложено в целях» (суммы в разных валютах не складываются) и
+ * завышала «Доступно». Числа у целей тоже не пересчитываем — курса у нас нет.
  */
 export async function updateCurrency(uid: string, currency: string): Promise<void> {
   await setDoc(doc(db, USERS_COLLECTION, uid), { currency }, { merge: true });
+
+  const goals = await getDocs(collection(db, USERS_COLLECTION, uid, GOALS_COLLECTION));
+  if (goals.empty) return;
+
+  const batch = writeBatch(db);
+  goals.forEach((goal) => {
+    if (goal.data().currency === currency) return;
+    batch.set(doc(db, USERS_COLLECTION, uid, GOALS_COLLECTION, goal.id), { currency }, { merge: true });
+  });
+  await batch.commit();
 }

@@ -12,6 +12,7 @@ export const en: Record<TranslationKey, string> = {
   'common.back': '← Back',
   'common.backA11y': 'Back',
   'common.cancel': 'Cancel',
+  'common.done': 'Done',
   'common.save': 'Save',
   'common.stay': 'Stay',
   'common.close': 'Close',
@@ -110,6 +111,8 @@ export const en: Record<TranslationKey, string> = {
   'profile.notifications.goals': 'About goals',
   'profile.notifications.all': 'All in-app notifications',
   'profile.notifications.enable': 'Receive notifications',
+  'profile.notifications.on': 'On',
+  'profile.notifications.off': 'Off',
   'profile.notifications.singleHint':
     'Subscription charges, limits, goals and the month summary. At most one notification per day.',
   'profile.notifications.what':
@@ -416,7 +419,8 @@ export const en: Record<TranslationKey, string> = {
   'export.csv.comment': 'Comment',
   'export.csv.amount': 'Amount ({currency})',
   'export.csv.totalExpenses': 'Total expenses',
-  'export.csv.subscriptions': 'Scheduled subscriptions (for reference)',
+  'export.csv.subscriptions': 'Subscription charges',
+  'export.csv.subscriptionsUpcoming': 'Upcoming subscription charges (not included in the total)',
 
   // ── Fallback names ──────────────────────────────────────────────────────
   'fallback.noCategory': 'No category',
@@ -570,6 +574,8 @@ export const en: Record<TranslationKey, string> = {
   'notifications.charges.body': '{count} for {amount}.',
   'notifications.trial.title': 'The trial is ending',
   'notifications.trial.body': 'Tomorrow {name} charges {amount}.',
+  'notifications.upcoming.title': 'Upcoming charge',
+  'notifications.upcoming.body': '{date} {name} charges {amount}.',
   'notifications.access.title': 'Access is ending',
   'notifications.access.body': 'Access to {name} ends tomorrow.',
   'notifications.limit.title': 'The limit is used up',
@@ -677,7 +683,7 @@ export const en: Record<TranslationKey, string> = {
 
   // ── Subscriptions ────────────────────────────────────────────────────────
   'subscriptions.activeCount': 'Active subscriptions',
-  'subscriptions.monthlyTotal': 'Total spent per month',
+  'subscriptions.monthlyTotal': 'Per month, scheduled',
   // Bottom line of a subscription card; it is also shown on Home.
   'subscriptions.card.accessUntil': 'Access until {date}',
   'subscriptions.card.trialUntil': 'Trial until {date}',
@@ -722,7 +728,10 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.trial': 'Trial',
   'subscriptions.perMonth': '/month',
   'subscriptions.perYear': '/year',
+  'subscriptions.add.pause': 'Service supports pause',
+  'subscriptions.add.pauseHint': 'Then the subscription will show a “Pause” button',
   'subscriptions.swipeCancel': 'Cancel',
+  'subscriptions.swipeDelete': 'Delete',
 
   // Actions, errors and confirmations
   'subscriptions.action.changeDate': 'move the date',
@@ -730,7 +739,6 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.action.delete': 'delete the subscription',
   'subscriptions.action.pause': 'pause the subscription',
   'subscriptions.action.resume': 'resume the subscription',
-  'subscriptions.action.note': 'save the note',
   'subscriptions.action.reminder': 'save the reminder',
   'subscriptions.action.create': 'save the subscription',
   'subscriptions.noSession': 'No active session',
@@ -771,9 +779,9 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.add.namePlaceholder': 'For example, Spotify Premium',
   'subscriptions.add.category': 'Category',
   'subscriptions.add.plan': 'Plan (optional)',
-  'subscriptions.add.planPlaceholder': 'Individual',
+  'subscriptions.add.planPlaceholder': 'For example, Plus',
   'subscriptions.add.price': 'Price',
-  'subscriptions.add.pricePlaceholder': '9.99',
+  'subscriptions.add.pricePlaceholder': '0.00',
   'subscriptions.add.perMonth': 'Per month',
   'subscriptions.add.perYear': 'Per year',
   'subscriptions.add.nextPayment': 'Next charge',
@@ -781,7 +789,7 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.add.less': 'Less',
   'subscriptions.add.more': 'More',
   'subscriptions.add.trial': 'Trial period',
-  'subscriptions.add.trialHint': 'The list will show 0 until the end date.',
+  'subscriptions.add.trialHint': 'No money is charged until the trial ends.',
   'subscriptions.add.errorName': 'Enter the subscription name',
   'subscriptions.add.errorPrice': 'Enter the price as a number, for example 9.99',
   'subscriptions.add.errorNameTooLong':
@@ -796,9 +804,6 @@ export const en: Record<TranslationKey, string> = {
   'subscriptions.status.soon': 'Charging soon',
   'subscriptions.status.cancelled': 'Cancelled',
   'subscriptions.status.expired': 'Expired',
-  'subscriptions.note': 'Note',
-  'subscriptions.note.work': 'Work',
-  'subscriptions.note.personal': 'Personal',
   'subscriptions.reminder': 'Remind me about the charge',
   'subscriptions.reminder.1': '1 day before',
   'subscriptions.reminder.3': '3 days before',
@@ -833,6 +838,10 @@ export const en: Record<TranslationKey, string> = {
   'home.availableThisMonth': 'Available this month',
   'home.expensesMonth': 'Spent this month',
   'home.limitsMonth': 'Monthly limits',
+  'home.incomeMonth': 'Income this month',
+  'home.availableInfoTitle': 'Available this month',
+  'home.availableInfoText':
+    'This is free money: current balance minus what is set aside for goals and minus subscription charges still to come this month. Tap the card to see the breakdown.',
   'home.limitNotSet': 'Not set',
   'home.action.income': 'Income',
   'home.action.expense': 'Expense',

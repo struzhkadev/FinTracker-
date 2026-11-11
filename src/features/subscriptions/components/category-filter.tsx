@@ -65,6 +65,9 @@ export function CategoryFilterRow({
 const styles = StyleSheet.create({
   chips: {
     gap: 10,
+    // Запас под тень: иначе горизонтальный ScrollView обрезает её снизу
+    // и чипс выглядит как срезанный овал.
+    paddingVertical: 8,
   },
   chip: {
     paddingVertical: 7,

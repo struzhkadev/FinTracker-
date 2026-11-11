@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackButton } from '@/components/back-button';
+import { VerticalFade } from '@/components/vertical-fade';
 import { CalendarSheet } from '@/components/calendar-sheet';import { ConfirmDialog } from '@/components/confirm-dialog';
 import { toUserMessage } from '@/lib/errors';
 import { presetLabel, useTranslation } from '@/i18n';
@@ -64,6 +65,11 @@ type MoneyEntryFormProps = {
   accentColor: string;
   /** Цвет текста поверх акцента: подпись кнопки и выбранной категории. */
   onAccentColor: string;
+  /**
+   * Тёплый или зелёный оттенок фона сверху — как на макетах форм.
+   * Расход — розовый, доход — мятно-зелёный.
+   */
+  tint?: 'expense' | 'income';
   /**
    * Разрешить ввести свой источник, которого нет в списке. Нужно доходам:
    * у них список фиксированный, а поводы бывают самые разные.
@@ -126,6 +132,7 @@ export function MoneyEntryForm({
   saveLabel,
   accentColor,
   onAccentColor,
+  tint,
   allowCustomCategory = false,
   allowCategorySetup = false,
   defaultCategoryId,
@@ -317,6 +324,28 @@ export function MoneyEntryForm({
 
   return (
     <SafeAreaView style={styles.flex} edges={['top']}>
+      {/* Оттенок на весь экран, как на макетах: розовый у расхода, зелёный у дохода. */}
+      {tint ? (
+        <VerticalFade
+          style={styles.tintLayer}
+          stops={
+            tint === 'expense'
+              ? [
+                  { color: '#F3B8BE', opacity: 0.9, offset: 0 },
+                  { color: '#F6D6DA', opacity: 0.55, offset: 0.28 },
+                  { color: '#F6D6DA', opacity: 0.22, offset: 0.6 },
+                  { color: '#F6D6DA', opacity: 0, offset: 1 },
+                ]
+              : [
+                  { color: '#B7E4C7', opacity: 0.9, offset: 0 },
+                  { color: '#D5EEDF', opacity: 0.55, offset: 0.28 },
+                  { color: '#D5EEDF', opacity: 0.22, offset: 0.6 },
+                  { color: '#D5EEDF', opacity: 0, offset: 1 },
+                ]
+          }
+        />
+      ) : null}
+
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -541,6 +570,14 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  /** Цветной слой на всю страницу: плавно уходит в прозрачность к низу. */
+  tintLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   header: {
     gap: 8,
     paddingHorizontal: 18,
@@ -627,7 +664,9 @@ const styles = StyleSheet.create({
   },
   footer: {
     paddingHorizontal: 18,
-    paddingBottom: 12,
+    // Панель навигации плавает поверх контента: без запаса кнопка «Сохранить»
+    // уходила под стекло и до неё нельзя было добраться.
+    paddingBottom: 108,
     paddingTop: 8,
   },
   saveButton: {

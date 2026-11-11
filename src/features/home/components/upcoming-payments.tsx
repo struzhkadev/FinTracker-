@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Language } from '@/i18n/types';
 import { formatMoney } from '@/lib/format';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 export type UpcomingPayment = {
@@ -59,11 +59,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 20,
     backgroundColor: design.surface,
-    shadowColor: design.card,
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
+    ...cardShadow,
   },
   row: {
     flexDirection: 'row',

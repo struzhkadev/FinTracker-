@@ -123,6 +123,7 @@ export default function EditExpenseScreen() {
       saveLabel={t('entry.saveChanges')}
       accentColor={design.card}
       onAccentColor={design.surface}
+      tint="expense"
       allowCategorySetup
       initialValue={{
         amount: expense.amount,

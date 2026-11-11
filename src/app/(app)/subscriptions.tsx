@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,12 +18,10 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MessageDialog } from '@/components/message-dialog';
 import { AddSubscriptionSheet } from '@/features/subscriptions/components/add-subscription-sheet';
 import { CategoryFilterRow } from '@/features/subscriptions/components/category-filter';
-import { DetailsSheet } from '@/features/subscriptions/components/details-sheet';
 import { PlusIcon } from '@/features/subscriptions/components/icons';
 import { SubscriptionCard } from '@/features/subscriptions/components/subscription-card';
 import { SummaryCard } from '@/features/subscriptions/components/summary-card';
 import {
-  DEFAULT_SORT,
   filterByCategory,
   isArchived,
   sortSubscriptions,
@@ -31,10 +29,8 @@ import {
   type CategoryFilter,
 } from '@/features/subscriptions/logic';
 import { useTranslation } from '@/i18n';
-import { subscribeToExpenses } from '@/features/expenses/repository';
-import type { Expense } from '@/features/expenses/types';
+import { toUserMessage } from '@/lib/errors';
 import { subscribeToUserProfile } from '@/features/user/user-document';
-import { datesAfterResume } from '@/features/subscriptions/charges';
 import {
   createSubscription,
   deleteSubscription,
@@ -44,9 +40,7 @@ import {
 } from '@/features/subscriptions/repository';
 import type {
   NewSubscription,
-  ReminderDays,
   Subscription,
-  SubscriptionNote,
 } from '@/features/subscriptions/types';
 
 /**
@@ -69,8 +63,6 @@ export default function SubscriptionsScreen() {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [items, setItems] = useState<Subscription[]>([]);
-  // Списания подписок из журнала расходов: из них собирается история платежей.
-  const [payments, setPayments] = useState<Expense[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   /** Валюта профиля: до этого экран был единственным с зашитым BYN. */
   const [currency, setCurrency] = useState('BYN');
@@ -80,12 +72,20 @@ export default function SubscriptionsScreen() {
   const [loadedUid, setLoadedUid] = useState<string | null>(null);
 
   const [category, setCategory] = useState<CategoryFilter>('all');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Подписка, отмену которой подтверждаем. */
   const [pendingCancel, setPendingCancel] = useState<Subscription | null>(null);
+  /** Подписка, удаление которой подтверждаем (уже отменённая). */
+  const [pendingDelete, setPendingDelete] = useState<Subscription | null>(null);
   // Номер открытия формы: 0 — закрыта. Счётчик (а не флаг) нужен, чтобы форма
   // монтировалась заново на каждое открытие и не «запоминала» прошлый ввод.
   const [addSession, setAddSession] = useState(0);
+
+  /** «Оставить» в алерте: карточки возвращаются на место. */
+  const [swipeResetKey, setSwipeResetKey] = useState(0);
+  /** Какую карточку убираем влево после подтверждения. */
+  const [flyOutId, setFlyOutId] = useState<string | null>(null);
+  /** Что делать после анимации улёта. */
+  const pendingFlyOut = useRef<{ id: string; action: 'cancel' | 'delete' } | null>(null);
 
   // «Сейчас» обновляем вместе с данными: подписи вида «через 12 дней» должны
   // считаться от текущей даты, но не пересчитываться на каждом рендере.
@@ -111,13 +111,6 @@ export default function SubscriptionsScreen() {
     return unsubscribe;
   }, [uid]);
 
-  // Журнал списаний: история платежей в деталях подписки собирается из него.
-  useEffect(() => {
-    if (!uid) return;
-
-    return subscribeToExpenses(uid, setPayments);
-  }, [uid]);
-
   // Валюта берётся из профиля: раньше экран показывал BYN при любых настройках.
   useEffect(() => {
     if (!uid) return;
@@ -128,15 +121,6 @@ export default function SubscriptionsScreen() {
   }, [uid]);
 
   const isLoading = uid !== null && loadedUid !== uid;
-
-  // История платежей выбранной подписки: только её списания, свежие сверху.
-  const selectedPayments = useMemo(
-    () =>
-      payments
-        .filter((payment) => payment.subscriptionId !== null && payment.subscriptionId === selectedId)
-        .sort((left, right) => right.spentAt.getTime() - left.spentAt.getTime()),
-    [payments, selectedId],
-  );
 
   // Сводка считается по всему списку, а не по видимой части: это состояние счёта.
   const summary = useMemo(() => summarize(items), [items]);
@@ -152,12 +136,8 @@ export default function SubscriptionsScreen() {
     const active = items.filter((item) => !isArchived(item, now));
     const scoped = category === 'archive' ? inArchive : filterByCategory(active, category);
 
-    return sortSubscriptions(scoped, DEFAULT_SORT);
+    return sortSubscriptions(scoped);
   }, [items, category, now]);
-
-  // Выбранную подписку ищем в items, а не храним копию: после отмены или паузы
-  // окно деталей должно показывать уже новое состояние.
-  const selected = items.find((item) => item.id === selectedId) ?? null;
 
   const appearKey = category;
 
@@ -165,8 +145,9 @@ export default function SubscriptionsScreen() {
   const [error, setError] = useState<{ title: string; message: string } | null>(null);
 
   function reportFailure(cause: unknown, action: string) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    setError({ title: t('subscriptions.failed', { action }), message });
+    // Пользователю — понятный текст, а не сырое сообщение Firebase.
+    const title = t('subscriptions.failed', { action });
+    setError({ title, message: toUserMessage(cause, title) });
   }
 
   async function patch(id: string, changes: SubscriptionPatch, action: string) {
@@ -182,6 +163,48 @@ export default function SubscriptionsScreen() {
     // Спрашиваем подтверждение: свайп легко сделать случайно, а отмена
     // останавливает списания. Вернуть можно только новой подпиской.
     setPendingCancel(subscription);
+  }
+
+  /** Уже отменённую подписку свайп удаляет: отменять её второй раз нельзя. */
+  function handleDelete(subscription: Subscription) {
+    setPendingDelete(subscription);
+  }
+
+  /** «Оставить»: закрываем алерт и возвращаем выдвинутую карточку на место. */
+  function keepSubscription() {
+    setPendingCancel(null);
+    setPendingDelete(null);
+    setSwipeResetKey((value) => value + 1);
+  }
+
+  /** Подтвердили: сперва карточка уезжает, данные меняем после анимации. */
+  function startFlyOut(id: string, action: 'cancel' | 'delete') {
+    pendingFlyOut.current = { id, action };
+    setPendingCancel(null);
+    setPendingDelete(null);
+    setFlyOutId(id);
+  }
+
+  function confirmPendingAction() {
+    const target = pendingFlyOut.current;
+    pendingFlyOut.current = null;
+    setFlyOutId(null);
+    setSwipeResetKey((value) => value + 1);
+    if (!target) return;
+
+    if (target.action === 'delete') {
+      if (!uid) return;
+      void deleteSubscription(uid, target.id).catch((cause: unknown) =>
+        reportFailure(cause, t('subscriptions.action.delete')),
+      );
+      return;
+    }
+
+    void patch(
+      target.id,
+      { isCancelled: true, isPaused: false },
+      t('subscriptions.action.cancel'),
+    );
   }
 
   const isAdding = addSession > 0;
@@ -239,8 +262,12 @@ export default function SubscriptionsScreen() {
               currency={currency}
               appearKey={appearKey}
               index={index}
+              resetKey={swipeResetKey}
+              flyOutId={flyOutId}
+              onFlyOutFinished={confirmPendingAction}
               onPress={(subscription) => router.push({ pathname: '/subscription-profile', params: { id: subscription.id } })}
               onCancel={handleCancel}
+              onDelete={handleDelete}
             />
           )}
           ListEmptyComponent={
@@ -280,49 +307,6 @@ export default function SubscriptionsScreen() {
         />
       </SafeAreaView>
 
-      <DetailsSheet
-        subscription={selected}
-        payments={selectedPayments}
-        currency={currency}
-        now={now}
-        onClose={() => setSelectedId(null)}
-        onCancelSubscription={(id) => {
-          void patch(id, { isCancelled: true, isPaused: false }, t('subscriptions.action.cancel'));
-          setSelectedId(null);
-        }}
-        onDeleteSubscription={(id) => {
-          setSelectedId(null);
-          if (!uid) return;
-          void deleteSubscription(uid, id).catch((cause: unknown) =>
-            reportFailure(cause, t('subscriptions.action.delete')),
-          );
-        }}
-        onTogglePause={(id) => {
-          const target = items.find((item) => item.id === id);
-          if (!target) return;
-
-          if (!target.isPaused) {
-            void patch(id, { isPaused: true }, t('subscriptions.action.pause'));
-            return;
-          }
-
-          // Возобновление: за время паузы дата уехала в прошлое, и планировщик
-          // выписал бы расход за каждый пропущенный период. Переносим даты вперёд.
-          const dates = datesAfterResume(target, new Date());
-          void patch(
-            id,
-            { isPaused: false, ...(dates ?? {}) },
-            t('subscriptions.action.resume'),
-          );
-        }}
-        onNoteChange={(id, note: SubscriptionNote) => {
-          void patch(id, { note }, t('subscriptions.action.note'));
-        }}
-        onReminderChange={(id, days: ReminderDays) => {
-          void patch(id, { reminderDays: days }, t('subscriptions.action.reminder'));
-        }}
-      />
-
       <ConfirmDialog
         visible={pendingCancel !== null}
         title={t('subscriptions.cancelTitle')}
@@ -338,16 +322,26 @@ export default function SubscriptionsScreen() {
         cancelLabel={t('subscriptions.keep')}
         destructive
         onConfirm={() => {
-          if (pendingCancel) {
-            void patch(
-              pendingCancel.id,
-              { isCancelled: true, isPaused: false },
-              t('subscriptions.action.cancel'),
-            );
-          }
-          setPendingCancel(null);
+          if (pendingCancel) startFlyOut(pendingCancel.id, 'cancel');
         }}
-        onCancel={() => setPendingCancel(null)}
+        onCancel={keepSubscription}
+      />
+
+      <ConfirmDialog
+        visible={pendingDelete !== null}
+        title={t('subscriptions.deleteTitle')}
+        message={
+          pendingDelete
+            ? t('subscriptions.deleteText', { name: pendingDelete.name })
+            : ''
+        }
+        confirmLabel={t('subscriptions.deleteConfirm')}
+        cancelLabel={t('subscriptions.keep')}
+        destructive
+        onConfirm={() => {
+          if (pendingDelete) startFlyOut(pendingDelete.id, 'delete');
+        }}
+        onCancel={keepSubscription}
       />
 
       <MessageDialog
@@ -360,6 +354,7 @@ export default function SubscriptionsScreen() {
       {isAdding ? (
         <AddSubscriptionSheet
           key={addSession}
+          currency={currency}
           onClose={() => setAddSession(0)}
           onSubmit={async (input: NewSubscription) => {
             if (!uid) throw new Error(t('subscriptions.noSession'));
@@ -383,7 +378,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: CONTENT_PADDING,
-    paddingBottom: 24,
+    paddingBottom: 108,
   },
   headerBlock: {
     gap: 22,

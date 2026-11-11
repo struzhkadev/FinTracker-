@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import type { MonthSummary } from '@/features/money/logic';
 import { useTranslation } from '@/i18n';
 import { formatMoney } from '@/lib/format';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { cardShadow, design } from '@/theme/design';
 
 type FreeMoneySheetProps = {
   visible: boolean;
@@ -141,18 +141,18 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '88%',
-    backgroundColor: palette.background,
-    borderTopLeftRadius: radii.card,
-    borderTopRightRadius: radii.card,
+    backgroundColor: '#F5F8FE',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
     paddingTop: 8,
-    ...softShadow,
+    ...cardShadow,
   },
   handle: {
     alignSelf: 'center',
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: palette.border,
+    backgroundColor: design.border,
   },
   content: {
     paddingHorizontal: 20,
@@ -161,16 +161,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: {
-    color: palette.textMuted,
+    color: design.muted,
     fontSize: 14,
   },
   total: {
-    color: palette.text,
+    color: design.ink,
     fontSize: 32,
     fontWeight: '700',
   },
   groupTitle: {
-    color: palette.text,
+    color: design.ink,
     fontSize: 16,
     fontWeight: '700',
     marginTop: 8,
@@ -185,14 +185,14 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   rowLabel: {
-    color: palette.text,
+    color: design.ink,
     fontSize: 15,
   },
   rowLabelStrong: {
     fontWeight: '700',
   },
   rowValue: {
-    color: palette.text,
+    color: design.ink,
     fontSize: 15,
     fontWeight: '600',
   },
@@ -202,21 +202,21 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: palette.border,
+    backgroundColor: design.border,
   },
   close: {
     marginTop: 8,
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: palette.accent,
+    borderRadius: 16,
+    backgroundColor: design.card,
   },
   closePressed: {
     opacity: 0.85,
   },
   closeLabel: {
-    color: palette.card,
+    color: design.surface,
     fontSize: 16,
     fontWeight: '600',
   },

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -114,6 +114,8 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [state, setState] = useState<OnboardingState>(INITIAL_ONBOARDING_STATE);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  /** Замок от двойного нажатия «Готово»: state обновляется только после ре-рендера. */
+  const submitLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const { t } = useTranslation();
 
@@ -151,7 +153,9 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
   }
 
   async function handleFinish(nextState: OnboardingState = state) {
-    if (isSubmitting) return;
+    // ref-замок, а не только state: два быстрых тапа до ре-рендера создавали
+    // две пачки с разными id категорий — дубли в базе.
+    if (submitLock.current || isSubmitting) return;
 
     const draft = buildDraft(nextState);
     const problem = draftProblem(draft, (key, params) => t(key, params));
@@ -160,6 +164,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
       return;
     }
 
+    submitLock.current = true;
     setIsSubmitting(true);
     setError(null);
     try {
@@ -167,6 +172,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
       // Закрывать онбординг вручную не нужно: подписка на users/{uid} увидит
       // onboardingCompleted: true, и главный экран уберёт этот оверлей.
     } catch (cause) {
+      submitLock.current = false;
       setError(toUserMessage(cause, t('onboarding.saveError')));
       setIsSubmitting(false);
     }

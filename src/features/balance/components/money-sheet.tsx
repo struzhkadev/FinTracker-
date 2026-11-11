@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
-import { formatAmount, parseAmount } from '@/lib/format';
+import { formatSignedAmount, parseAmount, parseMoney } from '@/lib/format';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
@@ -38,10 +38,12 @@ export function MoneySheet({
 }: MoneySheetProps) {
   const { t, language } = useTranslation();
   const [balanceInput, setBalanceInput] = useState(() =>
-    startingBalance === null ? '' : formatAmount(startingBalance, language),
+    // Знаковое форматирование: овердрафт (-500) должен остаться минусом,
+    // иначе «Сохранить» без правок переворачивало его в плюс.
+    startingBalance === null ? '' : formatSignedAmount(startingBalance, language),
   );
   const [incomeInput, setIncomeInput] = useState(() =>
-    monthlyIncome === null ? '' : formatAmount(monthlyIncome, language),
+    monthlyIncome === null ? '' : formatSignedAmount(monthlyIncome, language),
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -53,7 +55,8 @@ export function MoneySheet({
     }
 
     // Пустой доход — это «не указан», а не ошибка: поле необязательное.
-    const income = incomeInput.trim() ? parseAmount(incomeInput) : null;
+    // Отрицательный план дохода невозможен, поэтому здесь parseMoney, как в онбординге.
+    const income = incomeInput.trim() ? parseMoney(incomeInput) : null;
     if (incomeInput.trim() && income === null) {
       setError(t('money.errorIncome'));
       return;

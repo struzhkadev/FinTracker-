@@ -4,10 +4,6 @@
  * Обычный арифметический калькулятор в оформлении макета: белая карточка
  * дисплея, клавиши-плитки, синие операторы и зелёная «равно». Сверху — строка
  * выражения, чтобы было видно, из чего получился результат.
- *
- * Под дисплеем три быстрых действия для денежных расчётов: умножить на 12
- * (сколько подписка стоит в год), разделить на 2 (пополам) и снять 10%
- * (скидка). Это не отдельные операции — они применяются к текущему числу сразу.
  */
 import { useState } from 'react';
 import {
@@ -186,19 +182,6 @@ export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
     setOverwrite(true);
   }
 
-  /** Быстрое действие применяется к текущему числу сразу. */
-  function applyQuick(factor: number, label: string) {
-    if (isError) return;
-
-    const value = toNumber(input);
-
-    setExpression(`${groupDigits(toPlain(value))} ${label}`);
-    setInput(toPlain(value * factor));
-    setAccumulator(null);
-    setOperator(null);
-    setOverwrite(true);
-  }
-
   /** «%» — сотая часть текущего числа, как в обычном калькуляторе. */
   function pressPercent() {
     if (isError) return;
@@ -274,30 +257,6 @@ export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
               minimumFontScale={0.5}>
               {display}
             </Text>
-          </View>
-
-          <View style={styles.quickRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('calc.quickYear')}
-              onPress={() => applyQuick(12, '× 12')}
-              style={({ pressed }) => [styles.quick, pressed && styles.keyPressed]}>
-              <Text style={styles.quickLabel}>× 12</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('calc.quickHalf')}
-              onPress={() => applyQuick(0.5, '÷ 2')}
-              style={({ pressed }) => [styles.quick, pressed && styles.keyPressed]}>
-              <Text style={styles.quickLabel}>÷ 2</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('calc.quickDiscount')}
-              onPress={() => applyQuick(0.9, '− 10%')}
-              style={({ pressed }) => [styles.quick, pressed && styles.keyPressed]}>
-              <Text style={styles.quickLabel}>− 10%</Text>
-            </Pressable>
           </View>
 
           <View style={styles.pad}>
@@ -433,23 +392,6 @@ const styles = StyleSheet.create({
   resultError: {
     color: design.red,
     fontSize: 26,
-  },
-  quickRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  quick: {
-    flex: 1,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: design.tile,
-  },
-  quickLabel: {
-    color: design.card,
-    fontFamily: fonts.semibold,
-    fontSize: 13,
   },
   pad: {
     gap: 8,

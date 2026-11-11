@@ -1,7 +1,8 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { cardShadow, design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type MessageDialogProps = {
   visible: boolean;
@@ -14,7 +15,8 @@ type MessageDialogProps = {
  * Сообщение в оформлении приложения: ошибка или справка с одной кнопкой.
  *
  * Заменяет системный `Alert.alert` там, где спрашивать нечего — только прочитать
- * и закрыть. Рисуется своими цветами, шрифтом и скруглением.
+ * и закрыть. Стиль тот же, что у диалогов подтверждения: белая карточка по
+ * центру, тёмно-синий текст и синяя кнопка.
  */
 export function MessageDialog({ visible, title, message, onClose }: MessageDialogProps) {
   const { t } = useTranslation();
@@ -58,37 +60,36 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     gap: 10,
     padding: 20,
-    borderRadius: radii.card,
-    backgroundColor: palette.card,
-    ...softShadow,
+    borderRadius: 24,
+    backgroundColor: design.surface,
+    ...cardShadow,
   },
   title: {
-    color: palette.text,
+    color: design.ink,
+    fontFamily: fonts.bold,
     fontSize: 18,
-    fontWeight: '700',
   },
   message: {
-    color: palette.textMuted,
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 14,
     lineHeight: 20,
   },
   button: {
-    alignSelf: 'flex-end',
-    minWidth: 108,
-    height: 44,
+    alignSelf: 'stretch',
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 6,
-    paddingHorizontal: 16,
-    borderRadius: radii.button,
-    backgroundColor: palette.accent,
+    borderRadius: 14,
+    backgroundColor: design.card,
   },
   pressed: {
     opacity: 0.85,
   },
   buttonLabel: {
-    color: palette.card,
+    color: design.surface,
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
   },
 });

@@ -101,6 +101,7 @@ export default function AddIncomeScreen() {
       saveLabel={t('entry.saveIncome')}
       accentColor={design.card}
       onAccentColor={design.surface}
+      tint="income"
       allowCategorySetup
       defaultCategoryId={defaultCategoryId}
       onSubmit={handleSubmit}

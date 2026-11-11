@@ -36,8 +36,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderRadius: 20,
-    // Голубой из макета: он светлее страницы и отделяет блок от белых карточек.
-    backgroundColor: '#97B3EA',
+    // Тёмно-синий, как иконки и акцентные блоки приложения.
+    backgroundColor: design.card,
   },
   textBlock: {
     flex: 1,

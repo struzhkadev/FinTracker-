@@ -13,7 +13,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
 import type { Language } from '@/i18n/types';
-import { formatAmount, formatMoney } from '@/lib/format';
+import { formatAmount, formatMoney, formatSignedAmount, toCents } from '@/lib/format';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
@@ -53,7 +53,8 @@ export function BalanceHero({
   onOpenGoals,
 }: BalanceHeroProps) {
   const { t } = useTranslation();
-  const abovePlan = monthlyIncome === null ? null : income - monthlyIncome;
+  // Округляем: иначе 29,98 - 29,979999 даёт «-0,00 BYN».
+  const abovePlan = monthlyIncome === null ? null : toCents(income - monthlyIncome);
 
   return (
     <View style={styles.card}>
@@ -86,7 +87,7 @@ export function BalanceHero({
         <View style={styles.statsDivider} />
         <Stat label={t('analytics.expenses')} value={formatAmount(outcome, language)} />
         <View style={styles.statsDivider} />
-        <Stat label={t('balance.left')} value={formatAmount(left, language)} />
+        <Stat label={t('balance.left')} value={formatSignedAmount(left, language)} />
       </View>
 
       {subscriptionsCharged > 0 ? (

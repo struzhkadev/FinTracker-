@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -17,10 +17,10 @@ import { formatDays, formatFullDate, formatMoney, toCents } from '@/lib/format';
 import { LIMITS } from '@/lib/limits';
 
 import { CATEGORY_LABELS, SUBSCRIPTION_CATEGORIES } from '../logic';
-import { palette, radii, softShadow } from '../palette';
+import { cardShadow, design } from '@/theme/design';
 import { badgeFromName, SERVICE_CATALOG, type CatalogService } from '../service-catalog';
 import type { BillingPeriod, NewSubscription, SubscriptionCategory } from '../types';
-import { ChevronLeftIcon, CloseIcon, PlusIcon } from './icons';
+import { ChevronLeftIcon, PlusIcon } from './icons';
 import { ServiceBadge } from './service-badge';
 
 /** Цвет плашки для подписки, добавленной вручную: по категории. */
@@ -59,6 +59,8 @@ function daysUntilNextPayment(period: BillingPeriod): number {
 type AddSubscriptionSheetProps = {
   onClose: () => void;
   onSubmit: (input: NewSubscription) => Promise<void>;
+  /** Валюта профиля: иначе подсказки и цены каталога были в BYN при любых настройках. */
+  currency: string;
 };
 
 type Step = 'choice' | 'catalog' | 'form';
@@ -75,7 +77,7 @@ type Step = 'choice' | 'catalog' | 'form';
  * условию), поэтому состояние не «запоминает» предыдущий ввод и сбрасывать
  * его эффектом не нужно.
  */
-export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheetProps) {
+export function AddSubscriptionSheet({ onClose, onSubmit, currency }: AddSubscriptionSheetProps) {
   const { t, language } = useTranslation();
   const { height: windowHeight } = useWindowDimensions();
 
@@ -89,22 +91,27 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
   const [period, setPeriod] = useState<BillingPeriod>('month');
   const [days, setDays] = useState(() => daysUntilNextPayment('month'));
   const [isTrial, setIsTrial] = useState(false);
+  // Пользователь сам отмечает, поддерживает ли сервис паузу.
+  const [canPause, setCanPause] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  /** Замок от двойного нажатия: state успевает обновиться только после ре-рендера. */
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   function pickService(picked: CatalogService) {
     setService(picked);
     setName(picked.name);
-    // В документ пишем канонический тариф, а не перевод: иначе подписка,
-    // добавленная на английском, сохранила бы «Individual» и показывала это
-    // слово в русском интерфейсе. Перевод подставляется при показе, по planKey.
-    setPlan(picked.plan);
+    // Тариф и цену человек вводит сам: у сервиса их несколько, и зашитая цена
+    // вводила бы в заблуждение. Поля оставляем пустыми.
+    setPlan('');
     setCategory(picked.category);
-    setPriceText(String(picked.price).replace('.', ','));
-    setPeriod(picked.period);
+    setPriceText('');
+    setPeriod('month');
     // Следующее списание — через календарный месяц от сегодня, а не через 30 дней.
-    setDays(daysUntilNextPayment(picked.period));
+    setDays(daysUntilNextPayment('month'));
     setIsTrial(false);
+    // Флаг паузы относится к прошлому сервису — сбрасываем вместе с остальным.
+    setCanPause(false);
     setError(null);
     setStep('form');
   }
@@ -118,6 +125,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
     setPeriod('month');
     setDays(daysUntilNextPayment('month'));
     setIsTrial(false);
+    setCanPause(false);
     setError(null);
     setStep('form');
   }
@@ -137,6 +145,10 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
   }
 
   async function submit() {
+    // ref-замок: state успевает обновиться только после ре-рендера, и два быстрых
+    // нажатия «Добавить» создавали две подписки и два списания.
+    if (savingRef.current || isSaving) return;
+
     const trimmedName = name.trim();
     const price = parsePrice(priceText);
 
@@ -155,14 +167,23 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
     if (price > LIMITS.subscriptionPrice) {
       setError(
         t('subscriptions.add.errorPriceTooBig', {
-          amount: formatMoney(LIMITS.subscriptionPrice, 'BYN', language),
+          amount: formatMoney(LIMITS.subscriptionPrice, currency, language),
         }),
       );
       return;
     }
 
     setError(null);
+    savingRef.current = true;
     setIsSaving(true);
+
+    // Опорный день: для стандартного срока — сегодняшнее число (31-е остаётся
+    // 31-м), для выбранного вручную — день первой оплаты.
+    const paymentDay = new Date();
+    paymentDay.setDate(paymentDay.getDate() + days);
+    const anchorDay =
+      days === daysUntilNextPayment(period) ? new Date().getDate() : paymentDay.getDate();
+
     try {
       await onSubmit({
         serviceKey: service?.key ?? null,
@@ -174,13 +195,13 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
         color: service?.color ?? CATEGORY_COLORS[category],
         badge: badgeFromName(trimmedName),
         daysUntilPayment: days,
+        anchorDay,
         isTrial,
-        canPause: service?.canPause ?? false,
-        // Заметку в форме не спрашиваем: она переключается в карточке подписки.
-        note: 'personal',
+        canPause,
       });
       onClose();
     } catch (cause) {
+      savingRef.current = false;
       setError(
         cause instanceof Error
           ? t('subscriptions.add.saveFailed', { message: cause.message })
@@ -219,7 +240,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                 accessibilityLabel={t('common.backA11y')}
                 onPress={() => setStep(step === 'form' && !service ? 'choice' : step === 'form' ? 'catalog' : 'choice')}
                 style={styles.headerButton}>
-                <ChevronLeftIcon size={26} color={palette.text} />
+                <ChevronLeftIcon size={26} color={design.ink} />
               </Pressable>
             )}
 
@@ -231,13 +252,9 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                   : t('subscriptions.add.formTitle')}
             </Text>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('common.close')}
-              onPress={onClose}
-              style={styles.headerButton}>
-              <CloseIcon size={22} color={palette.textMuted} />
-            </Pressable>
+            {/* Крестик убран: шторка закрывается свайпом вниз. Пустая плашка
+                той же ширины держит заголовок по центру. */}
+            <View style={styles.headerButton} />
           </View>
 
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -260,7 +277,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                   onPress={startCustom}
                   style={({ pressed }) => [styles.choice, pressed && styles.pressed]}>
                   <View style={styles.choiceIcon}>
-                    <PlusIcon size={22} color={palette.accent} />
+                    <PlusIcon size={22} color={design.card} />
                   </View>
                   <View style={styles.choiceText}>
                     <Text style={styles.choiceTitle}>{t('subscriptions.add.customService')}</Text>
@@ -288,12 +305,8 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     />
                     <View style={styles.choiceText}>
                       <Text style={styles.choiceTitle}>{item.name}</Text>
-                      <Text style={styles.choiceHint}>
-                        {t(CATEGORY_LABELS[item.category])} · {formatMoney(item.price, 'BYN', language)}
-                        {item.period === 'month'
-                          ? t('subscriptions.perMonth')
-                          : t('subscriptions.perYear')}
-                      </Text>
+                      {/* Тариф и цену человек вводит сам — здесь только категория. */}
+                      <Text style={styles.choiceHint}>{t(CATEGORY_LABELS[item.category])}</Text>
                     </View>
                   </Pressable>
                 ))}
@@ -302,8 +315,8 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                   accessibilityRole="button"
                   onPress={startCustom}
                   style={({ pressed }) => [styles.catalogRow, pressed && styles.pressed]}>
-                  <View style={[styles.choiceIcon, styles.customIcon]}>
-                    <PlusIcon size={22} color={palette.accent} />
+                  <View style={styles.customBadge}>
+                    <PlusIcon size={22} color={design.card} />
                   </View>
                   <View style={styles.choiceText}>
                     <Text style={styles.choiceTitle}>{t('subscriptions.add.notInList')}</Text>
@@ -319,7 +332,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     value={name}
                     onChangeText={setName}
                     placeholder={t('subscriptions.add.namePlaceholder')}
-                    placeholderTextColor={palette.textMuted}
+                    placeholderTextColor={design.muted}
                     maxLength={LIMITS.subscriptionName}
                     style={styles.input}
                   />
@@ -349,7 +362,7 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     value={plan}
                     onChangeText={setPlan}
                     placeholder={t('subscriptions.add.planPlaceholder')}
-                    placeholderTextColor={palette.textMuted}
+                    placeholderTextColor={design.muted}
                     style={styles.input}
                   />
                 </Field>
@@ -358,9 +371,19 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                   <View style={styles.row}>
                     <TextInput
                       value={priceText}
-                      onChangeText={setPriceText}
+                      onChangeText={(text) => {
+                        // Только цифры и один десятичный разделитель: буквы в сумме
+                        // невозможны физически, а мусор молча ломал разбор цены.
+                        const cleaned = text.replace(/[^\d.,]/g, '').replace(/\./g, ',');
+                        const [integer, ...rest] = cleaned.split(',');
+                        setPriceText(
+                          rest.length === 0
+                            ? integer
+                            : `${integer},${rest.join('').replace(/,/g, '').slice(0, 2)}`,
+                        );
+                      }}
                       placeholder={t('subscriptions.add.pricePlaceholder')}
-                      placeholderTextColor={palette.textMuted}
+                      placeholderTextColor={design.muted}
                       keyboardType="decimal-pad"
                       maxLength={12}
                       style={[styles.input, styles.rowInput]}
@@ -423,14 +446,28 @@ export function AddSubscriptionSheet({ onClose, onSubmit }: AddSubscriptionSheet
                     <Text style={styles.choiceTitle}>{t('subscriptions.add.trial')}</Text>
                     <Text style={styles.choiceHint}>
                       {t('subscriptions.add.trialHint', {
-                        zero: formatMoney(0, 'BYN', language),
+                        zero: formatMoney(0, currency, language),
                       })}
                     </Text>
                   </View>
                   <Switch
                     value={isTrial}
                     onValueChange={setIsTrial}
-                    trackColor={{ true: palette.accent, false: palette.border }}
+                    trackColor={{ true: design.card, false: design.border }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                {/* Пауза: сервисы разные, поэтому поддержку отмечает человек. */}
+                <View style={styles.switchRow}>
+                  <View style={styles.choiceText}>
+                    <Text style={styles.choiceTitle}>{t('subscriptions.add.pause')}</Text>
+                    <Text style={styles.choiceHint}>{t('subscriptions.add.pauseHint')}</Text>
+                  </View>
+                  <Switch
+                    value={canPause}
+                    onValueChange={setCanPause}
+                    trackColor={{ true: design.card, false: design.border }}
                     thumbColor="#FFFFFF"
                   />
                 </View>
@@ -478,8 +515,8 @@ const styles = StyleSheet.create({
   sheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    backgroundColor: palette.background,
-    ...softShadow,
+    backgroundColor: '#F5F8FE',
+    ...cardShadow,
   },
   handle: {
     alignSelf: 'center',
@@ -487,7 +524,7 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     marginTop: 10,
-    backgroundColor: palette.border,
+    backgroundColor: design.border,
   },
   header: {
     flexDirection: 'row',
@@ -509,7 +546,7 @@ const styles = StyleSheet.create({
   title: {
     flex: 1,
     textAlign: 'center',
-    color: palette.text,
+    color: design.ink,
     fontSize: 18,
     fontWeight: '700',
   },
@@ -519,7 +556,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   hint: {
-    color: palette.textMuted,
+    color: design.muted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -528,35 +565,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 14,
-    borderRadius: radii.card,
-    backgroundColor: palette.card,
-    ...softShadow,
+    borderRadius: 22,
+    backgroundColor: design.surface,
+    ...cardShadow,
   },
   catalogRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 12,
-    borderRadius: radii.card,
-    backgroundColor: palette.card,
-    ...softShadow,
+    borderRadius: 22,
+    backgroundColor: design.surface,
+    ...cardShadow,
   },
   choiceIcon: {
     width: 46,
     height: 46,
-    borderRadius: radii.icon,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.accentSofter,
+    backgroundColor: design.tile,
   },
-  customIcon: {
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderStyle: 'dashed',
-    backgroundColor: 'transparent',
+  /** «Своего сервиса нет в списке» — та же плитка, что у сервисов, без пунктира. */
+  customBadge: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: design.surface,
   },
   choiceGlyph: {
-    color: palette.accent,
+    color: design.card,
     fontSize: 20,
     fontWeight: '700',
   },
@@ -565,12 +605,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   choiceTitle: {
-    color: palette.text,
+    color: design.ink,
     fontSize: 15,
     fontWeight: '600',
   },
   choiceHint: {
-    color: palette.textMuted,
+    color: design.muted,
     fontSize: 12,
   },
   pressed: {
@@ -580,18 +620,18 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   fieldLabel: {
-    color: palette.textMuted,
+    color: design.muted,
     fontSize: 13,
     fontWeight: '500',
   },
   input: {
     height: 50,
     paddingHorizontal: 14,
-    borderRadius: radii.button,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
-    color: palette.text,
+    borderColor: design.border,
+    backgroundColor: design.surface,
+    color: design.ink,
     fontSize: 15,
   },
   row: {
@@ -610,17 +650,17 @@ const styles = StyleSheet.create({
   chip: {
     paddingVertical: 9,
     paddingHorizontal: 14,
-    borderRadius: radii.chip,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
+    borderColor: design.border,
+    backgroundColor: design.surface,
   },
   chipActive: {
-    backgroundColor: palette.accent,
-    borderColor: palette.accent,
+    backgroundColor: design.card,
+    borderColor: design.card,
   },
   chipLabel: {
-    color: palette.textMuted,
+    color: design.muted,
     fontSize: 13,
     fontWeight: '500',
   },
@@ -632,25 +672,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 4,
     padding: 4,
-    borderRadius: radii.button,
-    backgroundColor: palette.neutralSoft,
+    borderRadius: 16,
+    backgroundColor: design.tile,
   },
   segment: {
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: radii.button - 2,
+    borderRadius: 14,
   },
   segmentActive: {
-    backgroundColor: palette.card,
-    ...softShadow,
+    backgroundColor: design.surface,
+    ...cardShadow,
   },
   segmentLabel: {
-    color: palette.textMuted,
+    color: design.muted,
     fontSize: 13,
     fontWeight: '500',
   },
   segmentLabelActive: {
-    color: palette.accent,
+    color: design.card,
     fontWeight: '600',
   },
   stepper: {
@@ -658,21 +698,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 8,
-    borderRadius: radii.button,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
+    borderColor: design.border,
+    backgroundColor: design.surface,
   },
   stepperButton: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: palette.accentSofter,
+    borderRadius: 16,
+    backgroundColor: design.tile,
   },
   stepperGlyph: {
-    color: palette.accent,
+    color: design.card,
     fontSize: 22,
     fontWeight: '700',
   },
@@ -682,12 +722,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   stepperValue: {
-    color: palette.text,
+    color: design.ink,
     fontSize: 15,
     fontWeight: '600',
   },
   stepperDate: {
-    color: palette.textMuted,
+    color: design.muted,
     fontSize: 12,
   },
   switchRow: {
@@ -695,19 +735,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 14,
-    borderRadius: radii.card,
-    backgroundColor: palette.card,
+    borderRadius: 22,
+    backgroundColor: design.surface,
   },
   error: {
-    color: palette.danger,
+    color: design.red,
     fontSize: 13,
   },
   submit: {
     marginTop: 4,
     paddingVertical: 16,
-    borderRadius: radii.button,
+    borderRadius: 16,
     alignItems: 'center',
-    backgroundColor: palette.accent,
+    backgroundColor: design.card,
   },
   submitDisabled: {
     opacity: 0.6,

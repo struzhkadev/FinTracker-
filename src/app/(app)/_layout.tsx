@@ -1,14 +1,14 @@
 import { Slot, usePathname, useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BackHandler, ImageBackground, StyleSheet, View } from 'react-native';
+import { BlurTargetView } from 'expo-blur';
 
 import { MessageDialog } from '@/components/message-dialog';
 import { AppToast } from '@/components/toast';
 import { AppTabBar } from '@/components/tab-bar';
 import { getNotificationsModule } from '@/features/notifications/native';
-import { configureNotificationHandler } from '@/features/notifications/service';
+import { cancelScheduledNotifications, configureNotificationHandler } from '@/features/notifications/service';
 import { useNotificationScheduler } from '@/features/notifications/use-notification-scheduler';
-import { DEFAULT_NOTIFICATION_TOPICS } from '@/features/notifications/topics';
 import { OnboardingFlow } from '@/features/onboarding/onboarding-flow';
 import { useSubscriptionCharges } from '@/features/subscriptions/use-subscription-charges';
 import { subscribeToUserProfile } from '@/features/user/user-document';
@@ -60,10 +60,10 @@ export default function AppLayout() {
   const pathname = usePathname();
   const router = useRouter();
   const [onboarding, setOnboarding] = useState<OnboardingState>('loading');
-  /** Общий переключатель напоминаний из профиля. */
+  /** Контент под панелью: его размывает стеклянный навбар. */
+  const contentRef = useRef<View | null>(null);
+  /** Единственный флаг напоминаний из профиля. */
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  /** Разделы напоминаний: подписки, аналитика, баланс, цели. */
-  const [notificationTopics, setNotificationTopics] = useState(DEFAULT_NOTIFICATION_TOPICS);
   /** Начальный остаток: нужен, чтобы понять, ушли ли свободные деньги в минус. */
   const [startingBalance, setStartingBalance] = useState<number | null>(null);
   /** Валюта профиля: цели в других валютах не складываем с остатком. */
@@ -86,9 +86,13 @@ export default function AppLayout() {
     return subscribeToUserProfile(
       uid,
       (snapshot) => {
+        // Пустой снимок из кэша — это ещё не «профиля нет»: офлайн онбординг
+        // показал бы форму поверх существующего пользователя и продублировал
+        // категории. Ждём данных с сервера.
+        if (snapshot.profile === null && snapshot.fromCache) return;
+
         setOnboarding(snapshot.profile?.onboardingCompleted === true ? 'done' : 'pending');
         setNotificationsEnabled(snapshot.profile?.notificationsEnabled ?? false);
-        setNotificationTopics(snapshot.profile?.notificationTopics ?? DEFAULT_NOTIFICATION_TOPICS);
         setStartingBalance(snapshot.profile?.currentBalance ?? null);
         setCurrency(snapshot.profile?.currency ?? 'BYN');
       },
@@ -103,6 +107,16 @@ export default function AppLayout() {
   }, [uid, t]);
 
   /**
+   * Уведомления, выключенные на другом устройстве (или после сброса профиля),
+   * не должны продолжать приходить: снимаем расписание, как только увидели
+   * выключенный флаг.
+   */
+  useEffect(() => {
+    if (!uid || notificationsEnabled || onboarding !== 'done') return;
+    void cancelScheduledNotifications();
+  }, [uid, notificationsEnabled, onboarding]);
+
+  /**
    * Напоминания.
    *
    * Планировщик включается только когда человек сам включил уведомления в
@@ -112,7 +126,6 @@ export default function AppLayout() {
   useNotificationScheduler(
     uid,
     notificationsEnabled && onboarding === 'done',
-    notificationTopics,
     startingBalance,
     currency,
   );
@@ -194,10 +207,16 @@ export default function AppLayout() {
      * ровная подложка — её и было видно светлой полосой под панелью.
      */
     <ImageBackground source={pageGradient} style={styles.root} resizeMode="stretch">
-      <View style={styles.content}>
+      <BlurTargetView ref={contentRef} style={styles.content}>
         <Slot />
-      </View>
-      {showTabBar ? <AppTabBar /> : null}
+      </BlurTargetView>
+
+      {/* Панель парит над контентом: списки прокручиваются под стеклом. */}
+      {showTabBar ? (
+        <View style={styles.tabBarLayer} pointerEvents="box-none">
+          <AppTabBar blurTarget={contentRef} />
+        </View>
+      ) : null}
 
       {onboarding === 'pending' && uid ? <OnboardingFlow uid={uid} /> : null}
 
@@ -214,6 +233,12 @@ export default function AppLayout() {
 }
 
 const styles = StyleSheet.create({
+  tabBarLayer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   root: {
     flex: 1,
     // Цвет-страховка до загрузки картинки; сама подложка — градиент выше.

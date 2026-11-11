@@ -12,10 +12,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { liveBalance } from '@/features/balance/logic';
+import { MessageDialog } from '@/components/message-dialog';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
-import { subscribeToCategories, subscribeToGoals } from '@/features/finance/collections';
-import type { Category, Goal } from '@/features/finance/model';
+import { subscribeToGoals } from '@/features/finance/collections';
+import type { Goal } from '@/features/finance/model';
 import { CalculatorSheet } from '@/features/home/components/calculator-sheet';
 import { FreeMoneySheet } from '@/features/home/components/free-money-sheet';
 import { HomeHero } from '@/features/home/components/home-hero';
@@ -27,6 +28,7 @@ import { UpcomingPayments } from '@/features/home/components/upcoming-payments';
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
 import { buildMonthSummary } from '@/features/money/logic';
+import { upcomingCharges } from '@/features/analytics/logic';
 import { daysBetween, sortSubscriptions } from '@/features/subscriptions/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
@@ -37,7 +39,7 @@ import {
 } from '@/features/user/user-document';
 import { useTranslation } from '@/i18n';
 import { toUserMessage } from '@/lib/errors';
-import { formatDays, formatMoney } from '@/lib/format';
+import { formatDays, formatMoney, toCents } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { reportSyncError } from '@/store/sync-error-store';
 import { design } from '@/theme/design';
@@ -65,9 +67,9 @@ export default function HomeScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [isFreeSheetOpen, setIsFreeSheetOpen] = useState(false);
+  const [isLimitsInfoOpen, setIsLimitsInfoOpen] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
 
-  const [categories, setCategories] = useState<Category[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -107,8 +109,6 @@ export default function HomeScreen() {
     // Всё это живёт, пока открыт экран. Firestore отдаёт данные из локального
     // кэша, поэтому офлайн они тоже появятся.
     const unsubscribers = [
-      // Категории нужны ради лимитов: они лежат в самих категориях.
-      subscribeToCategories(uid, setCategories),
       subscribeToGoals(uid, setGoals),
       subscribeToSubscriptions(uid, setSubscriptions),
       subscribeToExpenses(uid, setExpenses),
@@ -155,43 +155,35 @@ export default function HomeScreen() {
   );
 
   // Сколько ещё спишут до конца месяца: это тоже занятые деньги.
-  const upcomingThisMonth = useMemo(() => {
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-
-    return subscriptions
-      .filter((item) => !item.isCancelled && !item.isPaused)
-      // Просроченные тоже считаем: планировщик спишет их при первом удобном случае.
-      .filter((item) => item.nextPaymentAt <= monthEnd)
-      .reduce((sum, item) => sum + (item.isTrial ? 0 : item.price), 0);
-  }, [subscriptions, now]);
+  // Пробные подписки считаем по полной цене — в конце срока деньги спишут,
+  // и «доступно» не должно выглядеть больше, чем есть.
+  const upcomingThisMonth = useMemo(
+    () =>
+      upcomingCharges(
+        subscriptions,
+        now,
+        new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59),
+      ).total,
+    [subscriptions, now],
+  );
 
   // «Доступно» — сколько можно тратить, не трогая отложенное и помня о том, что
-  // ещё спишут до конца месяца.
-  const available = currentBalance - goalsSaved - upcomingThisMonth;
-
-  // Сумма лимитов по категориям: null — ни одного лимита не задано, и в карточке
-  // будет «Не задан», как в макете.
-  const limits = useMemo(() => {
-    const total = categories
-      .filter((item) => item.kind === 'expense' && item.limit !== null && item.limit > 0)
-      .reduce((sum, item) => sum + (item.limit ?? 0), 0);
-
-    return total > 0 ? total : null;
-  }, [categories]);
+  // ещё спишут до конца месяца. Округляем до копеек: 0,30 − 0,10 − 0,20 давало
+  // −5.5e−17 и на экране «−0,00 BYN».
+  const available = toCents(currentBalance - goalsSaved - upcomingThisMonth);
 
   // Ближайшие платежи: отменённые и приостановленные не показываем — по ним
   // платить нечего.
   const upcomingPayments = useMemo(
     () =>
-      sortSubscriptions(
-        subscriptions.filter((item) => !item.isCancelled && !item.isPaused),
-        'paymentDate',
-      )
+      sortSubscriptions(subscriptions.filter((item) => !item.isCancelled && !item.isPaused))
         .slice(0, UPCOMING_LIMIT)
         .map((item) => ({
           id: item.id,
           name: item.name,
-          amount: item.isTrial ? 0 : item.price,
+          // Пробный период тоже показываем с ценой: в конце срока деньги спишут,
+          // и «0,00» вводило в заблуждение (в аналитике та же цена).
+          amount: item.price,
           color: item.color || design.card,
         })),
     [subscriptions],
@@ -276,11 +268,12 @@ export default function HomeScreen() {
 
           <HomeHero
             available={available}
+            income={summary.income}
             expenses={summary.spent}
-            limits={limits}
             currency={currency}
             language={language}
             onPress={() => setIsFreeSheetOpen(true)}
+            onExplain={() => setIsLimitsInfoOpen(true)}
           />
 
           <QuickActions
@@ -333,6 +326,14 @@ export default function HomeScreen() {
         summary={summary}
         onClose={() => setIsFreeSheetOpen(false)}
       />
+
+      {/* Пояснение «Лимиты на месяц» по значку «?» на карточке. */}
+      <MessageDialog
+        visible={isLimitsInfoOpen}
+        title={t('home.availableInfoTitle')}
+        message={t('home.availableInfoText')}
+        onClose={() => setIsLimitsInfoOpen(false)}
+      />
     </>
   );
 }
@@ -349,7 +350,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
     paddingTop: 6,
-    paddingBottom: 16,
+    paddingBottom: 108,
     gap: 18,
   },
   header: {

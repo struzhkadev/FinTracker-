@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Button } from '@/components/button';
 import type { Category, CategoryKind } from '@/features/finance/model';
 import { useTranslation } from '@/i18n';
-import { formatAmount, parseAmount } from '@/lib/format';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { cardShadow, design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 /**
  * Набор иконок для категорий.
@@ -63,6 +62,8 @@ type CategorySheetProps = {
   category: Category | null;
   /** Вид для новой категории: приходит из активного раздела экрана. */
   kind: CategoryKind;
+  /** Валюта профиля: подписываем поле лимита, чтобы не вводить вслепую. */
+  currency: string;
   onClose: () => void;
   onSubmit: (input: CategoryInput) => void;
   onDelete: () => void;
@@ -72,15 +73,17 @@ type CategorySheetProps = {
 export function CategorySheet({
   category,
   kind,
+  currency,
   onClose,
   onSubmit,
   onDelete,
 }: CategorySheetProps) {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const [name, setName] = useState(category?.name ?? '');
   const [icon, setIcon] = useState(category?.icon ?? CATEGORY_ICONS[0]);
   const [limit, setLimit] = useState(() =>
-    category?.limit ? formatAmount(category.limit, language) : '',
+    // В поле — только цифры, без разделителей: лимит задаётся целым числом.
+    category?.limit ? String(Math.round(category.limit)) : '',
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -91,15 +94,18 @@ export function CategorySheet({
       return;
     }
 
-    const parsedLimit = parseAmount(limit);
+    // В поле только цифры, поэтому одно преобразование без разделителей.
+    const parsedLimit = limit ? Number.parseInt(limit, 10) : null;
 
     onSubmit({
       name: trimmed,
       icon,
       isCustom: category?.isCustom ?? true,
       kind: category?.kind ?? kind,
-      // Пусто, ноль или мусор — значит лимита нет.
-      limit: parsedLimit !== null && parsedLimit > 0 ? parsedLimit : null,
+      // Пусто или ноль — значит лимита нет.
+      limit: parsedLimit !== null && Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? parsedLimit
+        : null,
       // Переименованный пресет становится текстом пользователя: иначе перевод
       // продолжал бы подменять введённое им название.
       presetKey: category && trimmed === category.name ? category.presetKey : null,
@@ -130,7 +136,7 @@ export function CategorySheet({
               setError(null);
             }}
             placeholder={t('categorySheet.namePlaceholder')}
-            placeholderTextColor={palette.textMuted}
+            placeholderTextColor={design.muted}
             style={styles.input}
             maxLength={40}
             autoFocus={!category}
@@ -140,14 +146,22 @@ export function CategorySheet({
           {kind === 'expense' ? (
             <>
               <Text style={styles.label}>{t('categorySheet.limit')}</Text>
-              <TextInput
-                value={limit}
-                onChangeText={setLimit}
-                placeholder={t('categorySheet.limitPlaceholder')}
-                placeholderTextColor={palette.textMuted}
-                keyboardType="decimal-pad"
-                style={styles.input}
-              />
+              <View style={styles.limitRow}>
+                <TextInput
+                  value={limit}
+                  onChangeText={(text) => {
+                    // Только цифры: буквы и знаки в лимите — это ошибка ввода.
+                    setLimit(text.replace(/[^\d]/g, ''));
+                    setError(null);
+                  }}
+                  placeholder={t('categorySheet.limitPlaceholder')}
+                  placeholderTextColor={design.muted}
+                  keyboardType="number-pad"
+                  maxLength={9}
+                  style={[styles.input, styles.limitInput]}
+                />
+                <Text style={styles.limitCurrency}>{currency}</Text>
+              </View>
             </>
           ) : null}
 
@@ -171,17 +185,26 @@ export function CategorySheet({
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.actions}>
-            <Button
-              label={t('common.cancel')}
-              variant="outline"
+            <Pressable
+              accessibilityRole="button"
               onPress={onClose}
-              style={styles.action}
-            />
-            <Button label={t('common.save')} onPress={handleSubmit} style={styles.action} />
+              style={({ pressed }) => [styles.action, styles.cancel, pressed && styles.pressed]}>
+              <Text style={styles.cancelLabel}>{t('common.cancel')}</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleSubmit}
+              style={({ pressed }) => [styles.action, styles.save, pressed && styles.pressed]}>
+              <Text style={styles.saveLabel}>{t('common.save')}</Text>
+            </Pressable>
           </View>
 
           {category ? (
-            <Pressable accessibilityRole="button" onPress={onDelete} style={styles.delete}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onDelete}
+              style={({ pressed }) => [styles.delete, pressed && styles.pressed]}>
               <Text style={styles.deleteLabel}>{t('categorySheet.delete')}</Text>
             </Pressable>
           ) : null}
@@ -198,13 +221,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
   },
   sheet: {
-    gap: 12,
+    gap: 10,
     paddingHorizontal: 20,
-    paddingBottom: 28,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    backgroundColor: palette.background,
-    ...softShadow,
+    paddingBottom: 24,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    backgroundColor: '#F5F8FE',
+    ...cardShadow,
   },
   handle: {
     alignSelf: 'center',
@@ -212,26 +235,43 @@ const styles = StyleSheet.create({
     height: 4,
     marginTop: 10,
     borderRadius: 2,
-    backgroundColor: palette.border,
+    backgroundColor: design.border,
   },
   title: {
-    color: palette.text,
+    color: design.ink,
+    fontFamily: fonts.bold,
     fontSize: 20,
-    fontWeight: '700',
+    marginBottom: 2,
   },
   input: {
     height: 52,
     paddingHorizontal: 16,
-    borderRadius: radii.button,
-    backgroundColor: palette.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
-    color: palette.text,
-    fontSize: 16,
+    borderRadius: 14,
+    backgroundColor: design.surface,
+    borderWidth: 1,
+    borderColor: design.border,
+    color: design.ink,
+    fontFamily: fonts.regular,
+    fontSize: 15,
+  },
+  /** Поле лимита с валютой справа. */
+  limitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  limitInput: {
+    flex: 1,
+  },
+  limitCurrency: {
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
   },
   label: {
-    color: palette.textMuted,
-    fontSize: 13,
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 12,
   },
   icons: {
     flexDirection: 'row',
@@ -243,36 +283,66 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: palette.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
+    borderRadius: 12,
+    backgroundColor: design.surface,
+    borderWidth: 1,
+    borderColor: design.border,
   },
   iconSelected: {
-    backgroundColor: palette.accentSoft,
-    borderColor: palette.accent,
+    backgroundColor: design.tile,
+    borderColor: design.card,
   },
   iconText: {
     fontSize: 20,
   },
   error: {
-    color: palette.danger,
+    color: design.red,
+    fontFamily: fonts.regular,
     fontSize: 13,
   },
   actions: {
     flexDirection: 'row',
     gap: 10,
+    marginTop: 4,
   },
   action: {
     flex: 1,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+  },
+  cancel: {
+    backgroundColor: design.tile,
+  },
+  save: {
+    backgroundColor: design.card,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  cancelLabel: {
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  saveLabel: {
+    color: design.surface,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
   },
   delete: {
-    alignSelf: 'center',
-    paddingVertical: 6,
+    alignSelf: 'stretch',
+    height: 50,
+    marginTop: 4,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: design.red,
   },
   deleteLabel: {
-    color: palette.danger,
-    fontSize: 14,
-    fontWeight: '600',
+    color: design.surface,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
   },
 });

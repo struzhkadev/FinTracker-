@@ -10,9 +10,9 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc,
-  updateDoc,
   writeBatch,
 } from '@react-native-firebase/firestore';
 
@@ -62,15 +62,16 @@ export async function completeOnboarding(uid: string, draft: OnboardingDraft): P
    * `createdAt` нужен только при создании документа: правило обновления требует,
    * чтобы он не менялся (`firestore.rules`). Если профиль уже есть — не трогаем.
    *
-   * Сеть могла не ответить и кэша тоже нет — значит скорее всего это первый вход
-   * без связи, и документ надо создать целиком (иначе профиль останется без
-   * `createdAt` и правило обновления навсегда перестанет его пропускать).
+   * Если прочитать документ не удалось (офлайн без кэша), поле НЕ пишем: при
+   * существующем профиле это ломало бы правило обновления, а при создании
+   * правило `createdAt` не требует — его проставит `ensureUserDocument`.
    */
   let profileExists = false;
+  let readFailed = false;
   try {
     profileExists = (await getDoc(userRef)).exists();
   } catch {
-    profileExists = false;
+    readFailed = true;
   }
 
   const batch = writeBatch(db);
@@ -81,7 +82,7 @@ export async function completeOnboarding(uid: string, draft: OnboardingDraft): P
       // uid пишем и здесь: если документ профиля почему-то не создался при входе,
       // пачка его создаст, а правила требуют совпадения uid с путём.
       uid,
-      ...(profileExists ? {} : { createdAt: serverTimestamp() }),
+      ...(profileExists || readFailed ? {} : { createdAt: serverTimestamp() }),
       currency: draft.currency,
       monthlyIncome: draft.monthlyIncome,
       currentBalance: draft.currentBalance,
@@ -209,11 +210,6 @@ export function subscribeToGoals(
   );
 }
 
-/** Ручное обновление профиля (например, смена валюты в настройках). */
-export async function updateCurrency(uid: string, currency: string): Promise<void> {
-  await setDoc(doc(db, USERS, uid), { currency }, { merge: true });
-}
-
 // ─── Категории ───────────────────────────────────────────────────────────────
 //
 // Набор из онбординга — только стартовая подсказка. Дальше пользователь ведёт
@@ -293,12 +289,21 @@ export async function deleteGoal(uid: string, id: string): Promise<void> {
 /**
  * Пополнение цели.
  *
- * Пишем итоговую сумму, а не `FieldValue.increment`: правила Firestore
- * проверяют `savedAmount` как число, а у increment в правилах не число, а
- * служебное значение — такая запись отбилась бы с permission-denied.
- * Размен понятный: две одновременные правки одной цели могли бы перезаписать
- * друг друга, но цель пополняет один человек вручную.
+ * Пишем итоговую сумму внутри транзакции: правила Firestore проверяют
+ * `savedAmount` как число, поэтому `increment` не подходит (в правилах это
+ * служебное значение, и запись отбилась бы). Транзакция перечитывает документ
+ * перед записью — так два устройства не перетирают пополнения друг друга.
+ *
+ * `delta` — сколько добавить (может быть отрицательным, если снимают).
  */
-export async function depositToGoal(uid: string, id: string, savedAmount: number): Promise<void> {
-  await updateDoc(doc(db, USERS, uid, GOALS, id), { savedAmount });
+export async function depositToGoal(uid: string, id: string, delta: number): Promise<void> {
+  const reference = doc(db, USERS, uid, GOALS, id);
+
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(reference);
+    const current = snapshot.exists() ? toNumber(snapshot.data().savedAmount) : 0;
+    // Правило требует savedAmount >= 0: снятие не уводит сумму в минус.
+    const next = Math.max(0, Math.round((current + delta) * 100) / 100);
+    transaction.set(reference, { savedAmount: next }, { merge: true });
+  });
 }

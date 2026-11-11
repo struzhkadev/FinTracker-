@@ -18,6 +18,7 @@ export const ru = {
   // «Отмена» — выход из диалога без действия, «Остаться» — ответ на
   // «Выйти из аккаунта?». Это разные кнопки, поэтому и ключи разные.
   'common.cancel': 'Отмена',
+  'common.done': 'Готово',
   'common.save': 'Сохранить',
   'common.stay': 'Остаться',
   'common.close': 'Закрыть',
@@ -116,6 +117,8 @@ export const ru = {
   'profile.notifications.goals': 'О целях',
   'profile.notifications.all': 'Все оповещения в приложении',
   'profile.notifications.enable': 'Получать уведомления',
+  'profile.notifications.on': 'Включены',
+  'profile.notifications.off': 'Выключены',
   'profile.notifications.singleHint':
     'Списания подписок, лимиты, цели и итоги месяца. Не чаще одного уведомления в день.',
   'profile.notifications.what':
@@ -430,7 +433,8 @@ export const ru = {
   'export.csv.comment': 'Комментарий',
   'export.csv.amount': 'Сумма, {currency}',
   'export.csv.totalExpenses': 'Итого расходов',
-  'export.csv.subscriptions': 'Подписки по графику (справочно)',
+  'export.csv.subscriptions': 'Списано подписок',
+  'export.csv.subscriptionsUpcoming': 'Предстоит списаний подписок (в итог не входит)',
 
   // ── Запасные названия ───────────────────────────────────────────────────
   // Показываются, когда в записи нет названия категории или цели: данные
@@ -587,6 +591,8 @@ export const ru = {
   'notifications.charges.body': '{count} на {amount}.',
   'notifications.trial.title': 'Пробный период заканчивается',
   'notifications.trial.body': 'Завтра «{name}» спишет {amount}.',
+  'notifications.upcoming.title': 'Скоро списание',
+  'notifications.upcoming.body': '{date} «{name}» спишет {amount}.',
   'notifications.access.title': 'Доступ заканчивается',
   'notifications.access.body': 'Завтра доступ к «{name}» закончится.',
   'notifications.limit.title': 'Лимит исчерпан',
@@ -695,7 +701,7 @@ export const ru = {
 
   // ── Подписки ─────────────────────────────────────────────────────────────
   'subscriptions.activeCount': 'Активные подписки',
-  'subscriptions.monthlyTotal': 'Общие расходы за месяц',
+  'subscriptions.monthlyTotal': 'В месяц по графику',
   // Нижняя строка карточки подписки: она же на Главной в блоке «Скоро списания».
   'subscriptions.card.accessUntil': 'Доступ до {date}',
   'subscriptions.card.trialUntil': 'Пробный до {date}',
@@ -740,7 +746,10 @@ export const ru = {
   'subscriptions.trial': 'Trial',
   'subscriptions.perMonth': '/месяц',
   'subscriptions.perYear': '/год',
+  'subscriptions.add.pause': 'Сервис поддерживает паузу',
+  'subscriptions.add.pauseHint': 'Тогда в подписке появится кнопка «Пауза»',
   'subscriptions.swipeCancel': 'Отменить',
+  'subscriptions.swipeDelete': 'Удалить',
 
   // Действия, ошибки и подтверждения
   'subscriptions.action.changeDate': 'перенести дату',
@@ -748,7 +757,6 @@ export const ru = {
   'subscriptions.action.delete': 'удалить подписку',
   'subscriptions.action.pause': 'поставить на паузу',
   'subscriptions.action.resume': 'возобновить подписку',
-  'subscriptions.action.note': 'сохранить заметку',
   'subscriptions.action.reminder': 'сохранить напоминание',
   'subscriptions.action.create': 'сохранить подписку',
   'subscriptions.noSession': 'Нет активной сессии',
@@ -789,9 +797,9 @@ export const ru = {
   'subscriptions.add.namePlaceholder': 'Например, Spotify Premium',
   'subscriptions.add.category': 'Категория',
   'subscriptions.add.plan': 'Тариф (необязательно)',
-  'subscriptions.add.planPlaceholder': 'Индивидуальный',
+  'subscriptions.add.planPlaceholder': 'Например, Plus',
   'subscriptions.add.price': 'Цена',
-  'subscriptions.add.pricePlaceholder': '9,99',
+  'subscriptions.add.pricePlaceholder': '0,00',
   'subscriptions.add.perMonth': 'В месяц',
   'subscriptions.add.perYear': 'В год',
   'subscriptions.add.nextPayment': 'Следующее списание',
@@ -799,7 +807,7 @@ export const ru = {
   'subscriptions.add.less': 'Меньше',
   'subscriptions.add.more': 'Больше',
   'subscriptions.add.trial': 'Пробный период',
-  'subscriptions.add.trialHint': 'В списке будет 0 до конца периода.',
+  'subscriptions.add.trialHint': 'До конца пробного периода деньги не списываются.',
   'subscriptions.add.errorName': 'Укажите название подписки',
   'subscriptions.add.errorPrice': 'Укажите цену числом, например 9,99',
   'subscriptions.add.errorNameTooLong':
@@ -814,9 +822,6 @@ export const ru = {
   'subscriptions.status.soon': 'Скоро списание',
   'subscriptions.status.cancelled': 'Отменена',
   'subscriptions.status.expired': 'Истекла',
-  'subscriptions.note': 'Заметка',
-  'subscriptions.note.work': 'Работа',
-  'subscriptions.note.personal': 'Личное',
   'subscriptions.reminder': 'Напомнить о списании',
   'subscriptions.reminder.1': 'За 1 день',
   'subscriptions.reminder.3': 'За 3 дня',
@@ -851,6 +856,10 @@ export const ru = {
   'home.availableThisMonth': 'Доступно в этом месяце',
   'home.expensesMonth': 'Расходы за месяц',
   'home.limitsMonth': 'Лимиты на месяц',
+  'home.incomeMonth': 'Доходы за месяц',
+  'home.availableInfoTitle': 'Доступно в этом месяце',
+  'home.availableInfoText':
+    'Это свободные деньги: текущий баланс минус отложенное в целях и минус списания подписок, которые ещё произойдут до конца месяца. Нажатие на карточку показывает расчёт по строкам.',
   'home.limitNotSet': 'Не задан',
   'home.action.income': 'Доход',
   'home.action.expense': 'Расход',

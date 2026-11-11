@@ -1,10 +1,9 @@
+import { Feather } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { formatMoney } from '@/lib/format';
 import { useTranslation } from '@/i18n';
 import { palette, radii, softShadow } from '@/theme/palette';
-
-import { CalendarIcon } from './icons';
 
 type SummaryCardProps = {
   activeCount: number;
@@ -26,7 +25,7 @@ export function SummaryCard({ activeCount, monthlyTotal, currency }: SummaryCard
   return (
     <View style={styles.card}>
       <View style={styles.iconTile}>
-        <CalendarIcon size={26} color={palette.navy} />
+        <Feather name="calendar" size={24} color={palette.navy} />
       </View>
 
       <View style={styles.column}>

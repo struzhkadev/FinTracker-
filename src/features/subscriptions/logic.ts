@@ -16,23 +16,6 @@ import type {
   SubscriptionStatus,
 } from './types';
 
-export type SortMode = 'paymentDate' | 'endsAt' | 'priceDesc';
-
-/**
- * Пункты выпадающего меню «Сортировка» — в том порядке, что в референсе.
- *
- * Подпись здесь — ключ перевода, а не текст: меню рисует компонент, у которого
- * есть `t()`. Так же устроены чипсы категорий и типы заметок.
- */
-export const SORT_OPTIONS: readonly { mode: SortMode; labelKey: TranslationKey }[] = [
-  { mode: 'endsAt', labelKey: 'subscriptions.sort.endsAt' },
-  { mode: 'priceDesc', labelKey: 'subscriptions.sort.priceDesc' },
-  { mode: 'paymentDate', labelKey: 'subscriptions.sort.paymentDate' },
-];
-
-/** Сортировка по умолчанию: ближайшее списание — самое важное на этом экране. */
-export const DEFAULT_SORT: SortMode = 'paymentDate';
-
 export type CategoryFilter = 'all' | SubscriptionCategory | 'archive';
 
 export const CATEGORY_OPTIONS: readonly { value: CategoryFilter; labelKey: TranslationKey }[] = [
@@ -80,7 +63,11 @@ export function daysBetween(from: Date, to: Date): number {
 
 /** Стоимость месяца: годовая подписка приводится к месяцу. */
 export function monthlyCost(subscription: Subscription): number {
-  return subscription.period === 'month' ? subscription.price : subscription.price / 12;
+  // Округляем до копеек: иначе три годовые по 1 000 дают в итоге 250,00,
+  // а сумма показанных строк — 249,99.
+  return subscription.period === 'month'
+    ? subscription.price
+    : Math.round((subscription.price / 12) * 100) / 100;
 }
 
 /**
@@ -95,8 +82,11 @@ export function isBillable(subscription: Subscription): boolean {
 /** Сводка считается по всему списку, а не по отфильтрованному: это состояние счёта. */
 export function summarize(list: Subscription[]): { activeCount: number; monthlyTotal: number } {
   const billable = list.filter(isBillable);
+  // Триал — тоже действующая подписка: человек ею пользуется, просто ещё не платит.
+  const activeCount = list.filter((item) => !item.isCancelled && !item.isPaused).length;
+
   return {
-    activeCount: billable.length,
+    activeCount,
     monthlyTotal: billable.reduce((sum, item) => sum + monthlyCost(item), 0),
   };
 }
@@ -135,9 +125,30 @@ export function statusOf(subscription: Subscription, now: Date): SubscriptionSta
   return daysBetween(now, subscription.nextPaymentAt) <= SOON_THRESHOLD_DAYS ? 'soon' : 'active';
 }
 
-/** Дней в оплаченном периоде — база для прогресс-бара. */
+/**
+ * Длина оплаченного периода в днях.
+ *
+ * Считаем по фактическим датам, а не «30/365»: месячная подписка со списанием
+ * 1 февраля живёт 28 дней, и кольцо не должно показывать 93% сразу после оплаты.
+ */
 function periodDays(subscription: Subscription): number {
-  return subscription.period === 'month' ? 30 : 365;
+  const end = subscription.endsAt;
+  const monthsBack = subscription.period === 'month' ? 1 : 12;
+  const previousMonth = new Date(end.getFullYear(), end.getMonth() - monthsBack, 1);
+  const daysInThatMonth = new Date(
+    previousMonth.getFullYear(),
+    previousMonth.getMonth() + 1,
+    0,
+  ).getDate();
+  const start = new Date(
+    previousMonth.getFullYear(),
+    previousMonth.getMonth(),
+    // Опорный день, подрезанный по длине месяца: у подписки «31-го» период
+    // считается от 31-го, а не от подрезанной даты конца.
+    Math.min(subscription.anchorDay || end.getDate(), daysInThatMonth),
+  );
+
+  return Math.max(1, daysBetween(start, end));
 }
 
 /**
@@ -278,33 +289,20 @@ function byName(a: Subscription, b: Subscription): number {
 }
 
 /**
- * Сортировка списка.
+ * Сортировка списка: ближайшее списание сверху.
  *
  * Всегда возвращает новый массив: `Array.prototype.sort` мутирует на месте, и если
  * отсортировать исходный список, React не увидит изменения ссылки и порядок на
- * экране не перестроится. Внутри каждой сортировки вторым ключом идёт название,
- * чтобы при равных значениях порядок был предсказуемым и не «прыгал» между рендерами.
+ * экране не перестроится. Вторым ключом идёт название, чтобы при равных датах
+ * порядок был предсказуемым и не «прыгал» между рендерами.
  */
-export function sortSubscriptions(list: Subscription[], mode: SortMode): Subscription[] {
-  const sorted = [...list];
-
-  switch (mode) {
-    case 'priceDesc':
-      // Дорогие сверху — видно, за что платится больше всего.
-      return sorted.sort((a, b) => monthlyCost(b) - monthlyCost(a) || byName(a, b));
-
-    case 'endsAt':
-      // Раньше заканчивается — выше: это кандидаты на продление или отмену.
-      return sorted.sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime() || byName(a, b));
-
-    case 'paymentDate':
-    default:
-      // Ближайшее списание сверху, но отменённые уводим в конец: по ним платить уже нечего.
-      return sorted.sort((a, b) => {
-        if (a.isCancelled !== b.isCancelled) return a.isCancelled ? 1 : -1;
-        return a.nextPaymentAt.getTime() - b.nextPaymentAt.getTime() || byName(a, b);
-      });
-  }
+export function sortSubscriptions(list: Subscription[]): Subscription[] {
+  return [...list].sort((a, b) => {
+    // Отменённые и приостановленные — в конце: по ним сейчас ничего не платится.
+    if (a.isCancelled !== b.isCancelled) return a.isCancelled ? 1 : -1;
+    if (a.isPaused !== b.isPaused) return a.isPaused ? 1 : -1;
+    return a.nextPaymentAt.getTime() - b.nextPaymentAt.getTime() || byName(a, b);
+  });
 }
 
 /**
@@ -352,7 +350,7 @@ export function buildTip(
     });
   }
 
-  const trial = list.find((item) => item.isTrial && !item.isCancelled);
+  const trial = list.find((item) => item.isTrial && !item.isCancelled && !item.isPaused);
   if (trial) {
     const left = Math.max(0, daysBetween(now, trial.endsAt));
 

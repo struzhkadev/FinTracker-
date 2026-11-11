@@ -9,6 +9,7 @@
  * Нажатие открывает расшифровку свободной суммы — она считает разницу между
  * балансом, целями и будущими списаниями.
  */
+import { Feather } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
@@ -22,16 +23,26 @@ import cardPattern from '../../../../assets/ui/card-pattern.png';
 type HomeHeroProps = {
   /** Сколько доступно в этом месяце. */
   available: number;
+  /** Факт доходов за месяц. */
+  income: number;
   /** Факт трат за месяц. */
   expenses: number;
-  /** Сумма лимитов по категориям; null — ни один лимит не задан. */
-  limits: number | null;
   currency: string;
   language: Language;
   onPress: () => void;
+  /** Значок «?»: объясняет, из чего складывается «Доступно». */
+  onExplain: () => void;
 };
 
-export function HomeHero({ available, expenses, limits, currency, language, onPress }: HomeHeroProps) {
+export function HomeHero({
+  available,
+  income,
+  expenses,
+  currency,
+  language,
+  onPress,
+  onExplain,
+}: HomeHeroProps) {
   const { t } = useTranslation();
 
   return (
@@ -42,6 +53,15 @@ export function HomeHero({ available, expenses, limits, currency, language, onPr
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <Image source={cardPattern} style={StyleSheet.absoluteFill} resizeMode="cover" />
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('home.availableInfoTitle')}
+        onPress={onExplain}
+        hitSlop={10}
+        style={({ pressed }) => [styles.help, pressed && styles.pressed]}>
+        <Feather name="help-circle" size={18} color="rgba(255,255,255,0.85)" />
+      </Pressable>
+
       <Text style={styles.label}>{t('home.availableThisMonth')}</Text>
       <Text style={styles.value} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
         {formatMoney(available, currency, language)}
@@ -51,18 +71,18 @@ export function HomeHero({ available, expenses, limits, currency, language, onPr
 
       <View style={styles.columns}>
         <View style={styles.column}>
-          <Text style={styles.columnLabel}>{t('home.expensesMonth')}</Text>
+          <Text style={styles.columnLabel}>{t('home.incomeMonth')}</Text>
           <Text style={styles.columnValue} numberOfLines={1}>
-            {formatMoney(expenses, currency, language)}
+            {formatMoney(income, currency, language)}
           </Text>
         </View>
 
         <View style={styles.verticalDivider} />
 
         <View style={styles.column}>
-          <Text style={styles.columnLabel}>{t('home.limitsMonth')}</Text>
+          <Text style={styles.columnLabel}>{t('home.expensesMonth')}</Text>
           <Text style={styles.columnValue} numberOfLines={1}>
-            {limits === null ? t('home.limitNotSet') : formatMoney(limits, currency, language)}
+            {formatMoney(expenses, currency, language)}
           </Text>
         </View>
       </View>
@@ -81,6 +101,16 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.94,
+  },
+  /** Значок «?» в правом верхнем углу карточки. */
+  help: {
+    position: 'absolute',
+    top: 10,
+    right: 12,
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   label: {
     color: 'rgba(255,255,255,0.78)',

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { createSubscriptionCharge } from '@/features/expenses/repository';
 import { translateNow } from '@/i18n';
@@ -26,12 +27,55 @@ export function useSubscriptionCharges(uid: string | null): void {
   const isSyncing = useRef(false);
   /** Снимок пришёл во время прохода: после него нужно пересчитать ещё раз. */
   const hasPending = useRef(false);
+  /** Подписки, по которым запись отбилась: иначе repeat-цикл на каждом снимке. */
+  const failed = useRef<Set<string>>(new Set());
+  /** Компонент жив: после выхода не трогаем состояние. */
+  const isMounted = useRef(true);
   const [syncTick, setSyncTick] = useState(0);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    // Смена пользователя — новый набор подписок, старые ошибки не в счёт.
+    failed.current.clear();
+  }, [uid]);
 
   useEffect(() => {
     if (!uid) return;
 
-    return subscribeToSubscriptions(uid, setSubscriptions);
+    return subscribeToSubscriptions(uid, (next) => {
+      // Новый снимок — повод попробовать снова: сеть могла вернуться, а правила
+      // починиться. Без сброса одна ошибка выключала списания до перезапуска.
+      failed.current.clear();
+      setSubscriptions(next);
+    });
+  }, [uid]);
+
+  /**
+   * Часы: подписка должна списаться в момент `nextPaymentAt`, даже если экран
+   * открыт и данные не меняются. Раз в минуту пересчитываем, плюс сразу при
+   * возврате в приложение.
+   */
+  useEffect(() => {
+    if (!uid) return;
+
+    const timer = setInterval(() => {
+      if (isMounted.current) setSyncTick((value) => value + 1);
+    }, 60_000);
+
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setSyncTick((value) => value + 1);
+    });
+
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
   }, [uid]);
 
   useEffect(() => {
@@ -43,6 +87,7 @@ export function useSubscriptionCharges(uid: string | null): void {
 
     const now = new Date();
     const due = subscriptions
+      .filter((subscription) => !failed.current.has(subscription.id))
       .map((subscription) => ({ subscription, plan: duePlan(subscription, now) }))
       .filter((entry) => entry.plan.dates.length > 0);
     if (due.length === 0) return;
@@ -73,6 +118,9 @@ export function useSubscriptionCharges(uid: string | null): void {
             ...(plan.clearsTrial ? { isTrial: false } : {}),
           });
         } catch (cause) {
+          // Запоминаем подписку: без этого каждый снимок повторял бы тот же
+          // отказ — бесконечный цикл записей и одинаковых сообщений.
+          failed.current.add(subscription.id);
           // Ошибку показываем, а не глотаем: «списания не идут» иначе выглядит
           // как тишина, хотя это отказ правил или сети.
           reportSyncError(
@@ -85,7 +133,7 @@ export function useSubscriptionCharges(uid: string | null): void {
       }
     })().finally(() => {
       isSyncing.current = false;
-      if (hasPending.current) {
+      if (hasPending.current && isMounted.current) {
         hasPending.current = false;
         setSyncTick((value) => value + 1);
       }

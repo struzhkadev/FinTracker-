@@ -11,9 +11,6 @@ export type SubscriptionCategory = 'entertainment' | 'software' | 'health' | 'ot
 /** Период оплаты: за месяц или за год. Годовые приводим к месяцу в сводке. */
 export type BillingPeriod = 'month' | 'year';
 
-/** Заметка пользователя: рабочая подписка или личная. */
-export type SubscriptionNote = 'work' | 'personal';
-
 /** За сколько дней напоминать о списании. */
 export type ReminderDays = 1 | 3;
 
@@ -58,14 +55,13 @@ export type Subscription = {
    * не возвращалась на 31-е. С опорным днём следующая дата считается от него.
    */
   anchorDay: number;
-  /** Пробный период: в списке показываем 0,00 BYN и бейдж Trial. */
+  /** Пробный период: деньги не списываются, но цена известна и показывается. */
   isTrial: boolean;
   isCancelled: boolean;
   /** Пауза: подписка остаётся, но в «активные» и в сумму месяца не входит. */
   isPaused: boolean;
   /** Не все сервисы умеют паузу — от этого зависит кнопка в деталях. */
   canPause: boolean;
-  note: SubscriptionNote;
   reminderDays: ReminderDays;
   /** Фон плашки с иконкой сервиса. */
   color: string;
@@ -89,7 +85,15 @@ export type NewSubscription = {
   badge: string;
   /** Через сколько дней следующее списание (и конец текущего периода). */
   daysUntilPayment: number;
+  /**
+   * Опорный день платежа (1–31).
+   *
+   * Для стандартного «через месяц» это сегодняшнее число — так 31 января
+   * сохраняет 31-е и в марте. Если человек выбрал свой срок (например, «через
+   * 5 дней»), опорным становится день первой оплаты, иначе следующее списание
+   * съехало бы на день оформления.
+   */
+  anchorDay: number;
   isTrial: boolean;
   canPause: boolean;
-  note: SubscriptionNote;
 };

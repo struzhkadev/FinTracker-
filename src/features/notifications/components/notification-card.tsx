@@ -18,10 +18,12 @@ type Tone = {
 };
 
 const TONES: Record<NotificationTarget, Tone> = {
-  '/subscriptions': { background: '#ABBFE9', icon: 'bell' },
-  '/analytics': { background: '#ABBFE9', icon: 'bar-chart-2' },
-  '/balance': { background: '#EC8A8A', icon: 'minus-circle' },
-  '/goals': { background: '#79C4B6', icon: 'target' },
+  // Всё, что про списания и расходы — красное (как плитка «Расход»), остальное
+  // нейтральное тёмно-синее, чтобы не спорить с акцентными карточками.
+  '/subscriptions': { background: design.red, icon: 'bell' },
+  '/analytics': { background: design.red, icon: 'bar-chart-2' },
+  '/balance': { background: design.red, icon: 'minus-circle' },
+  '/goals': { background: design.card, icon: 'target' },
 };
 
 type NotificationCardProps = {

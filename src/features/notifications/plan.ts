@@ -21,6 +21,7 @@
  * Правило «не чаще одного в день» обеспечивает `selectByDailyLimit`: у каждого
  * напоминания есть приоритет, и на один день остаётся самое важное.
  */
+import { upcomingCharges } from '@/features/analytics/logic';
 import type { Expense } from '@/features/expenses/types';
 import type { Category, Goal } from '@/features/finance/model';
 import type { Income } from '@/features/incomes/types';
@@ -28,7 +29,7 @@ import type { Subscription } from '@/features/subscriptions/types';
 import { presetLabel, translate } from '@/i18n';
 import { formatPlural } from '@/i18n/plurals';
 import type { Language } from '@/i18n/types';
-import { formatAmount, formatMoney, toCents } from '@/lib/format';
+import { formatAmount, formatDayAndMonth, formatMoney, toCents } from '@/lib/format';
 
 /** Куда ведёт нажатие на уведомление. */
 export type NotificationTarget = '/subscriptions' | '/analytics' | '/goals' | '/balance';
@@ -154,8 +155,50 @@ function planCharges(input: NotificationInput): PlannedNotification[] {
   ];
 }
 
-/** Пробный период: за день до того, как с подписки начнут списывать. */
-function planTrials(input: NotificationInput): PlannedNotification[] {
+/**
+ * Обычная подписка: напоминание за `reminderDays` дней до списания.
+ *
+ * Раньше планировались только пробные и отменённые подписки, поэтому человек
+ * не получал предупреждения о списании обычной подписки, хотя Главная его
+ * обещала. Срок берём из самой подписки (1 или 3 дня).
+ */
+function planUpcomingCharges(input: NotificationInput): PlannedNotification[] {
+  const { subscriptions, now, language } = input;
+  const planned: PlannedNotification[] = [];
+
+  for (const subscription of subscriptions) {
+    if (subscription.isCancelled || subscription.isPaused || subscription.isTrial) continue;
+    if (subscription.price <= 0) continue;
+
+    const payment = subscription.nextPaymentAt;
+    if (payment.getTime() <= now.getTime()) continue;
+
+    // Если время напоминания уже прошло, а списание ещё впереди — сообщим
+    // сейчас, иначе напоминание терялось бы навсегда.
+    const reminderAt = atTenAM(
+      new Date(payment.getTime() - subscription.reminderDays * DAY_MS),
+    );
+    const when =
+      reminderAt.getTime() > now.getTime() ? reminderAt : new Date(now.getTime() + 60_000);
+
+    planned.push({
+      marker: `upcoming:${subscription.id}:${dayKey(payment)}`,
+      title: translate(language, 'notifications.upcoming.title'),
+      body: translate(language, 'notifications.upcoming.body', {
+        name: subscription.name,
+        amount: formatAmount(subscription.price, language),
+        date: formatDayAndMonth(payment, language),
+      }),
+      target: '/subscriptions',
+      when,
+      priority: PRIORITY.trial,
+    });
+  }
+
+  return planned;
+}
+
+/** Пробный период: за день до того, как с подписки начнут списывать. */function planTrials(input: NotificationInput): PlannedNotification[] {
   const { subscriptions, now, language } = input;
   const planned: PlannedNotification[] = [];
 
@@ -299,7 +342,7 @@ function planGoalDeadlines(input: NotificationInput): PlannedNotification[] {
 
 /** Свободные деньги ушли в минус: остаток плюс доходы минус траты и цели. */
 function planNegative(input: NotificationInput): PlannedNotification[] {
-  const { expenses, incomes, goals, startingBalance, currency, now, language } = input;
+  const { expenses, incomes, goals, subscriptions, startingBalance, currency, now, language } = input;
   if (startingBalance === null) return [];
 
   const earned = incomes.reduce((sum, item) => sum + item.amount, 0);
@@ -308,7 +351,12 @@ function planNegative(input: NotificationInput): PlannedNotification[] {
   const savedInGoals = goals
     .filter((item) => item.currency === currency)
     .reduce((sum, item) => sum + item.savedAmount, 0);
-  const free = toCents(startingBalance + earned - spent - savedInGoals);
+  // То же «свободно», что на Главной: баланс минус цели минус предстоящие
+  // списания до конца месяца. Иначе уведомление молчало, когда карточка
+  // уже показывала минус из-за будущих списаний.
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+  const upcoming = upcomingCharges(subscriptions, now, monthEnd).total;
+  const free = toCents(startingBalance + earned - spent - savedInGoals - upcoming);
 
   if (free >= 0) return [];
 
@@ -423,6 +471,9 @@ function planWeekly(input: NotificationInput): PlannedNotification[] {
     )
     .reduce((sum, item) => sum + item.amount, 0);
 
+  // Пустая неделя — не о чем напоминать: «потрачено 0,00» только пугает.
+  if (spent === 0 && earned === 0) return [];
+
   return [
     {
       marker: `weekly:${dayKey(when)}`,
@@ -496,6 +547,7 @@ export function planNotifications(input: NotificationInput): PlannedNotification
   const planned = [
     ...planCharges(input),
     ...planTrials(input),
+    ...planUpcomingCharges(input),
     ...planAccessEnding(input),
     ...planLimits(input),
     ...planGoals(input),

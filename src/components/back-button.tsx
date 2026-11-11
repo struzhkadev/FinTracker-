@@ -1,15 +1,13 @@
 /**
- * Кнопка «Назад» для экранов-форм.
+ * Кнопка «Назад» для экранов-форм и подстраниц.
  *
- * Иконка берётся из `@expo/vector-icons`, а не рисуется текстом: обычный «←»
- * в разных шрифтах выглядел по-разному и выбивался из макета. Плашка белая с
- * мягкой тенью — так она выглядит на макетах «Настройка категорий» и
- * «Уведомления», где лежит прямо на градиенте страницы.
+ * Тёмно-синяя плашка со скруглением и белой стрелкой — тот же вид, что на
+ * «Балансе» и в формах записи. Иконка из набора Feather, не текстовая «←».
  */
 import { Feather } from '@expo/vector-icons';
 import { Pressable, StyleSheet } from 'react-native';
 
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 
 type BackButtonProps = {
   onPress: () => void;
@@ -23,7 +21,7 @@ export function BackButton({ onPress, label }: BackButtonProps) {
       accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <Feather name="corner-up-left" size={20} color={design.ink} />
+      <Feather name="arrow-left" size={20} color={design.surface} />
     </Pressable>
   );
 }
@@ -35,12 +33,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: design.surface,
-    shadowColor: design.card,
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    backgroundColor: design.card,
+    ...cardShadow,
   },
   pressed: {
     opacity: 0.8,

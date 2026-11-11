@@ -22,18 +22,17 @@ import {
 } from '@react-native-firebase/firestore';
 
 import { createSubscriptionCharge } from '@/features/expenses/repository';
-import { translate, translateNow } from '@/i18n';
+import { translateNow } from '@/i18n';
 import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
 
-import { badgeFromName, findCatalogService } from './service-catalog';
+import { badgeFromName } from './service-catalog';
 import type {
   BillingPeriod,
   NewSubscription,
   ReminderDays,
   Subscription,
   SubscriptionCategory,
-  SubscriptionNote,
 } from './types';
 
 const COLLECTION = 'subscriptions';
@@ -42,7 +41,6 @@ const COLLECTION = 'subscriptions';
 export type SubscriptionPatch = Partial<{
   isCancelled: boolean;
   isPaused: boolean;
-  note: SubscriptionNote;
   reminderDays: ReminderDays;
   nextPaymentAt: Date;
   endsAt: Date;
@@ -63,7 +61,6 @@ type SubscriptionDocument = {
   isCancelled?: boolean;
   isPaused?: boolean;
   canPause?: boolean;
-  note?: SubscriptionNote;
   reminderDays?: ReminderDays;
   color?: string;
   badge?: string;
@@ -84,25 +81,12 @@ function toDate(value: unknown, fallback: Date): Date {
 /**
  * Ключ тарифа по сохранённому тексту.
  *
- * В базе лежит только текст. У старых документов он мог быть записан уже
- * переведённым («Individual»), поэтому сверяем и с каноническим названием
- * каталога, и с переводами: иначе такая подписка навсегда осталась бы с чужим
- * языком. Если пользователь переименовал тариф сам — ключа нет, показываем текст.
+ * Тариф теперь вводит сам пользователь, поэтому переводить нечего: ключ всегда
+ * null, а на экране показывается его текст. Функция оставлена, чтобы старые
+ * документы читались тем же кодом.
  */
-function derivePlanKey(serviceKey: string | null, plan: string): string | null {
-  const service = findCatalogService(serviceKey);
-  if (!service?.planKey || plan.trim() === '') return null;
-
-  const normalized = plan.trim().toLowerCase();
-  const candidates = [
-    service.plan,
-    translate('ru', service.planKey),
-    translate('en', service.planKey),
-  ];
-
-  return candidates.some((value) => value.trim().toLowerCase() === normalized)
-    ? service.planKey
-    : null;
+function derivePlanKey(_serviceKey: string | null, _plan: string): string | null {
+  return null;
 }
 
 function toSubscription(id: string, data: DocumentData): Subscription {
@@ -132,8 +116,9 @@ function toSubscription(id: string, data: DocumentData): Subscription {
     isTrial: raw.isTrial === true,
     isCancelled: raw.isCancelled === true,
     isPaused: raw.isPaused === true,
+    // Паузу теперь отмечает пользователь при создании; у старых документов
+    // поля могло не быть — тогда считаем, что пауза недоступна.
     canPause: raw.canPause === true,
-    note: raw.note === 'work' ? 'work' : 'personal',
     reminderDays: raw.reminderDays === 3 ? 3 : 1,
     color: raw.color ?? '#2563EB',
     badge: raw.badge ?? badgeFromName(name),
@@ -190,13 +175,13 @@ export async function createSubscription(
     nextPaymentAt: paymentDate,
     // Для подписки конец оплаченного периода совпадает со следующим списанием.
     endsAt: paymentDate,
-    // Опорный день: по нему считаются следующие платежи, чтобы 31-е не съезжало.
-    anchorDay: paymentDate.getDate(),
+    // Опорный день приходит из формы: стандартный срок — сегодняшнее число
+    // (31 января остаётся 31-м в марте), свой срок — день первой оплаты.
+    anchorDay: input.anchorDay,
     isTrial: input.isTrial,
     isCancelled: false,
     isPaused: false,
     canPause: input.canPause,
-    note: input.note,
     reminderDays: 1,
     color: input.color,
     badge: input.badge,
@@ -222,9 +207,14 @@ export async function createSubscription(
   }
 }
 
-/** Минимальная длина «полного» периода: месяц бывает 28–31 день, год — 365/366. */
+/**
+ * Минимальная и максимальная длина «полного» периода: месяц бывает 28–31 день,
+ * год — 365/366. Верхняя граница важна: «через 45 дней» — это не оплата сегодня.
+ */
 function paidToday(period: NewSubscription['period'], days: number): boolean {
-  return days >= (period === 'month' ? 28 : 360);
+  const min = period === 'month' ? 28 : 360;
+  const max = period === 'month' ? 31 : 366;
+  return days >= min && days <= max;
 }
 
 /** Обновляет отдельные поля подписки. */

@@ -24,7 +24,7 @@ const STATUS_COLORS: Record<SubscriptionStatus, string> = {
 };
 
 /** Ширина открывающегося действия при свайпе. */
-const ACTION_WIDTH = 124;
+const ACTION_WIDTH = 132;
 /** Размер плашки сервиса и шеврона: подобраны по макету. */
 const BADGE = 52;
 
@@ -41,6 +41,17 @@ type SubscriptionCardProps = {
   index: number;
   onPress: (subscription: Subscription) => void;
   onCancel: (subscription: Subscription) => void;
+  /** Для уже отменённой подписки свайп удаляет её, а не отменяет повторно. */
+  onDelete: (subscription: Subscription) => void;
+  /**
+   * Счётчик «закрой открытую карточку»: увеличивается, когда человек выбрал
+   * «Оставить» в алерте. Пока алерт открыт, карточка остаётся выдвинутой.
+   */
+  resetKey: number;
+  /** id подписки, которую надо убрать влево после подтверждения. */
+  flyOutId: string | null;
+  /** Анимация улёта закончилась — можно менять данные. */
+  onFlyOutFinished: () => void;
 };
 
 /** Действие, которое открывается свайпом. */
@@ -65,7 +76,9 @@ function SwipeAction({
         { backgroundColor: color },
         pressed && styles.actionPressed,
       ]}>
-      <Text style={styles.actionLabel}>{label}</Text>
+      <Text style={styles.actionLabel} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -86,6 +99,10 @@ export function SubscriptionCard({
   index,
   onPress,
   onCancel,
+  onDelete,
+  resetKey,
+  flyOutId,
+  onFlyOutFinished,
 }: SubscriptionCardProps) {
   // Значения анимации создаём ленивым инициализатором useState, а не через
   // useRef(...).current: читать ref во время рендера запрещено (react-hooks/refs),
@@ -95,6 +112,20 @@ export function SubscriptionCard({
   /** Ссылка на свайп: после действия карточку нужно вернуть на место. */
   const swipeRef = useRef<Swipeable | null>(null);
   const { t, language } = useTranslation();
+
+  // «Оставить» в алерте — карточка возвращается на место.
+  useEffect(() => {
+    if (resetKey === 0) return;
+    swipeRef.current?.close();
+  }, [resetKey]);
+
+  // Подтвердили отмену/удаление — без анимации улёта: карточка просто исчезает
+  // (отменённая появляется в списке заново, удалённая пропадает совсем).
+  useEffect(() => {
+    if (flyOutId !== subscription.id) return;
+    swipeRef.current?.close();
+    onFlyOutFinished();
+  }, [flyOutId, onFlyOutFinished, subscription.id]);
 
   // Появление при смене фильтра: карточка выезжает на 10 точек вверх и
   // проявляется. Задержка по индексу даёт эффект последовательного списка.
@@ -141,20 +172,35 @@ export function SubscriptionCard({
       rightThreshold={ACTION_WIDTH / 2}
       overshootLeft={false}
       overshootRight={false}
-      // Один жест — одно действие: свайп влево отменяет подписку.
-      onSwipeableWillOpen={(direction) => {
-        if (direction === 'right') onCancel(subscription);
-
-        swipeRef.current?.close();
+      // Полный свайп сразу спрашивает подтверждение: одно движение — один
+      // диалог. OnOpen, а не WillOpen: тот срабатывает на половине порога и
+      // диалог выскакивал при лёгком касании.
+      onSwipeableOpen={(direction) => {
+        if (direction === 'right') {
+          if (subscription.isCancelled) {
+            onDelete(subscription);
+          } else {
+            onCancel(subscription);
+          }
+        }
+        // Карточку НЕ закрываем: она остаётся выдвинутой под алертом и уезжает
+        // только после выбора («Оставить» — назад, «Отменить» — влево).
       }}
       renderRightActions={() => (
         <SwipeAction
-          label={t('subscriptions.swipeCancel')}
+          label={
+            subscription.isCancelled
+              ? t('subscriptions.swipeDelete')
+              : t('subscriptions.swipeCancel')
+          }
           color={palette.danger}
           side="right"
           onPress={() => {
-            onCancel(subscription);
-            swipeRef.current?.close();
+            if (subscription.isCancelled) {
+              onDelete(subscription);
+            } else {
+              onCancel(subscription);
+            }
           }}
         />
       )}>
@@ -183,7 +229,7 @@ export function SubscriptionCard({
           <View style={styles.content}>
             <View style={styles.priceRow}>
               <Text style={[styles.price, isMuted && styles.priceMuted]} numberOfLines={1}>
-                {formatMoney(subscription.isTrial ? 0 : subscription.price, currency, language)}
+                {formatMoney(subscription.price, currency, language)}
               </Text>
               <Text style={styles.period}>{periodLabel}</Text>
             </View>
@@ -270,15 +316,18 @@ const styles = StyleSheet.create({
   },
   action: {
     width: ACTION_WIDTH,
+    // Та же высота, что у карточки: у обёртки снизу отступ 16, и без него
+    // красная плашка вылезает за карточку и выглядит перекошенной.
+    marginBottom: 16,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.card,
   },
   actionLeft: {
-    marginRight: 8,
+    marginRight: 0,
   },
   actionRight: {
-    marginLeft: 8,
+    marginLeft: 0,
   },
   actionPressed: {
     opacity: 0.85,

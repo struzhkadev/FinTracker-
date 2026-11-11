@@ -7,6 +7,7 @@
  * изменении денежных данных и при открытии приложения.
  */
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
@@ -20,7 +21,6 @@ import { useTranslation } from '@/i18n';
 
 import { planNotifications } from './plan';
 import { syncNotifications } from './service';
-import { filterByTopics, type NotificationTopics } from './topics';
 
 /** Пауза после последнего изменения: не пересобирать на каждую запись. */
 const DEBOUNCE_MS = 2000;
@@ -28,8 +28,6 @@ const DEBOUNCE_MS = 2000;
 export function useNotificationScheduler(
   uid: string | null,
   enabled: boolean,
-  /** Разделы, по которым человек согласился получать напоминания. */
-  topics: NotificationTopics,
   /** Начальный остаток из профиля: без него нельзя понять, ушли ли деньги в минус. */
   startingBalance: number | null,
   /** Валюта профиля: цели в других валютах не складываем с остатком. */
@@ -58,6 +56,20 @@ export function useNotificationScheduler(
     };
   }, [uid, enabled]);
 
+  // Возврат в приложение — повод пересобрать план: напоминания одноразовые,
+  // после срабатывания следующее нужно поставить заново.
+  const [foregroundTick, setForegroundTick] = useState(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setForegroundTick((value) => value + 1);
+    });
+
+    return () => subscription.remove();
+  }, [enabled]);
+
   useEffect(() => {
     if (!enabled) return;
 
@@ -74,13 +86,13 @@ export function useNotificationScheduler(
         now: new Date(),
       });
 
-      void syncNotifications(filterByTopics(planned, topics));
+      void syncNotifications(planned);
     }, DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
   }, [
     enabled,
-    topics,
+    foregroundTick,
     expenses,
     incomes,
     subscriptions,

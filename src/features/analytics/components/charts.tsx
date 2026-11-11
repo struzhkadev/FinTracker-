@@ -177,12 +177,15 @@ export function CheckGrid({
   emptyLabel,
   showAllLabel,
   collapseLabel,
+  language,
 }: {
   items: { key: string; icon: string; label: string; average: number; count: number }[];
   countLabel: (count: number) => string;
   emptyLabel: string;
   showAllLabel: (count: number) => string;
   collapseLabel: string;
+  /** Язык формата суммы: в английском интерфейсе разделители другие. */
+  language: Language;
 }) {
   const [expanded, setExpanded] = useState(false);
   if (items.length === 0) return <Text style={styles.emptyText}>{emptyLabel}</Text>;
@@ -200,7 +203,7 @@ export function CheckGrid({
           <View key={item.key} style={styles.checkCard}>
             <Text style={styles.checkIcon}>{item.icon}</Text>
             <Text style={styles.checkValue} numberOfLines={1} adjustsFontSizeToFit>
-              {formatAmount(item.average)}
+              {formatAmount(item.average, language)}
             </Text>
             <Text style={styles.checkCount} numberOfLines={1}>
               {countLabel(item.count)}

@@ -19,6 +19,7 @@ import { formatIsoDate, type Goal } from '@/features/finance/model';
 import { GoalSheet } from '@/features/goals/components/goal-sheet';
 import { subscribeToUserProfile } from '@/features/user/user-document';
 import { useTranslation } from '@/i18n';
+import { toUserMessage } from '@/lib/errors';
 import type { Language } from '@/i18n/types';
 import { formatMoney } from '@/lib/format';
 import { goBackOrHome } from '@/lib/navigation';
@@ -161,8 +162,9 @@ export default function GoalsScreen() {
   const [pendingDelete, setPendingDelete] = useState<Goal | null>(null);
 
   function reportFailure(cause: unknown, action: string) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    setError({ title: t('goals.failed', { action }), message });
+    // Пользователю — понятный текст, а не сырое сообщение Firebase.
+    const title = t('goals.failed', { action });
+    setError({ title, message: toUserMessage(cause, title) });
   }
 
   function closeSheet() {
@@ -198,9 +200,9 @@ export default function GoalsScreen() {
   function handleDeposit(amount: number) {
     if (!uid || !selected) return;
 
-    // Итоговую сумму считаем здесь: правила Firestore требуют, чтобы
-    // savedAmount был числом, поэтому increment не подходит.
-    void depositToGoal(uid, selected.id, selected.savedAmount + amount).catch((cause: unknown) =>
+    // Передаём прибавку, а не итог: функция сама перечитывает сумму внутри
+    // транзакции, поэтому параллельные пополнения не теряются.
+    void depositToGoal(uid, selected.id, amount).catch((cause: unknown) =>
       reportFailure(cause, t('goals.action.deposit')),
     );
     closeSheet();
@@ -347,17 +349,25 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   editButton: {
-    width: 32,
-    height: 32,
+    // Та же плашка, что у кнопки «назад», но белая: синяя иконка на белом.
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: design.surface,
+    shadowColor: design.card,
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   pressed: {
     opacity: 0.7,
   },
   content: {
     paddingHorizontal: 18,
-    paddingBottom: 16,
+    paddingBottom: 108,
     gap: 10,
   },
 
@@ -373,7 +383,8 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   cardDone: {
-    backgroundColor: '#77C2B6',
+    // Достигнутая цель — цвет плитки «+ Доход» на Главной.
+    backgroundColor: design.green,
   },
   cardTitle: {
     color: design.card,
@@ -437,7 +448,8 @@ const styles = StyleSheet.create({
   fill: {
     height: 4,
     borderRadius: 2,
-    backgroundColor: design.green,
+    // Недостигнутая цель — тёмно-синяя полоса; достигнутая — белая на зелёной карточке.
+    backgroundColor: design.card,
   },
   fillDone: {
     backgroundColor: design.surface,

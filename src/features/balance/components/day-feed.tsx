@@ -7,7 +7,7 @@
  * нарисовано — это поведение, а не внешний вид.
  */
 import { useRef } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 
 import { useTranslation } from '@/i18n';
@@ -15,10 +15,15 @@ import type { Language } from '@/i18n/types';
 import { formatRelativeDay, formatSignedMoney } from '@/lib/format';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
+import { ServiceBadge } from '@/features/subscriptions/components/service-badge';
+import type { Subscription } from '@/features/subscriptions/types';
 
 import type { DayGroup, Operation } from '../logic';
 
 const ACTION_WIDTH = 92;
+
+/** Знак подписки для строки ленты: те же иконки и цвета, что в «Подписках». */
+type ServiceBadgeInfo = Pick<Subscription, 'serviceKey' | 'name' | 'color' | 'badge'>;
 
 type DayFeedProps = {
   groups: DayGroup[];
@@ -26,14 +31,13 @@ type DayFeedProps = {
   onPress: (operation: Operation) => void;
   onDelete: (operation: Operation) => void;
   /**
-   * Иконки сервисов по id подписки: у списания подписки показываем логотип
-   * сервиса (Spotify, ChatGPT), а не эмодзи категории. Нет иконки — фолбэк на
-   * эмодзи, как у обычных записей.
+   * Подписки по id: у списания подписки показываем её знак (Spotify, ChatGPT),
+   * а не эмодзи категории. Нет подписки — фолбэк на эмодзи, как у обычных записей.
    */
-  serviceGlyphs: Record<string, ImageSourcePropType | null>;
+  serviceBadges: Record<string, ServiceBadgeInfo | null>;
 };
 
-export function DayFeed({ groups, language, onPress, onDelete, serviceGlyphs }: DayFeedProps) {
+export function DayFeed({ groups, language, onPress, onDelete, serviceBadges }: DayFeedProps) {
   return (
     <View style={styles.feed}>
       {groups.map((group, index) => (
@@ -52,7 +56,7 @@ export function DayFeed({ groups, language, onPress, onDelete, serviceGlyphs }: 
               operation={operation}
               onPress={onPress}
               onDelete={onDelete}
-              serviceGlyphs={serviceGlyphs}
+              serviceBadges={serviceBadges}
             />
           ))}
         </View>
@@ -66,19 +70,19 @@ function Row({
   language,
   onPress,
   onDelete,
-  serviceGlyphs,
+  serviceBadges,
 }: {
   operation: Operation;
   language: Language;
   onPress: (operation: Operation) => void;
   onDelete: (operation: Operation) => void;
-  serviceGlyphs: Record<string, ImageSourcePropType | null>;
+  serviceBadges: Record<string, ServiceBadgeInfo | null>;
 }) {
   const { t } = useTranslation();
   const swipeRef = useRef<Swipeable | null>(null);
   const isIncome = operation.kind === 'income';
-  // У списания подписки — логотип сервиса, если он есть в каталоге.
-  const glyph = operation.subscriptionId ? serviceGlyphs[operation.subscriptionId] : null;
+  // У списания подписки — её знак, тот же, что в списке подписок.
+  const badge = operation.subscriptionId ? serviceBadges[operation.subscriptionId] : null;
 
   function remove() {
     onDelete(operation);
@@ -107,13 +111,9 @@ function Row({
         onPress={() => onPress(operation)}
         style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
         <View style={styles.iconBox}>
-          {glyph ? (
-            // Логотипы сервисов белые на прозрачном фоне: без тёмной плашки они
-            // пропадают на светлой плитке. В макете подписка — как раз тёмный
-            // квадрат с белым знаком (Netflix).
-            <View style={styles.serviceBadge}>
-              <Image source={glyph} style={styles.serviceLogo} />
-            </View>
+          {badge ? (
+            // Тот же знак, что в «Подписках»: белая плашка с цветным логотипом.
+            <ServiceBadge subscription={badge} size={34} />
           ) : (
             <Text style={styles.iconEmoji}>{operation.icon}</Text>
           )}
@@ -180,25 +180,12 @@ const styles = StyleSheet.create({
   },
   // Иконка без подложки: эмодзи или логотип сервиса, крупно.
   iconBox: {
-    width: 30,
+    width: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconEmoji: {
     fontSize: 22,
-  },
-  serviceBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: design.black,
-  },
-  serviceLogo: {
-    width: 18,
-    height: 18,
-    resizeMode: 'contain',
   },
   texts: {
     flex: 1,

@@ -35,10 +35,10 @@ import {
   incomesOfMonth,
   isSameMonth,
   isoDate,
+  paymentsForMonth,
   paymentsTotal,
   shiftMonth,
   startOfMonth,
-  subscriptionMonthlyTotal,
   sumExpenses,
   sumIncomes,
   upcomingCharges,
@@ -175,11 +175,6 @@ export default function AnalyticsScreen() {
     () => activeInMonth(subscriptions, deferredMonth),
     [subscriptions, deferredMonth],
   );
-  const subscriptionsMonthly = useMemo(
-    () => subscriptionMonthlyTotal(monthSubscriptions),
-    [monthSubscriptions],
-  );
-
   // Подписки за месяц = уже оплаченное (записи журнала) + предстоящее до конца
   // месяца. В «Расходах» ниже — только оплаченное, поэтому цифры не спорят.
   const subscriptionsUpcoming = useMemo(
@@ -266,17 +261,41 @@ export default function AnalyticsScreen() {
         isProjected: false,
       }));
 
-    const upcoming = upcomingCharges(subscriptions, now, endOfMonth(calendarMonth)).items.map(
-      (item) => ({
-        id: `upcoming_${item.id}`,
-        day: item.date.getDate(),
-        name: item.name,
-        amount: item.amount,
-        isProjected: true,
-      }),
-    );
+    // Только внутри выбранного месяца: иначе одно и то же будущее списание
+    // попадало в каждый следующий месяц и завышало его итог.
+    const monthStart = startOfMonth(calendarMonth);
+    const lowerBound = now.getTime() > monthStart.getTime() ? now : monthStart;
+    const upcoming = upcomingCharges(
+      subscriptions,
+      lowerBound,
+      endOfMonth(calendarMonth),
+    ).items.map((item) => ({
+      id: `upcoming_${item.id}`,
+      day: item.date.getDate(),
+      name: item.name,
+      amount: item.amount,
+      isProjected: true,
+    }));
 
-    return [...paid, ...upcoming].sort((left, right) => left.day - right.day);
+    // Будущие месяцы: у подписки ещё нет следующей даты в этом месяце, но она
+    // там будет по графику. Без этого календарь вперёд был пустым.
+    const projected = paymentsForMonth(subscriptions, calendarMonth)
+      .filter((payment) => {
+        const alreadyPaid = paid.some(
+          (item) => item.name === payment.name && item.day === payment.day,
+        );
+        const alreadyUpcoming = upcoming.some((item) => item.day === payment.day && item.name === payment.name);
+        return !alreadyPaid && !alreadyUpcoming;
+      })
+      .map((payment) => ({
+        id: `planned_${payment.id}`,
+        day: payment.day,
+        name: payment.name,
+        amount: payment.amount,
+        isProjected: true,
+      }));
+
+    return [...paid, ...upcoming, ...projected].sort((left, right) => left.day - right.day);
   }, [expenses, subscriptions, calendarMonth, now, expenseCategoryLabel]);
 
   const goToMonth = useCallback(
@@ -342,7 +361,10 @@ export default function AnalyticsScreen() {
       monthExpenses,
       deferredMonth,
       currency,
-      subscriptionsMonthly,
+      // Факт уже внутри «Итого расходов», предстоящее — отдельной справочной
+      // строкой, чтобы читатель не сложил одно и то же дважды.
+      summary.subscriptionsCharged,
+      subscriptionsUpcoming,
       language,
       // Категорию в файле показываем на языке интерфейса.
       (expense) => expenseCategoryLabel(expense.categoryId, expense.categoryName),
@@ -358,7 +380,7 @@ export default function AnalyticsScreen() {
     } catch {
       setShareError(t('analytics.shareFailedText'));
     }
-  }, [monthExpenses, deferredMonth, currency, subscriptionsMonthly, t, language, expenseCategoryLabel]);
+  }, [monthExpenses, deferredMonth, currency, summary, subscriptionsUpcoming, t, language, expenseCategoryLabel]);
 
   // --- данные для графиков --------------------------------------------------
 
@@ -475,7 +497,8 @@ export default function AnalyticsScreen() {
             />
           ) : null}
 
-          {/* Подписки за месяц */}
+          {/* Подписки за месяц: списания из журнала + предстоящие до конца месяца.
+              Та же цифра уходит в CSV — раньше там считалась «месячная доля года». */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{t('analytics.subscriptionsMonth')}</Text>
             <Text style={styles.bigValue}>
@@ -485,7 +508,12 @@ export default function AnalyticsScreen() {
                 language,
               )}
             </Text>
-            <Text style={styles.cardHint}>{t('analytics.subscriptionsCaption')}</Text>
+            <Text style={styles.cardHint}>
+              {t('analytics.subscriptionsHint', {
+                paid: formatMoney(summary.subscriptionsCharged, currency, language),
+                upcoming: formatMoney(subscriptionsUpcoming, currency, language),
+              })}
+            </Text>
           </View>
 
           {/* Прогноз (текущий месяц) или потрачено (прошлый) */}
@@ -608,6 +636,7 @@ export default function AnalyticsScreen() {
               emptyLabel={t('analytics.averageEmpty')}
               showAllLabel={(count) => t('analytics.showAllChecks', { count })}
               collapseLabel={t('analytics.collapseChecks')}
+              language={language}
             />
           </ChartCard>
 
@@ -691,7 +720,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
     paddingTop: 6,
-    paddingBottom: 20,
+    paddingBottom: 108,
     gap: 12,
   },
   title: {

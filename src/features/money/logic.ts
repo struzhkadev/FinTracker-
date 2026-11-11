@@ -14,14 +14,12 @@ import {
   expensesOfMonth,
   incomesOfMonth,
   monthlySeries as buildSeries,
-  subscriptionMonthlyTotal,
   sumExpenses,
   sumIncomes,
   type MonthPoint,
 } from '@/features/analytics/logic';
 import type { Expense } from '@/features/expenses/types';
 import type { Income } from '@/features/incomes/types';
-import { activeInMonth } from '@/features/subscriptions/logic';
 import type { Subscription } from '@/features/subscriptions/types';
 import type { Language } from '@/i18n/types';
 import { toCents } from '@/lib/format';
@@ -33,8 +31,6 @@ export type MonthSummary = {
   spent: number;
   /** Сколько из трат месяца — списания подписок. */
   subscriptionsCharged: number;
-  /** Подписки по графику: справочная цифра, в расходы не входит. */
-  subscriptionsPlanned: number;
   /** `spent` — всё, что ушло за месяц. */
   outcome: number;
   /** `income − outcome`; отрицательное значение — перерасход. */
@@ -68,14 +64,11 @@ export function buildMonthSummary({
   const subscriptionsCharged = monthExpenses
     .filter((item) => item.source === 'subscription')
     .reduce((sum, item) => sum + item.amount, 0);
-  // А по графику считаем справочно: это план, а не факт.
-  const subscriptionsPlanned = subscriptionMonthlyTotal(activeInMonth(subscriptions, month));
 
   return {
     income,
     spent,
     subscriptionsCharged,
-    subscriptionsPlanned,
     outcome: spent,
     // Округляем до копеек: 0,30 − (0,10 + 0,20) даёт −5.5e−17, и приложение
     // показывало «перерасход 0,00 BYN».

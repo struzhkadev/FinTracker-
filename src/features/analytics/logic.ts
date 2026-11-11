@@ -263,7 +263,14 @@ export function buildForecast(
   const daysInMonth = monthEnd.getDate();
   const daysPassed = isCurrentMonth ? now.getDate() : daysInMonth;
   const daysLeft = isCurrentMonth ? daysInMonth - daysPassed : 0;
-  const dailyRate = daysPassed > 0 ? spent / daysPassed : 0;
+
+  // Разовые крупные траты (в том числе уже списанная подписка) не должны
+  // разгонять темп: иначе прогноз удваивал годовую подписку, оплаченную 12-го.
+  const planned = monthExpenses
+    .filter((item) => item.source === 'subscription')
+    .reduce((sum, item) => sum + item.amount, 0);
+  const regular = Math.max(0, spent - planned);
+  const dailyRate = daysPassed > 0 ? regular / daysPassed : 0;
   const projected = spent + dailyRate * daysLeft + upcoming.total;
 
   return {
@@ -374,8 +381,8 @@ export function compareMonths(
   return {
     current,
     previous,
-    // Порог в копейку: при базе 1 копейка процент выходил «+1 999 900%».
-    changePercent: previous >= 0.01 ? ((current - previous) / previous) * 100 : null,
+    // Порог в копейку: при базе ровно 1 копейка процент выходил «+9 999 900%».
+    changePercent: previous > 0.01 ? ((current - previous) / previous) * 100 : null,
     // Месяц уже в нужном падеже: по-русски «в октябре», по-английски «in October».
     currentMonth: formatMonthInSentence(selectedMonth, language),
     previousMonth: formatMonthInSentence(previousDate, language),
@@ -464,7 +471,10 @@ export function buildMonthCsv(
   monthExpenses: Expense[],
   selectedMonth: Date,
   currency: string,
-  subscriptionsMonthly: number,
+  /** Фактические списания подписок за месяц (уже входят в «Итого расходов»). */
+  subscriptionsCharged: number,
+  /** Сколько ещё спишут до конца месяца — справочная строка, в итог не входит. */
+  subscriptionsUpcoming: number,
   language: Language = 'ru',
   /** Как назвать категорию в файле: экран передаёт локализованную подпись. */
   categoryLabel?: (expense: Expense) => string,
@@ -521,7 +531,16 @@ export function buildMonthCsv(
       cell(translate(language, 'export.csv.subscriptions')),
       '',
       '',
-      csvMoney(subscriptionsMonthly, language),
+      csvMoney(subscriptionsCharged, language),
+    ].join(delimiter),
+  );
+  // Отдельная справочная строка: эти деньги ещё не ушли, в «Итого» их нет.
+  lines.push(
+    [
+      cell(translate(language, 'export.csv.subscriptionsUpcoming')),
+      '',
+      '',
+      csvMoney(subscriptionsUpcoming, language),
     ].join(delimiter),
   );
 

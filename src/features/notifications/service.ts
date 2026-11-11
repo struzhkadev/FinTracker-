@@ -143,7 +143,9 @@ async function deliver(planned: PlannedNotification): Promise<void> {
       sound: 'default',
       data: { target: planned.target },
     },
-    trigger: null,
+    // Канал обязателен: без него мгновенное уведомление уходило в общий канал
+    // Android, а не в «Напоминания» с нужной важностью и звуком.
+    trigger: { channelId: CHANNEL_ID },
   });
 
   markSent(planned.marker);

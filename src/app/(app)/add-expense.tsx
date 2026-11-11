@@ -93,6 +93,7 @@ export default function AddExpenseScreen() {
       saveLabel={t('entry.saveExpense')}
       accentColor={design.card}
       onAccentColor={design.surface}
+      tint="expense"
       allowCategorySetup
       defaultCategoryId={defaultCategoryId}
       onSubmit={handleSubmit}

@@ -1,80 +1,114 @@
 /**
- * Каталог сервисов: то, что пользователь выбирает в форме добавления,
- * вместо ручного ввода названия и цены.
+ * Каталог сервисов: то, что пользователь выбирает в форме добавления.
+ *
+ * Названия — только сам сервис, без тарифа: тариф и цену человек вводит сам,
+ * потому что у одного сервиса их несколько (Plus, Pro, Family) и фиксированная
+ * карточка на каждый тариф засоряла бы список.
  *
  * ## Как добавить иконку сервису
  *
- * 1. Положите PNG с **белым глифом на прозрачном фоне** в `assets/services/`
- *    (256×256 достаточно). Фон плашки задаётся здесь полем `color`, поэтому
- *    в картинке нужен только сам знак — так он остаётся резким на любом фоне.
- * 2. Импортируйте файл строкой вверху этого файла и укажите в поле `glyph`.
- *    Без `glyph` приложение нарисует плашку с буквой — это нормальный фолбэк
- *    для сервисов, для которых картинки нет.
- *
- * Официальные логотипы удобно брать из Wikimedia Commons:
- * у них есть готовые PNG нужного размера через API (`iiurlwidth`).
+ * 1. Положите PNG с прозрачным фоном в `assets/services/` (256×256 достаточно)
+ *    и укажите в поле `glyph`.
+ * 2. Либо используйте готовую иконку набора: поле `icon` (MaterialCommunityIcons).
+ * 3. Если иконки нет — рисуется первая буква названия цветом бренда.
  */
 import type { ImageSourcePropType } from 'react-native';
 
+import canvaLogo from '@/assets/services/canva-logo.png';
 import chatgptGlyph from '@/assets/services/chatgpt.png';
-import spotifyGlyph from '@/assets/services/spotify.png';
-import type { TranslationKey } from '@/i18n';
-
-import type { BillingPeriod, SubscriptionCategory } from './types';
+import claudeLogo from '@/assets/services/claude-logo.png';
+import figmaLogo from '@/assets/services/figma-logo.png';
+import midjourneyLogo from '@/assets/services/midjourney-logo.png';
+import type { SubscriptionCategory } from './types';
 
 export type CatalogService = {
   /** Стабильный ключ: попадает в документ подписки и не меняется при переименовании. */
   key: string;
   name: string;
   category: SubscriptionCategory;
-  /** Тариф по умолчанию — его можно поменять в форме. */
-  plan: string;
-  /** Ключ перевода тарифа: подпись подставляется на языке интерфейса. */
-  planKey?: TranslationKey;
-  /** Цена по умолчанию, чтобы не искать её вручную. */
-  price: number;
-  period: BillingPeriod;
-  /** Фон плашки с иконкой. */
+  /** Брендовый цвет: им рисуется буква, если иконки нет. */
   color: string;
-  /** Белый глиф на прозрачном фоне. Если не задан — рисуется буква. */
+  /** Логотип с прозрачным фоном. Если не задан — иконка набора или буква. */
   glyph?: ImageSourcePropType;
-  /**
-   * Как знак выглядит на белой плашке из макета.
-   *
-   * `tint` перекрашивает глиф: PNG у нас белый, а на белой плашке он должен быть
-   * своего цвета (у ChatGPT — чёрный). `disc` рисует под глифом цветной круг —
-   * так знак Spotify остаётся зелёным диском с белыми волнами.
-   */
-  mark: { tint: string; disc?: string };
-  /** Поддерживает ли сервис паузу. */
-  canPause: boolean;
+  /** Иконка из MaterialCommunityIcons (брендовые: spotify, netflix, apple…). */
+  icon?: string;
+  mark: {
+    /** Цвет знака на белой плашке (для одноцветных глифов). */
+    tint?: string;
+    /** Подложка-круг под белым глифом (Spotify, ChatGPT). */
+    disc?: string;
+    /** Логотип уже цветной — рисовать как есть, без перекраски. */
+    raw?: boolean;
+    /** Фон самой плашки (например, оранжевый квадрат Claude). */
+    tile?: string;
+  };
 };
 
 export const SERVICE_CATALOG: readonly CatalogService[] = [
   {
     key: 'spotify',
-    name: 'Spotify Premium',
+    name: 'Spotify',
     category: 'entertainment',
-    plan: 'Индивидуальный',
-    planKey: 'subscriptions.plan.individual',
-    price: 9.99,
-    period: 'month',
     color: '#1DB954',
-    glyph: spotifyGlyph,
-    mark: { tint: '#FFFFFF', disc: '#1ED760' },
-    canPause: true,
+    icon: 'spotify',
+    mark: { tint: '#1DB954' },
   },
   {
     key: 'chatgpt',
-    name: 'ChatGPT Plus',
+    name: 'ChatGPT',
     category: 'software',
-    plan: 'Plus',
-    price: 19.99,
-    period: 'month',
     color: '#0F172A',
     glyph: chatgptGlyph,
     mark: { tint: '#0B0F14' },
-    canPause: false,
+  },
+  {
+    key: 'claude',
+    name: 'Claude',
+    category: 'software',
+    color: '#DA6F4C',
+    glyph: claudeLogo,
+    // Логотип белый: на белой плашке его не видно, поэтому плитка брендовая.
+    mark: { raw: true, tile: '#DA6F4C' },
+  },
+  {
+    key: 'canva',
+    name: 'Canva',
+    category: 'software',
+    color: '#00C4CC',
+    glyph: canvaLogo,
+    mark: { raw: true },
+  },
+  {
+    key: 'figma',
+    name: 'Figma',
+    category: 'software',
+    color: '#F24E1E',
+    glyph: figmaLogo,
+    mark: { raw: true },
+  },
+  {
+    key: 'midjourney',
+    name: 'Midjourney',
+    category: 'software',
+    color: '#111827',
+    glyph: midjourneyLogo,
+    mark: { raw: true },
+  },
+  {
+    key: 'netflix',
+    name: 'Netflix',
+    category: 'entertainment',
+    color: '#E50914',
+    icon: 'netflix',
+    mark: { tint: '#E50914' },
+  },
+  {
+    key: 'applemusic',
+    name: 'Apple Music',
+    category: 'entertainment',
+    color: '#FA243C',
+    icon: 'apple',
+    mark: { tint: '#FA243C' },
   },
 ];
 

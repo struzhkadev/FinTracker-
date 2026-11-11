@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type ImageSourcePropType } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -33,10 +33,10 @@ import { deleteIncome, subscribeToIncomes } from '@/features/incomes/repository'
 import type { Income } from '@/features/incomes/types';
 import { buildMonthSummary } from '@/features/money/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
-import { findCatalogService } from '@/features/subscriptions/service-catalog';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
 import { useTranslation } from '@/i18n';
+import { toUserMessage } from '@/lib/errors';
 import { formatMonthTitle } from '@/i18n/dates';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
@@ -166,12 +166,15 @@ export default function BalanceScreen() {
     [localizedOperations, kind, query],
   );
 
-  // Иконки сервисов для списаний подписок: в ленте показываем логотип Spotify
-  // или ChatGPT, а не эмодзи категории «Подписки».
-  const serviceGlyphs = useMemo(() => {
-    const map: Record<string, ImageSourcePropType | null> = {};
+  // Знаки подписок для списаний в ленте: те же иконки и цвета, что в «Подписках»,
+  // а не отдельная «чёрная» плашка.
+  const serviceBadges = useMemo(() => {
+    const map: Record<
+      string,
+      Pick<Subscription, 'serviceKey' | 'name' | 'color' | 'badge'> | null
+    > = {};
     for (const subscription of subscriptions) {
-      map[subscription.id] = findCatalogService(subscription.serviceKey)?.glyph ?? null;
+      map[subscription.id] = subscription;
     }
     return map;
   }, [subscriptions]);
@@ -190,8 +193,9 @@ export default function BalanceScreen() {
   const [error, setError] = useState<{ title: string; message: string } | null>(null);
 
   function reportFailure(cause: unknown, action: string) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    setError({ title: t('balance.failed', { action }), message });
+    // Пользователю — понятный текст, а не сырое сообщение Firebase.
+    const title = t('balance.failed', { action });
+    setError({ title, message: toUserMessage(cause, title) });
   }
 
   function goToMonth(delta: number) {
@@ -339,7 +343,7 @@ export default function BalanceScreen() {
               <DayFeed
                 groups={groups}
                 language={language}
-                serviceGlyphs={serviceGlyphs}
+                serviceBadges={serviceBadges}
                 onDelete={(operation) => setPendingDelete(operation)}
                 onPress={(operation) =>
                   router.push(
@@ -445,7 +449,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
     paddingTop: 6,
-    paddingBottom: 12,
+    paddingBottom: 108,
     gap: 12,
   },
   pageTitle: {
@@ -486,6 +490,10 @@ const styles = StyleSheet.create({
   },
   chips: {
     gap: 8,
+    // Тень чипсов выходит за границы фигуры: без запаса горизонтальный
+    // ScrollView обрезает её снизу, и овал выглядит срезанным.
+    paddingVertical: 8,
+    marginVertical: -8,
   },
   chip: {
     paddingHorizontal: 16,

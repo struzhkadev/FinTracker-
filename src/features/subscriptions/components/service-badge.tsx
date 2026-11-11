@@ -1,6 +1,8 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
-import { palette, tileShadow } from '@/theme/palette';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 import { findCatalogService } from '../service-catalog';
 import type { Subscription } from '../types';
@@ -11,19 +13,18 @@ type ServiceBadgeProps = {
 };
 
 /**
- * Плашка сервиса из макета: белый квадрат с мягкой тенью, внутри — цветной знак.
+ * Плашка сервиса из макета: квадрат с мягким скруглением, внутри — знак сервиса.
  *
- * Раньше плашка была залита цветом сервиса, а знак лежал белым. В макете
- * наоборот: фон всегда белый (он же цвет карточки, поэтому плашка читается
- * только тенью), а цвет несёт сам знак. Цвет знака берётся из каталога
- * (`mark`): Spotify — зелёный диск с белыми волнами, ChatGPT — чёрный контур.
- *
- * Для подписки, добавленной вручную, знака нет — рисуем первую букву названия
- * цветом её плашки: список остаётся читаемым без картинки на каждый сервис.
+ * Без тени: на макете иконки стоят плоско, тень есть только у самой карточки.
+ * Знак берётся из каталога: иконка набора (Spotify, Netflix, Apple), логотип
+ * с прозрачным фоном (Canva, Figma, Midjourney) или первая буква названия
+ * цветом бренда — так список остаётся читаемым даже для сервисов вне каталога.
  */
 export function ServiceBadge({ subscription, size = 52 }: ServiceBadgeProps) {
   const service = findCatalogService(subscription.serviceKey);
   const logo = Math.round(size * 0.64);
+  const letterColor = service?.mark.tint ?? service?.color ?? subscription.color ?? design.card;
+  const tileColor = service?.mark.tile ?? design.surface;
 
   return (
     <View
@@ -33,10 +34,24 @@ export function ServiceBadge({ subscription, size = 52 }: ServiceBadgeProps) {
           width: size,
           height: size,
           borderRadius: Math.round(size * 0.27),
+          backgroundColor: tileColor,
         },
       ]}>
-      {service?.glyph ? (
-        service.mark.disc ? (
+      {service?.icon ? (
+        <MaterialCommunityIcons
+          name={service.icon as never}
+          size={logo}
+          color={service.mark.tint ?? subscription.color}
+        />
+      ) : service?.glyph ? (
+        service.mark.raw ? (
+          // Цветной логотип рисуем как есть, не перекрашивая.
+          <Image
+            source={service.glyph}
+            resizeMode="contain"
+            style={{ width: logo, height: logo }}
+          />
+        ) : service.mark.disc ? (
           <View
             style={{
               width: logo,
@@ -61,11 +76,7 @@ export function ServiceBadge({ subscription, size = 52 }: ServiceBadgeProps) {
           />
         )
       ) : (
-        <Text
-          style={[
-            styles.letter,
-            { fontSize: Math.round(size * 0.4), color: subscription.color || palette.navy },
-          ]}>
+        <Text style={[styles.letter, { fontSize: Math.round(size * 0.4), color: letterColor }]}>
           {subscription.badge}
         </Text>
       )}
@@ -77,10 +88,8 @@ const styles = StyleSheet.create({
   badge: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.tile,
-    ...tileShadow,
   },
   letter: {
-    fontWeight: '800',
+    fontFamily: fonts.bold,
   },
 });

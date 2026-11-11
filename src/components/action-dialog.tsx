@@ -1,7 +1,8 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { cardShadow, design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type ActionDialogProps = {
   visible: boolean;
@@ -72,47 +73,51 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 420,
-    gap: 12,
+    gap: 10,
     padding: 20,
-    borderRadius: radii.card,
-    backgroundColor: palette.card,
-    ...softShadow,
+    borderRadius: 24,
+    backgroundColor: design.surface,
+    ...cardShadow,
   },
   title: {
-    color: palette.text,
+    color: design.ink,
+    fontFamily: fonts.bold,
     fontSize: 18,
-    fontWeight: '700',
   },
   message: {
-    color: palette.textMuted,
-    fontSize: 14,
-    lineHeight: 20,
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
   },
   list: {
     gap: 8,
+    marginTop: 2,
   },
   action: {
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: design.tile,
+  },
+  actionLabel: {
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  // «Отмена» — та же плашка, что и в диалоге подтверждения: светлая с синим текстом.
+  cancel: {
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: palette.neutralSoft,
-  },
-  actionLabel: {
-    color: palette.text,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  cancel: {
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.button,
+    borderRadius: 14,
+    backgroundColor: design.tile,
   },
   cancelLabel: {
-    color: palette.textMuted,
+    color: design.card,
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
   },
   pressed: {
     opacity: 0.85,

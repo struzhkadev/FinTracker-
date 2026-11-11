@@ -12,11 +12,6 @@ import type { Income } from '@/features/incomes/types';
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import { NotificationCard } from '@/features/notifications/components/notification-card';
 import { planNotifications } from '@/features/notifications/plan';
-import {
-  DEFAULT_NOTIFICATION_TOPICS,
-  filterByTopics,
-  type NotificationTopics,
-} from '@/features/notifications/topics';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile } from '@/features/user/user-document';
@@ -47,8 +42,6 @@ export default function NotificationsScreen() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [currency, setCurrency] = useState('BYN');
   const [startingBalance, setStartingBalance] = useState<number | null>(null);
-  /** Разделы, которые человек выбрал в профиле: чужие напоминания не показываем. */
-  const [topics, setTopics] = useState<NotificationTopics>(DEFAULT_NOTIFICATION_TOPICS);
 
   useEffect(() => {
     if (!uid) return;
@@ -62,7 +55,6 @@ export default function NotificationsScreen() {
       subscribeToUserProfile(uid, (snapshot) => {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
         setStartingBalance(snapshot.profile?.currentBalance ?? null);
-        setTopics(snapshot.profile?.notificationTopics ?? DEFAULT_NOTIFICATION_TOPICS);
       }),
     ];
 
@@ -76,20 +68,17 @@ export default function NotificationsScreen() {
 
   const planned = useMemo(
     () =>
-      filterByTopics(
-        planNotifications({
-          expenses,
-          incomes,
-          subscriptions,
-          categories,
-          goals,
-          startingBalance,
-          currency,
-          language,
-          now,
-        }),
-        topics,
-      ),
+      planNotifications({
+        expenses,
+        incomes,
+        subscriptions,
+        categories,
+        goals,
+        startingBalance,
+        currency,
+        language,
+        now,
+      }),
     [
       expenses,
       incomes,
@@ -100,7 +89,6 @@ export default function NotificationsScreen() {
       currency,
       language,
       now,
-      topics,
     ],
   );
 
@@ -158,7 +146,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 18,
-    paddingBottom: 16,
+    paddingBottom: 108,
     gap: 10,
   },
   empty: {

@@ -15,24 +15,24 @@ import {
   updateCategory,
 } from '@/features/finance/collections';
 import type { Category, CategoryKind } from '@/features/finance/model';
-import { CATEGORY_LABELS, SUBSCRIPTION_CATEGORIES } from '@/features/subscriptions/logic';
 import { presetLabel, useTranslation } from '@/i18n';
+import { subscribeToUserProfile } from '@/features/user/user-document';
+import { toUserMessage } from '@/lib/errors';
 import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 /**
- * Вкладки экрана. «Подписки» — не вид категории в документе, а справочник:
- * категории подписок заданы приложением (развлечения, софт, здоровье, другое),
- * поэтому в этой вкладке список только для чтения — без правки и удаления.
+ * Вкладки экрана: только расходы и доходы.
+ *
+ * Справочник категорий подписок убран: он не редактируется, а место занимал.
  */
-type Tab = CategoryKind | 'subscriptions';
+type Tab = CategoryKind;
 
-const TABS: { value: Tab; labelKey: 'categories.kind.expense' | 'categories.kind.income' | 'categories.tab.subscriptions' }[] = [
+const TABS: { value: Tab; labelKey: 'categories.kind.income' | 'categories.kind.expense' }[] = [
   { value: 'income', labelKey: 'categories.kind.income' },
   { value: 'expense', labelKey: 'categories.kind.expense' },
-  { value: 'subscriptions', labelKey: 'categories.tab.subscriptions' },
 ];
 
 /**
@@ -53,6 +53,8 @@ export default function CategoriesScreen() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [tab, setTab] = useState<Tab>('expense');
+  /** Валюта профиля: подписываем поле лимита категории. */
+  const [currency, setCurrency] = useState('BYN');
   /** null — открыта форма новой категории. */
   const [editing, setEditing] = useState<Category | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
@@ -62,11 +64,16 @@ export default function CategoriesScreen() {
     return subscribeToCategories(uid, setCategories);
   }, [uid]);
 
-  const isSubscriptionTab = tab === 'subscriptions';
+  useEffect(() => {
+    if (!uid) return;
+    return subscribeToUserProfile(uid, (snapshot) => {
+      setCurrency(snapshot.profile?.currency ?? 'BYN');
+    });
+  }, [uid]);
 
   const visible = useMemo(
-    () => (isSubscriptionTab ? [] : categories.filter((item) => item.kind === tab)),
-    [categories, tab, isSubscriptionTab],
+    () => categories.filter((item) => item.kind === tab),
+    [categories, tab],
   );
 
   /** Ошибка сохранения — своим диалогом, а не системным окном. */
@@ -75,8 +82,9 @@ export default function CategoriesScreen() {
   const [pendingDelete, setPendingDelete] = useState<Category | null>(null);
 
   function reportFailure(cause: unknown, action: string) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    setError({ title: t('categories.failed', { action }), message });
+    // Пользователю — понятный текст, а не сырое сообщение Firebase.
+    const title = t('categories.failed', { action });
+    setError({ title, message: toUserMessage(cause, title) });
   }
 
   function closeSheet() {
@@ -156,67 +164,46 @@ export default function CategoriesScreen() {
         </ScrollView>
 
         <View style={styles.card}>
-          {isSubscriptionTab
-            ? SUBSCRIPTION_CATEGORIES.map((value, index) => (
-                <View key={value}>
-                  {index > 0 ? <View style={styles.divider} /> : null}
-                  <View style={styles.row}>
-                    <Text style={styles.rowLabel} numberOfLines={1}>
-                      {t(CATEGORY_LABELS[value])}
-                    </Text>
+          {visible.map((category, index) => {
+            const label = presetLabel(category.presetKey, category.name, t);
+
+            return (
+              <View key={category.id}>
+                {index > 0 ? <View style={styles.divider} /> : null}
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('categories.editA11y', { name: label })}
+                  onPress={() => {
+                    setEditing(category);
+                    setIsSheetOpen(true);
+                  }}
+                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                  <View style={styles.rowIcon}>
+                    <Text style={styles.rowEmoji}>{category.icon}</Text>
                   </View>
-                </View>
-              ))
-            : visible.map((category, index) => {
-                const label = presetLabel(category.presetKey, category.name, t);
 
-                return (
-                  <View key={category.id}>
-                    {index > 0 ? <View style={styles.divider} /> : null}
+                  <Text style={styles.rowLabel} numberOfLines={1}>
+                    {label}
+                  </Text>
+                </Pressable>
+              </View>
+            );
+          })}
 
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t('categories.editA11y', { name: label })}
-                      onPress={() => {
-                        setEditing(category);
-                        setIsSheetOpen(true);
-                      }}
-                      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-                      <Text style={styles.rowLabel} numberOfLines={1}>
-                        {label}
-                      </Text>
+          {visible.length > 0 ? <View style={styles.divider} /> : null}
 
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t('categories.deleteA11y', { name: label })}
-                        onPress={() => setPendingDelete(category)}
-                        hitSlop={10}
-                        style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-                        <Feather name="minus" size={20} color={design.ink} />
-                      </Pressable>
-                    </Pressable>
-                  </View>
-                );
-              })}
-
-          {/* В справочнике подписок добавлять нечего — категории заданы приложением. */}
-          {isSubscriptionTab ? null : (
-            <>
-              {visible.length > 0 ? <View style={styles.divider} /> : null}
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('categories.addNew')}
-                onPress={() => {
-                  setEditing(null);
-                  setIsSheetOpen(true);
-                }}
-                style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-                <Text style={styles.addLabel}>{t('categories.addNew')}</Text>
-                <Feather name="plus" size={20} color={design.ink} />
-              </Pressable>
-            </>
-          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('categories.addNew')}
+            onPress={() => {
+              setEditing(null);
+              setIsSheetOpen(true);
+            }}
+            style={({ pressed }) => [styles.row, styles.addRow, pressed && styles.pressed]}>
+            <Text style={styles.addLabel}>{t('categories.addNew')}</Text>
+            <Feather name="plus" size={18} color={design.card} />
+          </Pressable>
         </View>
       </ScrollView>
 
@@ -224,6 +211,7 @@ export default function CategoriesScreen() {
         <CategorySheet
           category={editing}
           kind={tab === 'income' ? 'income' : 'expense'}
+          currency={currency}
           onClose={closeSheet}
           onSubmit={handleSubmit}
           onDelete={handleDelete}
@@ -281,27 +269,27 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 18,
-    paddingBottom: 16,
+    paddingBottom: 108,
     gap: 16,
   },
   chips: {
     gap: 8,
+    // Тень чипсов выходит за пределы фигуры: без запаса горизонтальный
+    // ScrollView обрезает её снизу и овал выглядит срезанным.
+    paddingVertical: 8,
+    marginVertical: -8,
   },
   chip: {
-    height: 38,
-    paddingHorizontal: 18,
-    borderRadius: 19,
+    height: 40,
+    paddingHorizontal: 20,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: design.surface,
-    shadowColor: design.card,
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    ...cardShadow,
   },
   chipActive: {
-    shadowOpacity: 0.16,
+    backgroundColor: design.card,
   },
   chipLabel: {
     color: '#6A80B0',
@@ -309,21 +297,17 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
   },
   chipLabelActive: {
-    color: design.card,
+    color: design.surface,
     fontFamily: fonts.bold,
   },
   pressed: {
     opacity: 0.7,
   },
   card: {
-    borderRadius: 16,
+    borderRadius: 18,
     backgroundColor: design.surface,
     overflow: 'hidden',
-    shadowColor: design.card,
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
+    ...cardShadow,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
@@ -332,26 +316,35 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 42,
+    gap: 14,
+    minHeight: 58,
     paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingVertical: 12,
+  },
+  rowIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: design.tile,
+  },
+  rowEmoji: {
+    fontSize: 20,
   },
   rowLabel: {
     flex: 1,
     color: '#1E3A6B',
     fontFamily: fonts.semibold,
-    fontSize: 14.5,
+    fontSize: 15,
+  },
+  addRow: {
+    justifyContent: 'space-between',
   },
   addLabel: {
     flex: 1,
     color: design.card,
     fontFamily: fonts.semibold,
-    fontSize: 14.5,
-  },
-  action: {
-    width: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
+    fontSize: 15,
   },
 });

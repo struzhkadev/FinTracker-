@@ -10,6 +10,7 @@
  * сдвиг уже произошёл, период больше не пересчитывается — поэтому удалённое
  * пользователем списание не появляется заново.
  */
+import { daysBetween } from './logic';
 import type { Subscription } from './types';
 
 /** Сколько периодов готовы «догнать» за один проход — защита от цикла. */
@@ -93,19 +94,29 @@ export function datesAfterResume(
 ): { nextPaymentAt: Date; endsAt: Date } | null {
   if (subscription.nextPaymentAt.getTime() > now.getTime()) return null;
 
-  const stepMonths = subscription.period === 'month' ? 1 : 12;
   const today = atNoon(now);
 
-  const thisMonth = dateWithAnchor(
-    today.getFullYear(),
-    today.getMonth(),
-    subscription.anchorDay,
-  );
+  // Сравниваем календарные дни, а не моменты: возобновление в день списания
+  // не должно зависеть от того, утро сейчас или вечер.
+  const isFuture = (date: Date) => daysBetween(now, date) > 0;
 
-  const next =
-    thisMonth.getTime() > today.getTime()
-      ? thisMonth
-      : stepFrom(today, stepMonths, subscription.anchorDay);
+  let next: Date;
+
+  if (subscription.period === 'month') {
+    // Ближайший опорный день в этом месяце, иначе — в следующем.
+    const candidate = dateWithAnchor(today.getFullYear(), today.getMonth(), subscription.anchorDay);
+    next = isFuture(candidate)
+      ? candidate
+      : dateWithAnchor(today.getFullYear(), today.getMonth() + 1, subscription.anchorDay);
+  } else {
+    // Годовая: тот же месяц, что и прошлое списание. Если он уже прошёл —
+    // следующий год, а не «через 12 месяцев от сегодня».
+    const month = subscription.nextPaymentAt.getMonth();
+    const candidate = dateWithAnchor(today.getFullYear(), month, subscription.anchorDay);
+    next = isFuture(candidate)
+      ? candidate
+      : dateWithAnchor(today.getFullYear() + 1, month, subscription.anchorDay);
+  }
 
   return { nextPaymentAt: next, endsAt: next };
 }

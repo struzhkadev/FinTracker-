@@ -29,6 +29,18 @@ export default function RootLayout() {
     };
   }, [setSession]);
 
+  // Если Firebase не ответил за 8 секунд, экран загрузки не должен висеть вечно:
+  // пускаем с тем, что уже знает локальный auth (обычно это восстановленная сессия).
+  useEffect(() => {
+    if (status !== 'loading') return;
+
+    const timer = setTimeout(() => {
+      setSession(auth.currentUser);
+    }, 8000);
+
+    return () => clearTimeout(timer);
+  }, [status, setSession]);
+
   useEffect(() => {
     if (status !== 'loading') {
       void SplashScreen.hideAsync();

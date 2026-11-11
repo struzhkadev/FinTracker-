@@ -17,6 +17,39 @@ import { formatPlural } from '@/i18n/plurals';
 import type { Language } from '@/i18n/types';
 import { translate } from '@/i18n';
 
+/**
+ * Приводит ввод к числу с точкой, разбираясь с разделителями разрядов.
+ *
+ * «1 234,5», «1234.5», «1,234.5» → «1234.5», «1,234» → «1234» (три знака после
+ * разделителя — это разряды, а не копейки), «1,23» → «1.23». Иначе в
+ * английской локали «1,234» превращалось в 1.234 — ошибка в тысячу раз.
+ */
+function normalizeAmountBody(body: string): string {
+  const commaIndex = body.lastIndexOf(',');
+  const dotIndex = body.lastIndexOf('.');
+  const hasBoth = commaIndex !== -1 && dotIndex !== -1;
+
+  if (hasBoth) {
+    const decimalIndex = Math.max(commaIndex, dotIndex);
+    return `${body.slice(0, decimalIndex).replace(/[.,]/g, '')}.${body
+      .slice(decimalIndex + 1)
+      .replace(/[.,]/g, '')}`;
+  }
+
+  const onlyIndex = commaIndex !== -1 ? commaIndex : dotIndex;
+  if (onlyIndex === -1) return body;
+
+  const separator = commaIndex !== -1 ? ',' : '.';
+  const parts = body.split(separator);
+  // Один разделитель и не три знака после него — это десятичная часть.
+  if (parts.length === 2 && parts[1].length !== 3) {
+    return `${parts[0]}.${parts[1]}`;
+  }
+
+  // Иначе все разделители считаем разрядными («1,234», «1.234.567»).
+  return parts.join('');
+}
+
 /** 1234.5 → «1 234,50» (ru) / «1,234.50» (en) — сумма без валюты. */
 export function formatAmount(value: number, language: Language = 'ru'): string {
   // NaN/Infinity приходят из повреждённых документов и из деления на ноль:
@@ -77,13 +110,7 @@ export function parseMoney(input: string): number | null {
   const cleaned = input.replace(/\s/g, '');
   if (!cleaned) return null;
 
-  const decimalIndex = Math.max(cleaned.lastIndexOf(','), cleaned.lastIndexOf('.'));
-  const normalized =
-    decimalIndex === -1
-      ? cleaned
-      : `${cleaned.slice(0, decimalIndex).replace(/[.,]/g, '')}.${cleaned
-          .slice(decimalIndex + 1)
-          .replace(/[.,]/g, '')}`;
+  const normalized = normalizeAmountBody(cleaned);
 
   if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
 
@@ -109,14 +136,8 @@ export function parseAmount(input: string): number | null {
   if (!body) return null;
 
   // Разделитель зависит от языка: «1 234,50» и «1,234.50» должны читаться
-  // одинаково. Последняя запятая или точка — десятичная, остальные разрядные.
-  const decimalIndex = Math.max(body.lastIndexOf(','), body.lastIndexOf('.'));
-  const normalized =
-    decimalIndex === -1
-      ? body
-      : `${body.slice(0, decimalIndex).replace(/[.,]/g, '')}.${body
-          .slice(decimalIndex + 1)
-          .replace(/[.,]/g, '')}`;
+  // одинаково. Три знака после разделителя — это разряды, а не копейки.
+  const normalized = normalizeAmountBody(body);
 
   // Только число: «12abc» и «0x10» не должны стать остатком.
   if (!/^\d+(\.\d+)?$/.test(normalized)) return null;

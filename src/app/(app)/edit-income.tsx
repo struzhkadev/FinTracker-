@@ -138,6 +138,7 @@ export default function EditIncomeScreen() {
       saveLabel={t('entry.saveChanges')}
       accentColor={design.card}
       onAccentColor={design.surface}
+      tint="income"
       allowCategorySetup
       initialValue={{
         amount: income.amount,
