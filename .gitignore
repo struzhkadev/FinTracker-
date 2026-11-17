@@ -71,3 +71,16 @@ _tmp/
 
 # для МСП и скиллов
 .dsh/
+
+# Сгенерированная нативка и ключи подписи (пересоздаются prebuild'ом, ключи не коммитим)
+/android/
+/ios/
+/credentials/
+*.jks
+*.keystore
+android/keystore.properties
+
+
+# перенаправленные каталоги сборки нативных модулей (junction'ы)
+/native-build/
+
