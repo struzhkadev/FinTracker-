@@ -297,6 +297,7 @@ export const ru = {
   'onboarding.back': 'Назад',
   'onboarding.done': 'Готово',
   'onboarding.skip': 'Пропустить шаг',
+  'onboarding.skipGoalNotice': 'Цель пропущена. Нажмите «Готово», чтобы закончить.',
   'onboarding.saveError':
     'Не удалось сохранить данные. Проверьте соединение и попробуйте ещё раз.',
   'onboarding.amountLabel': 'Сумма',
@@ -415,6 +416,7 @@ export const ru = {
   'analytics.calendar': 'Календарь списаний',
   'analytics.calendar.a11y': 'Списания {date}',
   'analytics.calendar.projected': ' · предстоит',
+  'analytics.calendar.charged': ' · списано',
   'analytics.calendar.hint': 'Нажмите на закрашенный день — покажу, что списали.',
   'analytics.calendarNote':
     'Итого за месяц: {total}.',

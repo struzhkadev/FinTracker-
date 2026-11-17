@@ -121,19 +121,23 @@ export function LimitRing({
   spent,
   limit,
   label,
+  color: sliceColor,
   currency,
   language,
 }: {
   spent: number;
   limit: number;
   label: string;
+  /** Цвет категории из кольца «Расходы по категориям». */
+  color: string;
   currency: string;
   language: Language;
 }) {
   const rest = Math.max(0, limit - spent);
   const over = spent > limit;
   const percent = limit > 0 ? Math.round((spent / limit) * 100) : 0;
-  const color = over ? design.red : design.card;
+  // Цвет тот же, что у категории в кольце; перерасход всё равно красный.
+  const color = over ? design.red : sliceColor;
 
   return (
     <View style={styles.limitWrap}>

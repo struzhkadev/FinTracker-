@@ -236,14 +236,7 @@ export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
 
           <View style={styles.header}>
             <Text style={styles.title}>{t('calc.title')}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('common.close')}
-              onPress={onClose}
-              hitSlop={10}
-              style={({ pressed }) => [styles.close, pressed && styles.keyPressed]}>
-              <Text style={styles.closeIcon}>×</Text>
-            </Pressable>
+            {/* Крестик убран: шторка закрывается свайпом вниз или тапом мимо. */}
           </View>
 
           <View style={styles.display}>
@@ -360,12 +353,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 16,
     backgroundColor: design.tile,
-  },
-  closeIcon: {
-    color: design.card,
-    fontFamily: fonts.semibold,
-    fontSize: 20,
-    lineHeight: 22,
   },
   display: {
     justifyContent: 'flex-end',

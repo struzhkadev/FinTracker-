@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
 import {
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -9,7 +9,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRef, useState } from 'react';
 
+import pageGradient from '../../../assets/ui/page-gradient.png';
 import { Button } from '@/components/button';
 import { ProgressBar } from '@/components/progress-bar';
 import { completeOnboarding, type OnboardingDraft } from '@/features/finance/collections';
@@ -27,7 +29,8 @@ import { toUserMessage } from '@/lib/errors';
 import { parseAmount, parseMoney } from '@/lib/format';
 import { LIMITS } from '@/lib/limits';
 import { useTranslation, type TranslateParams, type TranslationKey } from '@/i18n';
-import { spacing, useTheme } from '@/theme';
+import { cardShadow, design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type Translate = (key: TranslationKey, params?: TranslateParams) => string;
 
@@ -110,10 +113,11 @@ type OnboardingFlowProps = {
  * «Далее» ничего не пишет, и пользователь может свободно ходить по шагам.
  */
 export function OnboardingFlow({ uid }: OnboardingFlowProps) {
-  const theme = useTheme();
   const [stepIndex, setStepIndex] = useState(0);
   const [state, setState] = useState<OnboardingState>(INITIAL_ONBOARDING_STATE);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  /** Подсказка после «Пропустить шаг» на последнем шаге: дальше — только «Готово». */
+  const [skipNotice, setSkipNotice] = useState(false);
   /** Замок от двойного нажатия «Готово»: state обновляется только после ре-рендера. */
   const submitLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,26 +133,33 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
 
   function goBack() {
     setError(null);
+    setSkipNotice(false);
     setStepIndex((index) => Math.max(0, index - 1));
   }
 
   function goNext() {
     setError(null);
+    setSkipNotice(false);
     setStepIndex((index) => Math.min(ONBOARDING_STEPS.length - 1, index + 1));
   }
 
-  /** Пропуск очищает поля шага, чтобы пустые данные не попали в базу. */
+  /**
+   * Пропуск очищает поля шага и ведёт дальше — но никогда не завершает онбординг.
+   *
+   * На последнем шаге это значит «не хочу заполнять цель»: поля чистятся, а
+   * запись в базу и переход в приложение остаются за кнопкой «Готово». Раньше
+   * «Пропустить» здесь работало как «Готово» и уводило в приложение.
+   */
   function skipStep() {
-    const cleared = clearedState(state, step.key);
-    setState(cleared);
-
-    // На последнем шаге «Пропустить» — это «пропустить цель и закончить»: иначе
-    // кнопка не делала бы ничего, и пользователь оставался бы на шаге.
+    setState(clearedState(state, step.key));
     if (isLastStep) {
-      void handleFinish(cleared);
+      // Завершать онбординг отсюда нельзя — иначе «Пропустить» и «Готово» были бы
+      // одной и той же кнопкой. Подсказываем, что осталось нажать «Готово».
+      setSkipNotice(true);
       return;
     }
 
+    setSkipNotice(false);
     goNext();
   }
 
@@ -228,34 +239,42 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
   }
 
   return (
-    <View style={[styles.overlay, { backgroundColor: theme.background }]}>
+    <ImageBackground source={pageGradient} style={styles.overlay} resizeMode="stretch">
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.progress}>
-            <Text style={[styles.progressLabel, { color: theme.textMuted }]}>
+            <Text style={styles.progressLabel}>
               {t('onboarding.step', {
                 current: stepIndex + 1,
                 total: ONBOARDING_STEPS.length,
               })}
             </Text>
-            <ProgressBar value={(stepIndex + 1) / ONBOARDING_STEPS.length} />
+            <ProgressBar
+              value={(stepIndex + 1) / ONBOARDING_STEPS.length}
+              trackColor="rgba(255,255,255,0.72)"
+              gradient
+            />
           </View>
 
           <ScrollView
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
-            {renderStep()}
+            <View style={styles.card}>{renderStep()}</View>
           </ScrollView>
 
           <View style={styles.actions}>
             {error ? (
-              <Text
-                style={[styles.error, { color: theme.danger }]}
-                accessibilityLiveRegion="polite">
+              <Text style={styles.error} accessibilityLiveRegion="polite">
                 {error}
+              </Text>
+            ) : null}
+
+            {skipNotice ? (
+              <Text style={styles.notice} accessibilityLiveRegion="polite">
+                {t('onboarding.skipGoalNotice')}
               </Text>
             ) : null}
 
@@ -264,10 +283,12 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
                 accessibilityRole="button"
                 disabled={isSubmitting}
                 onPress={skipStep}
-                style={styles.skip}>
-                <Text style={[styles.skipText, { color: theme.primary }]}>
-                  {t('onboarding.skip')}
-                </Text>
+                style={({ pressed }) => [
+                  styles.skip,
+                  isSubmitting && styles.skipDisabled,
+                  pressed && styles.skipPressed,
+                ]}>
+                <Text style={styles.skipText}>{t('onboarding.skip')}</Text>
               </Pressable>
             ) : null}
 
@@ -292,7 +313,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </View>
+    </ImageBackground>
   );
 }
 
@@ -303,6 +324,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    backgroundColor: design.page,
   },
   safeArea: {
     flex: 1,
@@ -311,45 +333,72 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   progress: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    gap: spacing.sm,
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingTop: 14,
   },
   progressLabel: {
+    color: design.card,
+    fontFamily: fonts.semibold,
     fontSize: 13,
-    fontWeight: '500',
+    textAlign: 'center',
   },
   content: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.lg,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 16,
+  },
+  card: {
+    padding: 18,
+    borderRadius: 24,
+    backgroundColor: design.surface,
+    ...cardShadow,
   },
   actions: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    gap: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(127,127,127,0.2)',
-    paddingTop: spacing.md,
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
   buttons: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: 10,
   },
   button: {
     flex: 1,
   },
   skip: {
-    alignSelf: 'center',
-    paddingVertical: spacing.xs,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: design.border,
+    backgroundColor: design.surface,
+  },
+  skipDisabled: {
+    opacity: 0.45,
+  },
+  skipPressed: {
+    opacity: 0.85,
   },
   skipText: {
-    fontSize: 14,
-    fontWeight: '600',
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
   },
   error: {
-    fontSize: 14,
-    lineHeight: 19,
+    color: design.red,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  notice: {
+    color: design.card,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
     textAlign: 'center',
   },
 });

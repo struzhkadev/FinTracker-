@@ -128,7 +128,12 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
             <View key={payment.id} style={styles.hintRow}>
               <Text style={styles.hintName} numberOfLines={1}>
                 {payment.name}
-                {payment.isProjected ? t('analytics.calendar.projected') : ''}
+                {/* Подпись «списано / предстоит»: без неё непонятно, факт это или план. */}
+                <Text style={styles.hintStatus}>
+                  {payment.isProjected
+                    ? t('analytics.calendar.projected')
+                    : t('analytics.calendar.charged')}
+                </Text>
               </Text>
               <Text style={styles.hintAmount}>{formatMoney(payment.amount, currency, language)}</Text>
             </View>
@@ -221,6 +226,12 @@ const styles = StyleSheet.create({
   hintName: {
     flex: 1,
     color: design.ink,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+  },
+  /** Подпись «списано / предстоит» — тише названия, но читаемо. */
+  hintStatus: {
+    color: design.muted,
     fontFamily: fonts.regular,
     fontSize: 13,
   },

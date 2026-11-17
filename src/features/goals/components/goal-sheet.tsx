@@ -5,7 +5,7 @@ import { CalendarSheet } from '@/components/calendar-sheet';
 import { addMonths, formatIsoDate, toIsoDate } from '@/features/finance/model';
 import type { Goal } from '@/features/finance/model';
 import { useTranslation } from '@/i18n';
-import { formatAmount, formatMoney, parseAmount, parseMoney } from '@/lib/format';
+import { formatAmount, formatMoney, parseAmount, parseMoney, sanitizeAmountInput } from '@/lib/format';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
@@ -157,7 +157,8 @@ export function GoalSheet({
                     <TextInput
                       value={deposit}
                       onChangeText={(text) => {
-                        setDeposit(text);
+                        // Сумма пополнения — только цифры и один разделитель.
+                        setDeposit(sanitizeAmountInput(text));
                         setError(null);
                       }}
                       placeholder="0,00"
@@ -232,7 +233,8 @@ export function GoalSheet({
                   <TextInput
                     value={target}
                     onChangeText={(text) => {
-                      setTarget(text);
+                      // Цель измеряется в деньгах: буквы и лишние знаки отсекаем.
+                      setTarget(sanitizeAmountInput(text));
                       setError(null);
                     }}
                     placeholder={t('goals.form.targetPlaceholder', { currency: goalCurrency })}

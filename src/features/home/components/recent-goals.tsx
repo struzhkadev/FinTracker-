@@ -8,6 +8,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { OfflineBadge } from '@/components/offline-badge';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
@@ -72,6 +73,7 @@ export function RecentGoals({ items, onPress }: RecentGoalsProps) {
 
           <Text style={styles.name} numberOfLines={1}>
             {item.title}
+            <OfflineBadge />
           </Text>
 
           <Text style={styles.percent}>{Math.round(item.progress * 100)}%</Text>

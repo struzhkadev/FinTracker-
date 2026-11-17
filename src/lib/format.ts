@@ -50,6 +50,44 @@ function normalizeAmountBody(body: string): string {
   return parts.join('');
 }
 
+/**
+ * Чистит ввод суммы по мере набора: только цифры и один десятичный разделитель.
+ *
+ * Возвращает строку в том же виде, в каком её набрал человек (точку или запятую
+ * не меняем), но выкидывает буквы, лишние разделители и знаки. Это страховка
+ * поверх `keyboardType`: на Android с физической клавиатурой в поле можно
+ * вставить любой текст.
+ */
+export function sanitizeAmountInput(
+  input: string,
+  options: { allowNegative?: boolean; maxDecimals?: number } = {},
+): string {
+  const { allowNegative = false, maxDecimals = 2 } = options;
+  const negative = allowNegative && input.trimStart().startsWith('-');
+  // Единый вид: первая запятая/точка — десятичная, остальные отбрасываем.
+  const digitsAndSeparators = input.replace(/[^\d.,]/g, '');
+  const decimalIndex = digitsAndSeparators.search(/[.,]/);
+  const integerPart =
+    decimalIndex === -1
+      ? digitsAndSeparators
+      : digitsAndSeparators.slice(0, decimalIndex).replace(/[.,]/g, '');
+  const fractionPart =
+    decimalIndex === -1
+      ? ''
+      : digitsAndSeparators.slice(decimalIndex + 1).replace(/[.,]/g, '').slice(0, maxDecimals);
+  const separator = decimalIndex === -1 ? '' : digitsAndSeparators[decimalIndex];
+
+  const body = decimalIndex === -1 ? integerPart : `${integerPart}${separator}${fractionPart}`;
+  return `${negative ? '-' : ''}${body}`;
+}
+
+/**
+ * Чистит целое число: только цифры (лимиты, количество дней).
+ */
+export function sanitizeIntegerInput(input: string, maxLength = 9): string {
+  return input.replace(/\D/g, '').slice(0, maxLength);
+}
+
 /** 1234.5 → «1 234,50» (ru) / «1,234.50» (en) — сумма без валюты. */
 export function formatAmount(value: number, language: Language = 'ru'): string {
   // NaN/Infinity приходят из повреждённых документов и из деления на ноль:

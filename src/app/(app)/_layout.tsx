@@ -16,6 +16,7 @@ import { useTranslation } from '@/i18n';
 import { toUserMessage } from '@/lib/errors';
 import { mmkv } from '@/lib/storage';
 import { useAuthStore } from '@/store/auth-store';
+import { useConnectionStore } from '@/store/connection-store';
 import { reportSyncError, useSyncErrorStore } from '@/store/sync-error-store';
 import { useAppFonts } from '@/theme/fonts';
 import { design } from '@/theme/design';
@@ -75,6 +76,7 @@ export default function AppLayout() {
   const syncError = useSyncErrorStore((state) => state.message);
   const syncErrorTitle = useSyncErrorStore((state) => state.title);
   const dismissSyncError = useSyncErrorStore((state) => state.dismiss);
+  const setOffline = useConnectionStore((state) => state.setOffline);
 
   // Списания подписок дописываются в журнал расходов: подписка — такая же
   // трата, как остальные, и баланс должен её учитывать.
@@ -91,6 +93,10 @@ export default function AppLayout() {
         // категории. Ждём данных с сервера.
         if (snapshot.profile === null && snapshot.fromCache) return;
 
+        // Данные из кэша — сервер недоступен: списки помечают записи часами,
+        // а в профиле горит «Офлайн-копия».
+        setOffline(snapshot.fromCache);
+
         setOnboarding(snapshot.profile?.onboardingCompleted === true ? 'done' : 'pending');
         setNotificationsEnabled(snapshot.profile?.notificationsEnabled ?? false);
         setStartingBalance(snapshot.profile?.currentBalance ?? null);
@@ -104,7 +110,7 @@ export default function AppLayout() {
         reportSyncError(toUserMessage(error, t('home.profileFailed')));
       },
     );
-  }, [uid, t]);
+  }, [uid, t, setOffline]);
 
   /**
    * Уведомления, выключенные на другом устройстве (или после сброса профиля),

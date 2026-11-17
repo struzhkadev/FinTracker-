@@ -76,6 +76,6 @@ export const ONBOARDING_STEPS: StepDefinition[] = [
   { key: 'income', required: false, skippable: true },
   { key: 'balance', required: false, skippable: true },
   // Категории размечены заранее: «пропустить» здесь значит «оставить набор по умолчанию».
-  { key: 'categories', required: false, skippable: false },
+  { key: 'categories', required: false, skippable: true },
   { key: 'goal', required: false, skippable: true },
 ];

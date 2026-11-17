@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton } from '@/components/back-button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MessageDialog } from '@/components/message-dialog';
+import { OfflineBadge } from '@/components/offline-badge';
 import { CategorySheet, type CategoryInput } from '@/features/categories/components/category-sheet';
 import {
   createCategory,
@@ -185,6 +186,7 @@ export default function CategoriesScreen() {
 
                   <Text style={styles.rowLabel} numberOfLines={1}>
                     {label}
+                    <OfflineBadge />
                   </Text>
                 </Pressable>
               </View>

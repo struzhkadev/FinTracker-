@@ -132,7 +132,7 @@ export function AppTabBar({ blurTarget }: AppTabBarProps) {
         <View style={styles.tray}>
           <BlurView
             style={StyleSheet.absoluteFill}
-            intensity={90}
+            intensity={100}
             tint="light"
             blurTarget={blurTarget}
             // На Android нужен явный метод размытия, иначе остаётся плоская плёнка.
@@ -215,7 +215,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    // Тройная прозрачность относительно прежнего 0.10: стекло почти не
+    // забеливает контент, читаемость держит размытие.
+    backgroundColor: 'rgba(255,255,255,0.033)',
   },
   circle: {
     position: 'absolute',
@@ -238,7 +240,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: 'rgba(255,255,255,0.013)',
   },
   row: {
     position: 'absolute',

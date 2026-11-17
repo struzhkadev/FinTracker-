@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
 
-import { radius, spacing, useTheme } from '@/theme';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type ButtonProps = {
   label: string;
@@ -11,6 +12,10 @@ type ButtonProps = {
   style?: ViewStyle;
 };
 
+/**
+ * Кнопка в стиле макета: тёмно-синяя основная и белая с рамкой второстепенная.
+ * Высота 52, скругление 14 — как у кнопок «Сохранить» в формах приложения.
+ */
 export function Button({
   label,
   onPress,
@@ -19,7 +24,6 @@ export function Button({
   variant = 'primary',
   style,
 }: ButtonProps) {
-  const theme = useTheme();
   const isPrimary = variant === 'primary';
   const isDisabled = disabled || loading;
 
@@ -31,18 +35,15 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
-        {
-          backgroundColor: isPrimary ? theme.primary : 'transparent',
-          borderColor: isPrimary ? theme.primary : theme.border,
-          opacity: isDisabled ? 0.5 : pressed ? 0.85 : 1,
-        },
+        isPrimary ? styles.primary : styles.outline,
+        isDisabled && styles.disabled,
+        pressed && styles.pressed,
         style,
       ]}>
       {loading ? (
-        <ActivityIndicator color={isPrimary ? theme.onPrimary : theme.text} />
+        <ActivityIndicator color={isPrimary ? design.surface : design.card} />
       ) : (
-        <Text
-          style={[styles.label, { color: isPrimary ? theme.onPrimary : theme.text }]}>
+        <Text style={[styles.label, isPrimary ? styles.primaryLabel : styles.outlineLabel]}>
           {label}
         </Text>
       )}
@@ -53,14 +54,34 @@ export function Button({
 const styles = StyleSheet.create({
   base: {
     height: 52,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: 18,
+  },
+  primary: {
+    borderColor: design.card,
+    backgroundColor: design.card,
+  },
+  outline: {
+    borderColor: design.border,
+    backgroundColor: design.surface,
   },
   label: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  primaryLabel: {
+    color: design.surface,
+  },
+  outlineLabel: {
+    color: design.ink,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  pressed: {
+    opacity: 0.85,
   },
 });

@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  AppState,
+  ImageBackground,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/button';
-import { Screen } from '@/components/screen';
+import pageGradient from '../../assets/ui/page-gradient.png';
 import { reloadUser, resendVerificationEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
 import { signOut } from '@/features/auth/google-sign-in';
 import { useTranslation } from '@/i18n';
 import { useAuthStore } from '@/store/auth-store';
-import { spacing, useTheme } from '@/theme';
+import { cardShadow, design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 /** Как часто перечитывать пользователя, пока он ходит в почту. */
 const POLL_INTERVAL_MS = 5000;
@@ -20,7 +30,6 @@ const FAILURES_BEFORE_NOTICE = 3;
 const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function VerifyEmailScreen() {
-  const theme = useTheme();
   const { t, language } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const setSession = useAuthStore((state) => state.setSession);
@@ -137,128 +146,199 @@ export default function VerifyEmailScreen() {
   }
 
   return (
-    <Screen contentStyle={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.hero}>
-          <View style={[styles.badge, { backgroundColor: theme.primary }]}>
-            <Text style={[styles.badgeText, { color: theme.onPrimary }]}>@</Text>
+    <ImageBackground source={pageGradient} style={styles.flex} resizeMode="stretch">
+      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <View style={styles.hero}>
+            <View style={styles.logo}>
+              <Text style={styles.logoText}>@</Text>
+            </View>
+
+            <Text style={styles.title}>{t('verify.title')}</Text>
+            <Text style={styles.subtitle}>
+              {t('verify.subtitle', { email: email || t('verify.emailFallback') })}
+            </Text>
           </View>
 
-          <Text style={[styles.title, { color: theme.text }]}>{t('verify.title')}</Text>
-          <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-            {t('verify.subtitle', { email: email || t('verify.emailFallback') })}
-          </Text>
-        </View>
+          <View style={styles.card}>
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
+              </Text>
+            ) : null}
 
-        <View style={styles.actions}>
-          {error ? (
-            <Text style={[styles.message, { color: theme.danger }]} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
-          ) : null}
+            {message ? (
+              <Text style={styles.success} accessibilityLiveRegion="polite">
+                {message}
+              </Text>
+            ) : null}
 
-          {message ? (
-            <Text
-              style={[styles.message, { color: theme.success }]}
-              accessibilityLiveRegion="polite">
-              {message}
-            </Text>
-          ) : null}
+            {failures >= FAILURES_BEFORE_NOTICE ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {t('verify.offline')}
+              </Text>
+            ) : null}
 
-          {failures >= FAILURES_BEFORE_NOTICE ? (
-            <Text style={[styles.message, { color: theme.danger }]} accessibilityLiveRegion="polite">
-              {t('verify.offline')}
-            </Text>
-          ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isChecking }}
+              disabled={isChecking}
+              onPress={() => {
+                void checkVerification({ manual: true });
+              }}
+              style={({ pressed }) => [
+                styles.primary,
+                isChecking && styles.disabled,
+                pressed && styles.pressed,
+              ]}>
+              {isChecking ? (
+                <ActivityIndicator color={design.surface} />
+              ) : (
+                <Text style={styles.primaryLabel}>{t('verify.check')}</Text>
+              )}
+            </Pressable>
 
-          <Button
-            label={t('verify.check')}
-            loading={isChecking}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: cooldown > 0 || isResending }}
+              disabled={cooldown > 0 || isResending}
+              onPress={handleResend}
+              style={({ pressed }) => [
+                styles.secondary,
+                (cooldown > 0 || isResending) && styles.disabled,
+                pressed && styles.pressed,
+              ]}>
+              {isResending ? (
+                <ActivityIndicator color={design.card} />
+              ) : (
+                <Text style={styles.secondaryLabel}>
+                  {cooldown > 0
+                    ? t('verify.resendCooldown', { seconds: cooldown })
+                    : t('verify.resend')}
+                </Text>
+              )}
+            </Pressable>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
             onPress={() => {
-              void checkVerification({ manual: true });
+              void signOut();
             }}
-          />
-
-          <Button
-            label={
-              cooldown > 0
-                ? t('verify.resendCooldown', { seconds: cooldown })
-                : t('verify.resend')
-            }
-            variant="outline"
-            loading={isResending}
-            disabled={cooldown > 0}
-            onPress={handleResend}
-          />
-        </View>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            void signOut();
-          }}
-          style={styles.footer}>
-          <Text style={[styles.link, { color: theme.primary }]}>{t('verify.signOut')}</Text>
-        </Pressable>
-      </ScrollView>
-    </Screen>
+            style={styles.footer}>
+            <Text style={styles.link}>{t('verify.signOut')}</Text>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    paddingHorizontal: 0,
+  flex: {
+    flex: 1,
   },
   content: {
     flexGrow: 1,
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.lg,
-    gap: spacing.lg,
+    gap: 20,
+    paddingHorizontal: 18,
+    paddingTop: 32,
+    paddingBottom: 20,
   },
   hero: {
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingTop: spacing.xl,
+    gap: 8,
+    paddingTop: 24,
   },
-  badge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+  logo: {
+    width: 76,
+    height: 76,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.sm,
+    marginBottom: 8,
+    borderRadius: 24,
+    backgroundColor: design.card,
+    ...cardShadow,
   },
-  badgeText: {
+  logoText: {
+    color: design.surface,
+    fontFamily: fonts.bold,
     fontSize: 30,
-    fontWeight: '700',
   },
   title: {
-    fontSize: 24,
-    fontWeight: '700',
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 26,
+    textAlign: 'center',
   },
   subtitle: {
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 15,
     lineHeight: 21,
     textAlign: 'center',
   },
-  email: {
-    fontWeight: '600',
+  card: {
+    gap: 14,
+    marginTop: 26,
+    padding: 18,
+    borderRadius: 24,
+    backgroundColor: design.surface,
+    ...cardShadow,
   },
-  actions: {
-    gap: spacing.md,
-  },
-  message: {
-    fontSize: 14,
-    lineHeight: 19,
+  error: {
+    color: design.red,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
     textAlign: 'center',
+  },
+  success: {
+    color: design.green,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  primary: {
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: design.card,
+  },
+  primaryLabel: {
+    color: design.surface,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  secondary: {
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: design.border,
+    backgroundColor: design.surface,
+  },
+  secondaryLabel: {
+    color: design.ink,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  pressed: {
+    opacity: 0.85,
   },
   footer: {
     alignSelf: 'center',
+    marginTop: 'auto',
   },
   link: {
+    color: design.card,
+    fontFamily: fonts.semibold,
     fontSize: 14,
-    fontWeight: '600',
   },
 });

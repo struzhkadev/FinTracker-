@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { radius, spacing, useTheme } from '@/theme';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type ChipProps = {
   label: string;
@@ -11,8 +12,6 @@ type ChipProps = {
 
 /** Выбираемый «тег»: период подписки, срок цели, категория. */
 export function Chip({ label, selected = false, onPress, disabled = false }: ChipProps) {
-  const theme = useTheme();
-
   return (
     <Pressable
       accessibilityRole="button"
@@ -21,28 +20,43 @@ export function Chip({ label, selected = false, onPress, disabled = false }: Chi
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,
-        {
-          backgroundColor: selected ? theme.primary : theme.surface,
-          borderColor: selected ? theme.primary : theme.border,
-          opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
-        },
+        selected ? styles.chipSelected : styles.chipIdle,
+        disabled && styles.disabled,
+        pressed && styles.pressed,
       ]}>
-      <Text style={[styles.label, { color: selected ? theme.onPrimary : theme.text }]}>
-        {label}
-      </Text>
+      <Text style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   chip: {
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    height: 38,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 19,
+    borderWidth: 1,
+  },
+  chipIdle: {
+    borderColor: design.border,
+    backgroundColor: design.surface,
+  },
+  chipSelected: {
+    borderColor: design.card,
+    backgroundColor: design.card,
   },
   label: {
+    color: design.card,
+    fontFamily: fonts.semibold,
     fontSize: 14,
-    fontWeight: '500',
+  },
+  labelSelected: {
+    color: design.surface,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  pressed: {
+    opacity: 0.85,
   },
 });

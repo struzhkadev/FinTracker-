@@ -564,6 +564,7 @@ export default function AnalyticsScreen() {
                         spent={limitSlice.slice.value}
                         limit={limitSlice.limit}
                         label={limitSlice.slice.label}
+                        color={limitSlice.slice.color}
                         currency={currency}
                         language={language}
                       />

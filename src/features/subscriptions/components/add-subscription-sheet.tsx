@@ -13,7 +13,7 @@ import {
 
 import { addMonths } from '@/features/finance/model';
 import { useTranslation } from '@/i18n';
-import { formatDays, formatFullDate, formatMoney, toCents } from '@/lib/format';
+import { formatDays, formatFullDate, formatMoney, sanitizeAmountInput, toCents } from '@/lib/format';
 import { LIMITS } from '@/lib/limits';
 
 import { CATEGORY_LABELS, SUBSCRIPTION_CATEGORIES } from '../logic';
@@ -372,15 +372,10 @@ export function AddSubscriptionSheet({ onClose, onSubmit, currency }: AddSubscri
                     <TextInput
                       value={priceText}
                       onChangeText={(text) => {
-                        // Только цифры и один десятичный разделитель: буквы в сумме
-                        // невозможны физически, а мусор молча ломал разбор цены.
-                        const cleaned = text.replace(/[^\d.,]/g, '').replace(/\./g, ',');
-                        const [integer, ...rest] = cleaned.split(',');
-                        setPriceText(
-                          rest.length === 0
-                            ? integer
-                            : `${integer},${rest.join('').replace(/,/g, '').slice(0, 2)}`,
-                        );
+                        // Только цифры и один разделитель (точка или запятая —
+                        // как набрал, так и оставляем): буквы в сумме недопустимы.
+                        setPriceText(sanitizeAmountInput(text));
+                        setError(null);
                       }}
                       placeholder={t('subscriptions.add.pricePlaceholder')}
                       placeholderTextColor={design.muted}

@@ -7,6 +7,7 @@
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { OfflineBadge } from '@/components/offline-badge';
 import type { Language } from '@/i18n/types';
 import { formatMoney } from '@/lib/format';
 import { cardShadow, design } from '@/theme/design';
@@ -44,6 +45,7 @@ export function UpcomingPayments({ items, currency, language, onPress }: Upcomin
 
           <Text style={styles.name} numberOfLines={1}>
             {item.name}
+            <OfflineBadge />
           </Text>
 
           <Text style={styles.amount} numberOfLines={1}>

@@ -9,7 +9,7 @@ import { findCurrency } from '@/features/finance/currencies';
 import { addMonths, toIsoDate } from '@/features/finance/model';
 import { GOAL_DEADLINE_OPTIONS, type GoalDraft } from '@/features/onboarding/types';
 import { useTranslation } from '@/i18n';
-import { formatFullDate } from '@/lib/format';
+import { formatFullDate, sanitizeAmountInput } from '@/lib/format';
 import { LIMITS } from '@/lib/limits';
 import { spacing } from '@/theme';
 
@@ -51,7 +51,10 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
       <TextField
         label={t('onboarding.goal.amountLabel', { symbol })}
         value={value.targetAmount}
-        onChangeText={(targetAmount) => onChange({ ...value, targetAmount })}
+        onChangeText={(targetAmount) =>
+          // Сумма цели — только цифры и один разделитель: буквы отсекаем.
+          onChange({ ...value, targetAmount: sanitizeAmountInput(targetAmount) })
+        }
         placeholder="3000"
         keyboardType="decimal-pad"
         maxLength={12}

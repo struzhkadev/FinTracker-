@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -9,21 +11,22 @@ import {
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/button';
-import { Screen } from '@/components/screen';
+import pageGradient from '../../../assets/ui/page-gradient.png';
+import { BackButton } from '@/components/back-button';
 import { TextField } from '@/components/text-field';
 import { signUpWithEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
 import { goBackOrHome } from '@/lib/navigation';
 import { useTranslation } from '@/i18n';
-import { spacing, useTheme } from '@/theme';
+import { cardShadow, design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 6;
 
 export default function SignUpScreen() {
-  const theme = useTheme();
   const { t, language } = useTranslation();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -65,30 +68,22 @@ export default function SignUpScreen() {
   }
 
   return (
-    <Screen contentStyle={styles.screen}>
-      <KeyboardAvoidingView
+    <ImageBackground source={pageGradient} style={styles.flex} resizeMode="stretch">
+      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+        <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={isSubmitting}
-            onPress={() => goBackOrHome(router)}
-            style={styles.back}>
-            <Text style={[styles.link, { color: theme.primary }]}>{t('common.back')}</Text>
-          </Pressable>
-
           <View style={styles.header}>
-            <Text style={[styles.title, { color: theme.text }]}>{t('signUp.title')}</Text>
-            <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-              {t('signUp.subtitle')}
-            </Text>
+            <BackButton onPress={() => goBackOrHome(router)} label={t('common.back')} />
+            <Text style={styles.title}>{t('signUp.title')}</Text>
           </View>
+          <Text style={styles.subtitle}>{t('signUp.subtitle')}</Text>
 
-          <View style={styles.form}>
+          <View style={styles.card}>
             <TextField
               label={t('signUp.nameLabel')}
               value={name}
@@ -140,79 +135,120 @@ export default function SignUpScreen() {
             />
 
             {error ? (
-              <Text style={[styles.error, { color: theme.danger }]} accessibilityLiveRegion="polite">
+              <Text style={styles.error} accessibilityLiveRegion="polite">
                 {error}
               </Text>
             ) : null}
 
-            <Button label={t('signUp.submit')} loading={isSubmitting} onPress={handleSubmit} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isSubmitting }}
+              disabled={isSubmitting}
+              onPress={handleSubmit}
+              style={({ pressed }) => [
+                styles.primary,
+                isSubmitting && styles.disabled,
+                pressed && styles.pressed,
+              ]}>
+              {isSubmitting ? (
+                <ActivityIndicator color={design.surface} />
+              ) : (
+                <Text style={styles.primaryLabel}>{t('signUp.submit')}</Text>
+              )}
+            </Pressable>
           </View>
 
           <View style={styles.footer}>
-            <Text style={[styles.footerText, { color: theme.textMuted }]}>
-              {t('signUp.hasAccount')}
-            </Text>
+            <Text style={styles.footerText}>{t('signUp.hasAccount')}</Text>
             <Pressable
               accessibilityRole="button"
               disabled={isSubmitting}
               onPress={() => goBackOrHome(router)}>
-              <Text style={[styles.link, { color: theme.primary }]}>{t('signUp.signIn')}</Text>
+              <Text style={styles.link}>{t('signUp.signIn')}</Text>
             </Pressable>
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
-    </Screen>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    paddingHorizontal: 0,
-  },
   flex: {
     flex: 1,
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.lg,
-    gap: spacing.lg,
-  },
-  back: {
-    alignSelf: 'flex-start',
+    paddingHorizontal: 18,
+    paddingTop: 8,
+    paddingBottom: 24,
+    gap: 14,
   },
   header: {
-    gap: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   title: {
-    fontSize: 26,
-    fontWeight: '700',
+    flex: 1,
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 24,
   },
   subtitle: {
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 14,
     lineHeight: 20,
   },
-  form: {
-    gap: spacing.md,
+  card: {
+    gap: 14,
+    padding: 18,
+    borderRadius: 24,
+    backgroundColor: design.surface,
+    ...cardShadow,
   },
   error: {
-    fontSize: 14,
-    lineHeight: 19,
+    color: design.red,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
     textAlign: 'center',
+  },
+  primary: {
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: design.card,
+  },
+  primaryLabel: {
+    color: design.surface,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  pressed: {
+    opacity: 0.85,
   },
   footer: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    gap: spacing.xs,
+    justifyContent: 'center',
+    gap: 6,
     marginTop: 'auto',
   },
   footerText: {
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 14,
   },
   link: {
+    color: design.card,
+    fontFamily: fonts.semibold,
     fontSize: 14,
-    fontWeight: '600',
   },
 });

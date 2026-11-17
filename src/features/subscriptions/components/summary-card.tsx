@@ -35,6 +35,9 @@ export function SummaryCard({ activeCount, monthlyTotal, currency }: SummaryCard
         <Text style={styles.count}>{activeCount}</Text>
       </View>
 
+      {/* Белая черта между колонками, как в макете. */}
+      <View style={styles.divider} />
+
       <View style={[styles.column, styles.columnWide]}>
         <Text style={styles.label} numberOfLines={1}>
           {t('subscriptions.monthlyTotal')}
@@ -76,6 +79,12 @@ const styles = StyleSheet.create({
   },
   columnWide: {
     flex: 1.1,
+  },
+  divider: {
+    width: 1,
+    alignSelf: 'stretch',
+    marginVertical: 2,
+    backgroundColor: 'rgba(255,255,255,0.35)',
   },
   label: {
     color: palette.onAccentMuted,

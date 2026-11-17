@@ -13,6 +13,7 @@ import { Swipeable } from 'react-native-gesture-handler';
 import { useTranslation } from '@/i18n';
 import type { Language } from '@/i18n/types';
 import { formatRelativeDay, formatSignedMoney } from '@/lib/format';
+import { OfflineBadge } from '@/components/offline-badge';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 import { ServiceBadge } from '@/features/subscriptions/components/service-badge';
@@ -122,6 +123,7 @@ function Row({
         <View style={styles.texts}>
           <Text style={styles.title} numberOfLines={1}>
             {operation.title}
+            <OfflineBadge />
           </Text>
           {operation.comment ? (
             <Text style={styles.subtitle} numberOfLines={1}>

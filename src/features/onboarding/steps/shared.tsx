@@ -1,7 +1,8 @@
 import type { PropsWithChildren } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { spacing, useTheme } from '@/theme';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type StepShellProps = PropsWithChildren<{
   title: string;
@@ -10,13 +11,11 @@ type StepShellProps = PropsWithChildren<{
 
 /** Шапка шага онбординга: одинаковый заголовок и пояснение для всех шагов. */
 export function StepShell({ title, subtitle, children }: StepShellProps) {
-  const theme = useTheme();
-
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
-        <Text style={[styles.subtitle, { color: theme.textMuted }]}>{subtitle}</Text>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.subtitle}>{subtitle}</Text>
       </View>
       {children}
     </View>
@@ -25,28 +24,30 @@ export function StepShell({ title, subtitle, children }: StepShellProps) {
 
 /** Подпись над группой элементов внутри шага. */
 export function StepLabel({ children }: PropsWithChildren) {
-  const theme = useTheme();
-
-  return <Text style={[styles.label, { color: theme.textMuted }]}>{children}</Text>;
+  return <Text style={styles.label}>{children}</Text>;
 }
 
 const styles = StyleSheet.create({
   container: {
-    gap: spacing.lg,
+    gap: 14,
   },
   header: {
-    gap: spacing.xs,
+    gap: 6,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '700',
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 26,
   },
   subtitle: {
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 14,
     lineHeight: 20,
   },
   label: {
-    fontSize: 13,
-    fontWeight: '500',
+    color: design.muted,
+    fontFamily: fonts.medium,
+    fontSize: 12,
   },
 });

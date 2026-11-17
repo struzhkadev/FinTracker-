@@ -286,6 +286,7 @@ export const en: Record<TranslationKey, string> = {
   'onboarding.back': 'Back',
   'onboarding.done': 'Done',
   'onboarding.skip': 'Skip this step',
+  'onboarding.skipGoalNotice': 'Goal skipped. Press “Done” to finish.',
   'onboarding.saveError': 'Could not save the data. Check your connection and try again.',
   'onboarding.amountLabel': 'Amount',
   'onboarding.currencyHint': 'Currency: {symbol}',
@@ -401,6 +402,7 @@ export const en: Record<TranslationKey, string> = {
   'analytics.calendar': 'Charge calendar',
   'analytics.calendar.a11y': 'Charges on {date}',
   'analytics.calendar.projected': ' · upcoming',
+  'analytics.calendar.charged': ' · charged',
   'analytics.calendar.hint': 'Tap a filled day to see what was charged.',
   'analytics.calendarNote':
     'Monthly total: {total}.',

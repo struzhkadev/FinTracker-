@@ -9,7 +9,8 @@ import { DEFAULT_CATEGORIES } from '@/features/finance/model';
 import { useTranslation } from '@/i18n';
 import type { CategoryDraft } from '@/features/onboarding/types';
 import { LIMITS } from '@/lib/limits';
-import { radius, spacing, useTheme } from '@/theme';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 const CUSTOM_ICON = '📦';
 
@@ -23,7 +24,6 @@ type StepCategoriesProps = {
  * случаев его достаточно, но можно снять лишнее и добавить свои.
  */
 export function StepCategories({ categories, onChange }: StepCategoriesProps) {
-  const theme = useTheme();
   const { t } = useTranslation();
   const [customName, setCustomName] = useState('');
 
@@ -85,16 +85,10 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
               <Pressable
                 key={category.name}
                 accessibilityRole="button"
+                accessibilityLabel={`${category.icon} ${category.name}`}
                 onPress={() => removeCustom(category.name)}
-                style={({ pressed }) => [
-                  styles.customChip,
-                  {
-                    backgroundColor: theme.primary,
-                    borderColor: theme.primary,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}>
-                <Text style={[styles.customChipText, { color: theme.onPrimary }]}>
+                style={({ pressed }) => [styles.customChip, pressed && styles.pressed]}>
+                <Text style={styles.customChipText}>
                   {category.icon} {category.name} ✕
                 </Text>
               </Pressable>
@@ -103,23 +97,16 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
         ) : null}
 
         <View style={styles.addRow}>
-          <View style={styles.addField}>
-            <TextField
-              label={t('onboarding.categories.newLabel')}
-              value={customName}
-              onChangeText={setCustomName}
-              placeholder={t('onboarding.categories.newPlaceholder')}
-              maxLength={LIMITS.categoryName}
-              returnKeyType="done"
-              onSubmitEditing={addCustom}
-            />
-          </View>
-          <Button
-            label={t('onboarding.categories.add')}
-            variant="outline"
-            onPress={addCustom}
-            style={styles.addButton}
+          <TextField
+            label={t('onboarding.categories.newLabel')}
+            value={customName}
+            onChangeText={setCustomName}
+            placeholder={t('onboarding.categories.newPlaceholder')}
+            maxLength={LIMITS.categoryName}
+            returnKeyType="done"
+            onSubmitEditing={addCustom}
           />
+          <Button label={t('onboarding.categories.add')} variant="outline" onPress={addCustom} />
         </View>
       </View>
     </StepShell>
@@ -128,36 +115,32 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
 
 const styles = StyleSheet.create({
   group: {
-    gap: spacing.sm,
+    gap: 8,
   },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: 8,
   },
   customChip: {
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    height: 38,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: design.card,
+    backgroundColor: design.card,
   },
   customChipText: {
+    color: design.surface,
+    fontFamily: fonts.semibold,
     fontSize: 14,
-    fontWeight: '500',
   },
-  empty: {
-    fontSize: 13,
+  pressed: {
+    opacity: 0.85,
   },
   addRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  addField: {
-    flex: 1,
-  },
-  addButton: {
-    height: 50,
+    gap: 10,
+    marginTop: 4,
   },
 });

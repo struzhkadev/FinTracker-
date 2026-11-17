@@ -1,6 +1,7 @@
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
-import { radius, spacing, useTheme } from '@/theme';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type TextFieldProps = TextInputProps & {
   label: string;
@@ -8,22 +9,12 @@ type TextFieldProps = TextInputProps & {
 
 /** Поле ввода с подписью — единый вид для всех форм приложения. */
 export function TextField({ label, style, ...rest }: TextFieldProps) {
-  const theme = useTheme();
-
   return (
     <View style={styles.container}>
-      <Text style={[styles.label, { color: theme.textMuted }]}>{label}</Text>
+      <Text style={styles.label}>{label}</Text>
       <TextInput
-        placeholderTextColor={theme.textMuted}
-        style={[
-          styles.input,
-          {
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            color: theme.text,
-          },
-          style,
-        ]}
+        placeholderTextColor={design.muted}
+        style={[styles.input, style]}
         {...rest}
       />
     </View>
@@ -32,17 +23,22 @@ export function TextField({ label, style, ...rest }: TextFieldProps) {
 
 const styles = StyleSheet.create({
   container: {
-    gap: spacing.xs,
+    gap: 6,
   },
   label: {
-    fontSize: 13,
-    fontWeight: '500',
+    color: design.muted,
+    fontFamily: fonts.medium,
+    fontSize: 12,
   },
   input: {
-    height: 50,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    fontSize: 16,
+    height: 52,
+    borderWidth: 1,
+    borderColor: design.border,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    backgroundColor: design.surface,
+    color: design.ink,
+    fontFamily: fonts.regular,
+    fontSize: 15,
   },
 });

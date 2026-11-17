@@ -8,6 +8,7 @@ import { BackButton } from '@/components/back-button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MessageDialog } from '@/components/message-dialog';
 import { EmptyState } from '@/components/empty-state';
+import { OfflineBadge } from '@/components/offline-badge';
 import {
   createGoal,
   deleteGoal,
@@ -76,6 +77,7 @@ function GoalCard({
       ]}>
       <Text style={[styles.cardTitle, isDone && styles.onCard]} numberOfLines={1}>
         {goal.title}
+        <OfflineBadge />
       </Text>
       <Text style={[styles.cardDeadline, isDone && styles.onCard]}>
         {t('goals.until', { date: formatIsoDate(goal.deadline, language) })}

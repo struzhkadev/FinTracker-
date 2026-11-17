@@ -56,7 +56,14 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style="auto" />
-        <Stack screenOptions={{ headerShown: false }}>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            // Между группами (вход ↔ приложение) — короткое затухание: сдвиг
+            // целого дерева экранов выглядел как «фриз» и мигание входа.
+            animation: 'fade',
+            animationDuration: 160,
+          }}>
           {/* Stack.Protected: маршруты недоступной группы просто не существуют,
               поэтому «мигания» и ручных редиректов после входа/выхода не нужно. */}
           <Stack.Protected guard={status === 'authenticated'}>

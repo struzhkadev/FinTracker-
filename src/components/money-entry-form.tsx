@@ -18,7 +18,13 @@ import { VerticalFade } from '@/components/vertical-fade';
 import { CalendarSheet } from '@/components/calendar-sheet';import { ConfirmDialog } from '@/components/confirm-dialog';
 import { toUserMessage } from '@/lib/errors';
 import { presetLabel, useTranslation } from '@/i18n';
-import { formatAmount, formatDayAndMonth, parseMoney, toCents } from '@/lib/format';
+import {
+  formatAmount,
+  formatDayAndMonth,
+  parseMoney,
+  sanitizeAmountInput,
+  toCents,
+} from '@/lib/format';
 import { LIMITS } from '@/lib/limits';
 import { goBackOrHome } from '@/lib/navigation';
 import { reportSyncError } from '@/store/sync-error-store';
@@ -362,7 +368,11 @@ export function MoneyEntryForm({
             <Text style={styles.label}>{amountLabel}</Text>
             <TextInput
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={(text) => {
+                // Только цифры и один разделитель: буквы в сумме недопустимы.
+                setAmount(sanitizeAmountInput(text));
+                setError(null);
+              }}
               placeholder="0,00"
               placeholderTextColor={design.muted}
               keyboardType="decimal-pad"
@@ -512,9 +522,9 @@ export function MoneyEntryForm({
           </View>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
-        </ScrollView>
 
-        <View style={styles.footer}>
+          {/* Кнопка живёт в потоке сразу под «Когда»: она не приклеена к навбару
+              и не уезжает под него, если блок категорий вырос. */}
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: !canSave }}
@@ -530,7 +540,7 @@ export function MoneyEntryForm({
               {isSaving ? t('common.saving') : saveLabel}
             </Text>
           </Pressable>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
 
       {isCalendarOpen ? (
@@ -579,7 +589,9 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   header: {
-    gap: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     paddingHorizontal: 18,
     paddingTop: 8,
     paddingBottom: 4,
@@ -588,14 +600,17 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   title: {
+    flex: 1,
     color: design.ink,
     fontFamily: fonts.bold,
-    fontSize: 28,
+    fontSize: 24,
   },
   content: {
     paddingHorizontal: 18,
     paddingTop: 12,
-    paddingBottom: 16,
+    // Панель навигации плавает поверх контента: запас, чтобы кнопка
+    // «Сохранить» не оказалась под стеклом.
+    paddingBottom: 108,
     gap: 12,
   },
   card: {
@@ -662,17 +677,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  footer: {
-    paddingHorizontal: 18,
-    // Панель навигации плавает поверх контента: без запаса кнопка «Сохранить»
-    // уходила под стекло и до неё нельзя было добраться.
-    paddingBottom: 108,
-    paddingTop: 8,
-  },
   saveButton: {
     alignItems: 'center',
     justifyContent: 'center',
     height: 52,
+    marginTop: 4,
     borderRadius: 14,
   },
   saveButtonDisabled: {

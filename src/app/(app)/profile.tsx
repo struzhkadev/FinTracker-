@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionDialog } from '@/components/action-dialog';
@@ -23,6 +23,7 @@ import { useTranslation } from '@/i18n';
 import { LANGUAGES } from '@/i18n/types';
 import { toUserMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth-store';
+import { useConnectionStore } from '@/store/connection-store';
 import { reportSyncError } from '@/store/sync-error-store';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
@@ -41,6 +42,8 @@ export default function ProfileScreen() {
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [currency, setCurrency] = useState('BYN');
+  /** Данные из локального кэша: сервер недоступен. */
+  const isOffline = useConnectionStore((state) => state.offline);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [isBusyNotifications, setIsBusyNotifications] = useState(false);
   /** Идёт смена валюты: второе нажатие не должно обогнать первое. */
@@ -209,6 +212,14 @@ export default function ProfileScreen() {
           subtitle={t('profile.signOut.hint')}
           onPress={() => setIsConfirmingSignOut(true)}
         />
+
+        {/* Состояние связи с базой: служебная деталь, её место в конце профиля. */}
+        <View style={styles.syncRow}>
+          <View style={[styles.syncDot, { backgroundColor: isOffline ? design.muted : design.green }]} />
+          <Text style={styles.syncText}>
+            {isOffline ? t('profile.sync.offline') : t('profile.sync.online')}
+          </Text>
+        </View>
       </ScrollView>
 
       <ActionDialog
@@ -284,6 +295,25 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
+  },
+  /** Строка связи с базой: точка и подпись. */
+  syncRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 2,
+    marginBottom: 8,
+  },
+  syncDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  syncText: {
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 12,
   },
   content: {
     paddingHorizontal: 18,

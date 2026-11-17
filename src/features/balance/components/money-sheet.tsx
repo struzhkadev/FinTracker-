@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
-import { formatSignedAmount, parseAmount, parseMoney } from '@/lib/format';
+import { formatSignedAmount, parseAmount, parseMoney, sanitizeAmountInput } from '@/lib/format';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
@@ -85,7 +85,8 @@ export function MoneySheet({
             <TextInput
               value={balanceInput}
               onChangeText={(text) => {
-                setBalanceInput(text);
+                // Остаток бывает отрицательным (овердрафт), но буквы — никогда.
+                setBalanceInput(sanitizeAmountInput(text, { allowNegative: true }));
                 setError(null);
               }}
               placeholder="0,00"
@@ -102,7 +103,7 @@ export function MoneySheet({
             <TextInput
               value={incomeInput}
               onChangeText={(text) => {
-                setIncomeInput(text);
+                setIncomeInput(sanitizeAmountInput(text));
                 setError(null);
               }}
               placeholder={t('money.incomeUnknown')}

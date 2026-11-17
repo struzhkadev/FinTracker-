@@ -1,6 +1,10 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
+  Image,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -9,21 +13,22 @@ import {
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/button';
-import { Screen } from '@/components/screen';
+import appIcon from '../../../assets/images/icon.png';
+import pageGradient from '../../../assets/ui/page-gradient.png';
 import { TextField } from '@/components/text-field';
 import { sendPasswordReset, signInWithEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
 import { signInWithGoogle } from '@/features/auth/google-sign-in';
 import { useTranslation } from '@/i18n';
 import { env } from '@/lib/env';
-import { radius, spacing, useTheme } from '@/theme';
+import { cardShadow, design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type PendingAction = 'email' | 'google' | 'reset' | null;
 
 export default function SignInScreen() {
-  const theme = useTheme();
   const { t, language } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -90,8 +95,9 @@ export default function SignInScreen() {
   }
 
   return (
-    <Screen contentStyle={styles.screen}>
-      <KeyboardAvoidingView
+    <ImageBackground source={pageGradient} style={styles.flex} resizeMode="stretch">
+      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+        <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
@@ -99,25 +105,17 @@ export default function SignInScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.hero}>
-            <View style={[styles.logo, { backgroundColor: theme.primary }]}>
-              <Text style={[styles.logoText, { color: theme.onPrimary }]}>FT</Text>
-            </View>
-            <Text style={[styles.title, { color: theme.text }]}>FinTracker</Text>
-            <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-              {t('signIn.tagline')}
-            </Text>
+            {/* Иконка приложения — тот же файл, что пойдёт в сборку APK. */}
+            <Image source={appIcon} style={styles.logo} resizeMode="cover" />
+            <Text style={styles.title}>FinTracker</Text>
+            <Text style={styles.subtitle}>{t('signIn.tagline')}</Text>
           </View>
 
-          <View style={styles.form}>
+          <View style={styles.card}>
             {isConfigMissing ? (
-              <View
-                style={[styles.notice, { backgroundColor: theme.surface, borderColor: theme.danger }]}>
-                <Text style={[styles.noticeTitle, { color: theme.danger }]}>
-                  {t('signIn.firebaseMissing.title')}
-                </Text>
-                <Text style={[styles.noticeText, { color: theme.textMuted }]}>
-                  {t('signIn.firebaseMissing.text')}
-                </Text>
+              <View style={styles.notice}>
+                <Text style={styles.noticeTitle}>{t('signIn.firebaseMissing.title')}</Text>
+                <Text style={styles.noticeText}>{t('signIn.firebaseMissing.text')}</Text>
               </View>
             ) : null}
 
@@ -154,164 +152,235 @@ export default function SignInScreen() {
               disabled={isBusy}
               onPress={handlePasswordReset}
               style={styles.linkRight}>
-              <Text style={[styles.link, { color: theme.primary }]}>
+              <Text style={styles.link}>
                 {pending === 'reset' ? t('signIn.forgotPending') : t('signIn.forgot')}
               </Text>
             </Pressable>
 
             {error ? (
-              <Text style={[styles.message, { color: theme.danger }]} accessibilityLiveRegion="polite">
+              <Text style={styles.error} accessibilityLiveRegion="polite">
                 {error}
               </Text>
             ) : null}
 
             {notice ? (
-              <Text
-                style={[styles.message, { color: theme.success }]}
-                accessibilityLiveRegion="polite">
+              <Text style={styles.success} accessibilityLiveRegion="polite">
                 {notice}
               </Text>
             ) : null}
 
-            <Button
-              label={t('signIn.submit')}
-              loading={pending === 'email'}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isBusy }}
               disabled={isBusy}
               onPress={handleEmailSignIn}
-            />
+              style={({ pressed }) => [
+                styles.primary,
+                isBusy && styles.disabled,
+                pressed && styles.pressed,
+              ]}>
+              {pending === 'email' ? (
+                <ActivityIndicator color={design.surface} />
+              ) : (
+                <Text style={styles.primaryLabel}>{t('signIn.submit')}</Text>
+              )}
+            </Pressable>
 
             <View style={styles.divider}>
-              <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
-              <Text style={[styles.dividerText, { color: theme.textMuted }]}>
-                {t('signIn.divider')}
-              </Text>
-              <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>{t('signIn.divider')}</Text>
+              <View style={styles.dividerLine} />
             </View>
 
-            <Button
-              label={t('signIn.google')}
-              variant="outline"
-              loading={pending === 'google'}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isBusy || isConfigMissing }}
               disabled={isBusy || isConfigMissing}
               onPress={handleGoogleSignIn}
-            />
-
-            <View style={styles.footer}>
-              <Text style={[styles.footerText, { color: theme.textMuted }]}>
-                {t('signIn.noAccount')}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                disabled={isBusy}
-                onPress={() => router.push('/sign-up')}>
-                <Text style={[styles.link, { color: theme.primary }]}>
-                  {t('signIn.createAccount')}
-                </Text>
-              </Pressable>
-            </View>
+              style={({ pressed }) => [
+                styles.secondary,
+                (isBusy || isConfigMissing) && styles.disabled,
+                pressed && styles.pressed,
+              ]}>
+              {pending === 'google' ? (
+                <ActivityIndicator color={design.card} />
+              ) : (
+                <>
+                  <MaterialCommunityIcons name="google" size={20} color="#4285F4" />
+                  <Text style={styles.secondaryLabel}>{t('signIn.google')}</Text>
+                </>
+              )}
+            </Pressable>
           </View>
 
-          <Text style={[styles.legal, { color: theme.textMuted }]}>{t('signIn.legal')}</Text>
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>{t('signIn.noAccount')}</Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={isBusy}
+              onPress={() => router.push('/sign-up')}>
+              <Text style={styles.link}>{t('signIn.createAccount')}</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.legal}>{t('signIn.legal')}</Text>
         </ScrollView>
-      </KeyboardAvoidingView>
-    </Screen>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    paddingHorizontal: 0,
-  },
   flex: {
     flex: 1,
   },
   content: {
     flexGrow: 1,
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.lg,
-    gap: spacing.lg,
+    gap: 20,
+    paddingHorizontal: 18,
+    paddingTop: 24,
+    paddingBottom: 20,
   },
   hero: {
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingTop: spacing.lg,
+    gap: 6,
+    paddingTop: 24,
   },
   logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
-  },
-  logoText: {
-    fontSize: 24,
-    fontWeight: '700',
+    width: 96,
+    height: 96,
+    marginBottom: 10,
+    borderRadius: 26,
+    ...cardShadow,
   },
   title: {
-    fontSize: 26,
-    fontWeight: '700',
+    color: design.ink,
+    fontFamily: fonts.bold,
+    fontSize: 30,
   },
   subtitle: {
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 14,
     textAlign: 'center',
   },
-  form: {
-    gap: spacing.md,
+  card: {
+    gap: 14,
+    padding: 18,
+    borderRadius: 24,
+    backgroundColor: design.surface,
+    ...cardShadow,
   },
   linkRight: {
     alignSelf: 'flex-end',
-    marginTop: -spacing.sm,
+    marginTop: -6,
   },
   link: {
+    color: design.card,
+    fontFamily: fonts.semibold,
     fontSize: 14,
-    fontWeight: '600',
   },
-  message: {
-    fontSize: 14,
-    lineHeight: 19,
+  error: {
+    color: design.red,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
     textAlign: 'center',
+  },
+  success: {
+    color: design.green,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  primary: {
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: design.card,
+  },
+  primaryLabel: {
+    color: design.surface,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  secondary: {
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: design.border,
+    backgroundColor: design.surface,
+  },
+  secondaryLabel: {
+    color: design.ink,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  pressed: {
+    opacity: 0.85,
   },
   divider: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 10,
   },
   dividerLine: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
+    backgroundColor: design.border,
   },
   dividerText: {
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 13,
   },
   footer: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    gap: spacing.xs,
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 'auto',
   },
   footerText: {
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 14,
-  },
-  notice: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: spacing.xs,
-  },
-  noticeTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  noticeText: {
-    fontSize: 13,
-    lineHeight: 18,
   },
   legal: {
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 12,
-    textAlign: 'center',
     lineHeight: 16,
+    textAlign: 'center',
+  },
+  notice: {
+    gap: 4,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: design.red,
+    backgroundColor: design.redSoft,
+  },
+  noticeTitle: {
+    color: design.red,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+  },
+  noticeText: {
+    color: design.muted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

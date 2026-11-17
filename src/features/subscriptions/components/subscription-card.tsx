@@ -4,6 +4,7 @@ import { Swipeable } from 'react-native-gesture-handler';
 
 import { formatMoney } from '@/lib/format';
 import { useTranslation } from '@/i18n';
+import { OfflineBadge } from '@/components/offline-badge';
 import { palette, radii, cardShadow } from '@/theme/palette';
 
 import { chargeHint, statusOf } from '../logic';
@@ -236,6 +237,7 @@ export function SubscriptionCard({
 
             <Text style={styles.name} numberOfLines={1}>
               {subscription.name}
+              <OfflineBadge />
             </Text>
 
             <Text style={styles.hint} numberOfLines={1}>
