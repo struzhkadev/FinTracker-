@@ -9,12 +9,16 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { configureGoogleSignIn } from '@/features/auth/google-sign-in';
 import { auth } from '@/lib/firebase';
 import { useAuthStore } from '@/store/auth-store';
+import { useAppFonts } from '@/theme/fonts';
 
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const status = useAuthStore((state) => state.status);
   const setSession = useAuthStore((state) => state.setSession);
+  // Шрифты грузим здесь, а не только в (app): иначе на холодном старте экран
+  // входа успевал отрисоваться системным шрифтом и «перепрыгивал» на Rubik.
+  const fontsLoaded = useAppFonts();
 
   useEffect(() => {
     configureGoogleSignIn();
@@ -42,13 +46,14 @@ export default function RootLayout() {
   }, [status, setSession]);
 
   useEffect(() => {
-    if (status !== 'loading') {
+    if (status !== 'loading' && fontsLoaded) {
       void SplashScreen.hideAsync();
     }
-  }, [status]);
+  }, [status, fontsLoaded]);
 
-  // Пока Firebase восстанавливает сессию — держим splash screen, чтобы не мигал экран входа.
-  if (status === 'loading') {
+  // Пока Firebase восстанавливает сессию и грузятся шрифты — держим splash,
+  // чтобы не мигал экран входа и не было скачка типографики.
+  if (status === 'loading' || !fontsLoaded) {
     return null;
   }
 
