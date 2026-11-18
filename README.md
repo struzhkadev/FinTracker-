@@ -354,14 +354,19 @@ native build.
 
 | Document | Language | Contents |
 | --- | --- | --- |
-| [docs/README.md](docs/README.md) | EN | Documentation index and reading order |
+| [docs/README.md](docs/README.md) | EN | Documentation index, folder layout and reading order |
 | [docs/04-architecture.md](docs/04-architecture.md) | EN | Layers, data flow, Firestore schema, conventions, how to add a feature |
 | [docs/05-design-system.md](docs/05-design-system.md) | EN | Tokens, fonts, components, layout rules, assets |
-| [docs/00-setup-windows.md](docs/00-setup-windows.md) | RU | Windows setup: JDK, Android SDK, emulator, first build |
-| [docs/01-firebase-google-sign-in.md](docs/01-firebase-google-sign-in.md) | RU | Firebase project, Android app, Google Sign-In, Firestore, Spark limits |
-| [docs/02-troubleshooting.md](docs/02-troubleshooting.md) | RU | Common failures: sign-in, Firebase, Gradle, emulator, full reset |
-| [docs/03-audit.md](docs/03-audit.md) | RU | Audit report: bugs, risks, business logic, fixes applied |
-| [docs/03-localization.md](docs/03-localization.md) | RU | Localization internals and adding a language |
+| [docs/en/00-setup-windows.md](docs/en/00-setup-windows.md) | EN | Windows setup: JDK, Android SDK, emulator, first build |
+| [docs/en/01-firebase-google-sign-in.md](docs/en/01-firebase-google-sign-in.md) | EN | Firebase project, Android app, Google Sign-In, Firestore, Spark limits |
+| [docs/en/02-troubleshooting.md](docs/en/02-troubleshooting.md) | EN | Common failures: sign-in, Firebase, Gradle, emulator, full reset |
+| [docs/en/03-audit.md](docs/en/03-audit.md) | EN | Audit report: bugs, risks, business logic, fixes applied |
+| [docs/en/03-localization.md](docs/en/03-localization.md) | EN | Localization internals and adding a language |
+| [docs/00-setup-windows.md](docs/00-setup-windows.md) | RU | Original: Windows setup |
+| [docs/01-firebase-google-sign-in.md](docs/01-firebase-google-sign-in.md) | RU | Original: Firebase and Google Sign-In |
+| [docs/02-troubleshooting.md](docs/02-troubleshooting.md) | RU | Original: troubleshooting |
+| [docs/03-audit.md](docs/03-audit.md) | RU | Original: audit report |
+| [docs/03-localization.md](docs/03-localization.md) | RU | Original: localization |
 | [assets/services/README.txt](assets/services/README.txt) | RU | How to add a subscription service logo |
 | [assets/ui/README.md](assets/ui/README.md) | RU | What the images in `assets/ui` are for |
 
