@@ -1,11 +1,3 @@
-/**
- * Пересобирает напоминания при изменении данных.
- *
- * Локальное уведомление живёт в системе само, но его текст фиксируется в момент
- * планирования. Чтобы «итоги недели» не показывали прошлонедельные суммы, а
- * лимит не срабатывал после удаления траты, расписание пересобирается при каждом
- * изменении денежных данных и при открытии приложения.
- */
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
@@ -20,35 +12,54 @@ import type { Subscription } from '@/features/subscriptions/types';
 import { useTranslation } from '@/i18n';
 
 import { planNotifications } from './plan';
-import { syncNotifications } from './service';
+import {
+  getOrSetPendingFirstSeen,
+  isNotificationSent,
+  prunePendingSeen,
+  syncNotifications,
+} from './service';
 
-/** Пауза после последнего изменения: не пересобирать на каждую запись. */
 const DEBOUNCE_MS = 2000;
 
 export function useNotificationScheduler(
   uid: string | null,
   enabled: boolean,
-  /** Начальный остаток из профиля: без него нельзя понять, ушли ли деньги в минус. */
   startingBalance: number | null,
-  /** Валюта профиля: цели в других валютах не складываем с остатком. */
   currency: string,
 ): void {
   const { language } = useTranslation();
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [incomes, setIncomes] = useState<Income[]>([]);
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [goals, setGoals] = useState<Goal[]>([]);
+  const scopeKey = uid && enabled ? uid : null;
+  const [expenses, setExpenses] = useState<{ key: string | null; items: Expense[] }>({
+    key: null,
+    items: [],
+  });
+  const [incomes, setIncomes] = useState<{ key: string | null; items: Income[] }>({
+    key: null,
+    items: [],
+  });
+  const [subscriptions, setSubscriptions] = useState<{ key: string | null; items: Subscription[] }>({
+    key: null,
+    items: [],
+  });
+  const [categories, setCategories] = useState<{ key: string | null; items: Category[] }>({
+    key: null,
+    items: [],
+  });
+  const [goals, setGoals] = useState<{ key: string | null; items: Goal[] }>({
+    key: null,
+    items: [],
+  });
 
   useEffect(() => {
     if (!uid || !enabled) return;
 
+    const activeKey = uid;
     const unsubscribes = [
-      subscribeToExpenses(uid, setExpenses),
-      subscribeToIncomes(uid, setIncomes),
-      subscribeToSubscriptions(uid, setSubscriptions),
-      subscribeToCategories(uid, setCategories),
-      subscribeToGoals(uid, setGoals),
+      subscribeToExpenses(uid, (items) => setExpenses({ key: activeKey, items })),
+      subscribeToIncomes(uid, (items) => setIncomes({ key: activeKey, items })),
+      subscribeToSubscriptions(uid, (items) => setSubscriptions({ key: activeKey, items })),
+      subscribeToCategories(uid, (items) => setCategories({ key: activeKey, items })),
+      subscribeToGoals(uid, (items) => setGoals({ key: activeKey, items })),
     ];
 
     return () => {
@@ -56,8 +67,6 @@ export function useNotificationScheduler(
     };
   }, [uid, enabled]);
 
-  // Возврат в приложение — повод пересобрать план: напоминания одноразовые,
-  // после срабатывания следующее нужно поставить заново.
   const [foregroundTick, setForegroundTick] = useState(0);
 
   useEffect(() => {
@@ -71,27 +80,47 @@ export function useNotificationScheduler(
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!uid || !enabled || !scopeKey) return;
+    if (
+      expenses.key !== scopeKey ||
+      incomes.key !== scopeKey ||
+      subscriptions.key !== scopeKey ||
+      categories.key !== scopeKey ||
+      goals.key !== scopeKey
+    ) {
+      return;
+    }
 
     const timer = setTimeout(() => {
+      const now = new Date();
+      const activePendingIds = new Set([
+        ...expenses.items.filter((item) => item.pending).map((item) => item.id),
+        ...incomes.items.filter((item) => item.pending).map((item) => item.id),
+      ]);
+      prunePendingSeen(uid, activePendingIds);
+
       const planned = planNotifications({
-        expenses,
-        incomes,
-        subscriptions,
-        categories,
-        goals,
+        expenses: expenses.items,
+        incomes: incomes.items,
+        subscriptions: subscriptions.items,
+        categories: categories.items,
+        goals: goals.items,
         startingBalance,
         currency,
         language,
-        now: new Date(),
+        now,
+        isSent: (marker) => isNotificationSent(uid, marker),
+        pendingFirstSeen: (id) => getOrSetPendingFirstSeen(uid, id, now),
       });
 
-      void syncNotifications(planned);
+      void syncNotifications(uid, planned);
     }, DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
   }, [
+    uid,
     enabled,
+    scopeKey,
     foregroundTick,
     expenses,
     incomes,

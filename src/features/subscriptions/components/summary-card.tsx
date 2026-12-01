@@ -1,9 +1,10 @@
 import { Feather } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { formatMoney } from '@/lib/format';
 import { useTranslation } from '@/i18n';
-import { palette, radii, softShadow } from '@/theme/palette';
+import { formatMoney } from '@/lib/format';
+import { design, radii, softShadow } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type SummaryCardProps = {
   activeCount: number;
@@ -11,21 +12,13 @@ type SummaryCardProps = {
   currency: string;
 };
 
-/**
- * Тёмно-синий блок сводки из макета: слева количество активных подписок,
- * справа сумма за месяц.
- *
- * Считается по всему списку, а не по выбранному фильтру: это состояние счёта,
- * а не результат фильтрации. Сумма поджата `adjustsFontSizeToFit`, потому что
- * она не помещается в колонку при трёхзначных значениях.
- */
 export function SummaryCard({ activeCount, monthlyTotal, currency }: SummaryCardProps) {
   const { t, language } = useTranslation();
 
   return (
     <View style={styles.card}>
       <View style={styles.iconTile}>
-        <Feather name="calendar" size={24} color={palette.navy} />
+        <Feather name="calendar" size={24} color={design.card} />
       </View>
 
       <View style={styles.column}>
@@ -35,7 +28,6 @@ export function SummaryCard({ activeCount, monthlyTotal, currency }: SummaryCard
         <Text style={styles.count}>{activeCount}</Text>
       </View>
 
-      {/* Белая черта между колонками, как в макете. */}
       <View style={styles.divider} />
 
       <View style={[styles.column, styles.columnWide]}>
@@ -62,7 +54,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 13,
     borderRadius: radii.card,
-    backgroundColor: palette.navy,
+    backgroundColor: design.card,
     ...softShadow,
   },
   iconTile: {
@@ -71,7 +63,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.icon,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.card,
+    backgroundColor: design.surface,
   },
   column: {
     flex: 0.9,
@@ -87,23 +79,23 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.35)',
   },
   label: {
-    color: palette.onAccentMuted,
+    color: design.onCardMuted,
+    fontFamily: fonts.bold,
     fontSize: 10,
     lineHeight: 14,
-    fontWeight: '700',
     letterSpacing: 0.1,
   },
   count: {
-    color: '#FFFFFF',
+    color: design.surface,
+    fontFamily: fonts.bold,
     fontSize: 21,
     lineHeight: 26,
-    fontWeight: '800',
   },
   total: {
-    color: '#FFFFFF',
+    color: design.surface,
+    fontFamily: fonts.bold,
     fontSize: 19,
     lineHeight: 26,
-    fontWeight: '800',
     letterSpacing: -0.3,
   },
 });

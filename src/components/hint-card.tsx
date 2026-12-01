@@ -1,23 +1,15 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { palette, radii } from '@/theme/palette';
+import { design, radii } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type HintCardProps = {
   icon: string;
-  /** Короткая мысль: что здесь появится. */
   text: string;
-  /** Действие, которое убирает пустоту. */
   actionLabel: string;
   onPress: () => void;
 };
 
-/**
- * Подсказка на месте пустого блока.
- *
- * Когда данных нет, блок не исчезает молча: человек не понимает, сломалось
- * приложение или ему пока нечего смотреть. Вместо этого — одна фраза о том, что
- * здесь будет, и действие, которое это «здесь» включает.
- */
 export function HintCard({ icon, text, actionLabel, onPress }: HintCardProps) {
   return (
     <View style={styles.card}>
@@ -43,8 +35,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderStyle: 'dashed',
-    borderColor: palette.border,
-    backgroundColor: palette.card,
+    borderColor: design.borderSubtle,
+    backgroundColor: design.surface,
   },
   row: {
     flexDirection: 'row',
@@ -56,7 +48,8 @@ const styles = StyleSheet.create({
   },
   text: {
     flex: 1,
-    color: palette.textMuted,
+    color: design.textMuted,
+    fontFamily: fonts.regular,
     fontSize: 14,
     lineHeight: 20,
   },
@@ -67,8 +60,8 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   actionLabel: {
-    color: palette.accent,
+    color: design.accent,
+    fontFamily: fonts.semibold,
     fontSize: 14,
-    fontWeight: '600',
   },
 });

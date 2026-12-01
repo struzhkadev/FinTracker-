@@ -1,10 +1,3 @@
-/**
- * «Последние цели» с макета Главной: строки с кольцом прогресса.
- *
- * Кольцо рисуется через `react-native-svg`: дуга с круглым торцом, поэтому даже
- * маленький процент виден как аккуратный штрих, а не как точка. Цвет дуги:
- * зелёный у закрытой цели, тёмно-синий у остальных — как в макете.
- */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -15,7 +8,6 @@ import { fonts } from '@/theme/fonts';
 export type RecentGoal = {
   id: string;
   title: string;
-  /** Доля накопленного: 0..1. */
   progress: number;
 };
 
@@ -24,7 +16,6 @@ type RecentGoalsProps = {
   onPress: (goalId: string) => void;
 };
 
-/** Кольцо прогресса: подложка + дуга от 12 часов по часовой стрелке. */
 function GoalRing({ value, size = 34, thickness = 4 }: { value: number; size?: number; thickness?: number }) {
   const clamped = Math.min(Math.max(value, 0), 1);
   const radius = (size - thickness) / 2;

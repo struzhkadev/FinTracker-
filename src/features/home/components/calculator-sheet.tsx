@@ -1,13 +1,5 @@
-/**
- * Шторка «Калькулятор» — открывается плиткой «Расчёт» на Главной.
- *
- * Обычный арифметический калькулятор в оформлении макета: белая карточка
- * дисплея, клавиши-плитки, синие операторы и зелёная «равно». Сверху — строка
- * выражения, чтобы было видно, из чего получился результат.
- */
 import { useState } from 'react';
 import {
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -16,34 +8,37 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { useTranslation } from '@/i18n';
+import type { Language } from '@/i18n/types';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 type Operator = '+' | '−' | '×' | '÷';
 
-/** Сколько знаков после запятой оставляем: это калькулятор про деньги. */
-const PRECISION = 2;
+const MAX_DIGITS = 12;
 
-/** Число → строка с запятой и без хвостовых нулей. */
-function toPlain(value: number): string {
+function toPlain(value: number, maxDecimals = 2): string {
   if (!Number.isFinite(value)) return '';
 
-  const rounded = Number(value.toFixed(PRECISION));
-  return String(rounded).replace('.', ',');
+  const rounded = Number(value.toFixed(maxDecimals));
+  return Object.is(rounded, -0) ? '0' : String(rounded);
 }
 
-/** Строка из поля ввода → число. */
 function toNumber(value: string): number {
-  const parsed = Number(value.replace(/\s/g, '').replace(',', '.'));
+  const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-/** Группирует разряды: 1234567 → «1 234 567». */
-function groupDigits(value: string): string {
-  const [integer, fraction] = value.split(',');
-  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return fraction === undefined ? grouped : `${grouped},${fraction}`;
+function groupDigits(value: string, language: Language): string {
+  const groupSeparator = language === 'en' ? ',' : ' ';
+  const decimalSeparator = language === 'en' ? '.' : ',';
+  const negative = value.startsWith('-');
+  const unsigned = negative ? value.slice(1) : value;
+  const [integer, fraction] = unsigned.split('.');
+  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, groupSeparator);
+  const formatted = fraction === undefined ? grouped : `${grouped}${decimalSeparator}${fraction}`;
+  return negative ? `−${formatted}` : formatted;
 }
 
 function apply(left: number, right: number, operator: Operator): number {
@@ -67,19 +62,17 @@ type CalculatorSheetProps = {
 };
 
 export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
-  /** Текущее число строкой: так ввод не теряет «0,» в процессе. */
   const [input, setInput] = useState('0');
   const [accumulator, setAccumulator] = useState<number | null>(null);
   const [operator, setOperator] = useState<Operator | null>(null);
-  /** Следующая цифра начинает новое число — до первого ввода после операции. */
   const [overwrite, setOverwrite] = useState(true);
-  /** Строка выражения над результатом: «12 × 3 =». */
   const [expression, setExpression] = useState('');
   const [isError, setIsError] = useState(false);
 
-  const display = isError ? t('calc.error') : groupDigits(input);
+  const decimalKey = language === 'en' ? '.' : ',';
+  const display = isError ? t('calc.error') : groupDigits(input, language);
 
   function reset() {
     setInput('0');
@@ -104,24 +97,28 @@ export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
       return;
     }
 
-    setInput((current) => (current === '0' ? digit : current + digit));
+    setInput((current) => {
+      if (current === '0') return digit;
+      if (current.replace(/[^0-9]/g, '').length >= MAX_DIGITS) return current;
+      return current + digit;
+    });
   }
 
   function pressDecimal() {
     if (isError) {
       reset();
-      setInput('0,');
+      setInput('0.');
       setOverwrite(false);
       return;
     }
 
     if (overwrite) {
-      setInput('0,');
+      setInput('0.');
       setOverwrite(false);
       return;
     }
 
-    setInput((current) => (current.includes(',') ? current : `${current},`));
+    setInput((current) => (current.includes('.') ? current : `${current}.`));
   }
 
   function pressBackspace() {
@@ -130,7 +127,11 @@ export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
       return;
     }
 
-    setInput((current) => (current.length <= 1 ? '0' : current.slice(0, -1)));
+    setOverwrite(false);
+    setInput((current) => {
+      const next = current.slice(0, -1);
+      return next === '' || next === '-' ? '0' : next;
+    });
   }
 
   function pressOperator(next: Operator) {
@@ -140,21 +141,22 @@ export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
 
     if (accumulator === null) {
       setAccumulator(value);
-      setExpression(`${groupDigits(toPlain(value))} ${next}`);
+      setExpression(`${groupDigits(toPlain(value, 6), language)} ${next}`);
     } else if (operator && !overwrite) {
       const result = apply(accumulator, value, operator);
 
       if (!Number.isFinite(result)) {
+        setExpression(`${groupDigits(toPlain(accumulator, 6), language)} ${operator} ${groupDigits(toPlain(value, 6), language)} =`);
         setIsError(true);
         return;
       }
 
+      const plainResult = toPlain(result);
       setAccumulator(result);
-      setExpression(`${groupDigits(toPlain(result))} ${next}`);
-      setInput(toPlain(result));
+      setExpression(`${groupDigits(plainResult, language)} ${next}`);
+      setInput(plainResult);
     } else {
-      // Оператор нажат дважды подряд — просто меняем действие.
-      setExpression(`${groupDigits(toPlain(accumulator))} ${next}`);
+      setExpression(`${groupDigits(toPlain(accumulator, 6), language)} ${next}`);
     }
 
     setOperator(next);
@@ -168,7 +170,7 @@ export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
     const result = apply(accumulator, value, operator);
 
     setExpression(
-      `${groupDigits(toPlain(accumulator))} ${operator} ${groupDigits(toPlain(value))} =`,
+      `${groupDigits(toPlain(accumulator, 6), language)} ${operator} ${groupDigits(toPlain(value, 6), language)} =`,
     );
 
     if (!Number.isFinite(result)) {
@@ -182,13 +184,19 @@ export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
     setOverwrite(true);
   }
 
-  /** «%» — сотая часть текущего числа, как в обычном калькуляторе. */
   function pressPercent() {
     if (isError) return;
 
     const value = toNumber(input);
-    setExpression(`${groupDigits(toPlain(value))} %`);
-    setInput(toPlain(value / 100));
+    const pct = value / 100;
+    if (accumulator !== null && operator) {
+      setExpression(
+        `${groupDigits(toPlain(accumulator, 6), language)} ${operator} ${groupDigits(toPlain(value, 6), language)} %`,
+      );
+    } else {
+      setExpression(`${groupDigits(toPlain(value, 6), language)} %`);
+    }
+    setInput(toPlain(pct, 6));
     setOverwrite(true);
   }
 
@@ -222,118 +230,89 @@ export function CalculatorSheet({ onClose }: CalculatorSheetProps) {
   }
 
   return (
-    <Modal transparent visible animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.close')}
-          onPress={onClose}
-        />
+    <BottomSheet onClose={onClose} sheetStyle={styles.sheet}>
+      <View style={styles.header}>
+        <Text style={styles.title}>{t('calc.title')}</Text>
+      </View>
 
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+      <View style={styles.display}>
+        <Text style={styles.expression} numberOfLines={1}>
+          {expression}
+        </Text>
+        <Text
+          style={[styles.result, isError && styles.resultError]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}>
+          {display}
+        </Text>
+      </View>
 
-          <View style={styles.header}>
-            <Text style={styles.title}>{t('calc.title')}</Text>
-            {/* Крестик убран: шторка закрывается свайпом вниз или тапом мимо. */}
-          </View>
+      <View style={styles.pad}>
+        <View style={styles.padRow}>
+          {renderKey('C', 'danger', reset, t('calc.clear'))}
+          {renderKey('⌫', 'operator', pressBackspace, t('calc.backspace'), undefined, true)}
+          {renderKey('%', 'operator', pressPercent, t('calc.percent'))}
+          {renderKey(
+            '÷',
+            operator === '÷' && overwrite ? 'accent' : 'operator',
+            () => pressOperator('÷'),
+            t('calc.divide'),
+          )}
+        </View>
 
-          <View style={styles.display}>
-            <Text style={styles.expression} numberOfLines={1}>
-              {expression}
-            </Text>
-            <Text
-              style={[styles.result, isError && styles.resultError]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.5}>
-              {display}
-            </Text>
-          </View>
+        <View style={styles.padRow}>
+          {renderKey('7', 'digit', () => pressDigit('7'), '7')}
+          {renderKey('8', 'digit', () => pressDigit('8'), '8')}
+          {renderKey('9', 'digit', () => pressDigit('9'), '9')}
+          {renderKey(
+            '×',
+            operator === '×' && overwrite ? 'accent' : 'operator',
+            () => pressOperator('×'),
+            t('calc.multiply'),
+          )}
+        </View>
 
-          <View style={styles.pad}>
-            <View style={styles.padRow}>
-              {renderKey('C', 'danger', reset, t('calc.clear'))}
-              {renderKey('⌫', 'operator', pressBackspace, t('calc.backspace'), undefined, true)}
-              {renderKey('%', 'operator', pressPercent, t('calc.percent'))}
-              {renderKey(
-                '÷',
-                operator === '÷' && overwrite ? 'accent' : 'operator',
-                () => pressOperator('÷'),
-                t('calc.divide'),
-              )}
-            </View>
+        <View style={styles.padRow}>
+          {renderKey('4', 'digit', () => pressDigit('4'), '4')}
+          {renderKey('5', 'digit', () => pressDigit('5'), '5')}
+          {renderKey('6', 'digit', () => pressDigit('6'), '6')}
+          {renderKey(
+            '−',
+            operator === '−' && overwrite ? 'accent' : 'operator',
+            () => pressOperator('−'),
+            t('calc.subtract'),
+          )}
+        </View>
 
-            <View style={styles.padRow}>
-              {renderKey('7', 'digit', () => pressDigit('7'), '7')}
-              {renderKey('8', 'digit', () => pressDigit('8'), '8')}
-              {renderKey('9', 'digit', () => pressDigit('9'), '9')}
-              {renderKey(
-                '×',
-                operator === '×' && overwrite ? 'accent' : 'operator',
-                () => pressOperator('×'),
-                t('calc.multiply'),
-              )}
-            </View>
+        <View style={styles.padRow}>
+          {renderKey('1', 'digit', () => pressDigit('1'), '1')}
+          {renderKey('2', 'digit', () => pressDigit('2'), '2')}
+          {renderKey('3', 'digit', () => pressDigit('3'), '3')}
+          {renderKey(
+            '+',
+            operator === '+' && overwrite ? 'accent' : 'operator',
+            () => pressOperator('+'),
+            t('calc.add'),
+          )}
+        </View>
 
-            <View style={styles.padRow}>
-              {renderKey('4', 'digit', () => pressDigit('4'), '4')}
-              {renderKey('5', 'digit', () => pressDigit('5'), '5')}
-              {renderKey('6', 'digit', () => pressDigit('6'), '6')}
-              {renderKey(
-                '−',
-                operator === '−' && overwrite ? 'accent' : 'operator',
-                () => pressOperator('−'),
-                t('calc.subtract'),
-              )}
-            </View>
-
-            <View style={styles.padRow}>
-              {renderKey('1', 'digit', () => pressDigit('1'), '1')}
-              {renderKey('2', 'digit', () => pressDigit('2'), '2')}
-              {renderKey('3', 'digit', () => pressDigit('3'), '3')}
-              {renderKey(
-                '+',
-                operator === '+' && overwrite ? 'accent' : 'operator',
-                () => pressOperator('+'),
-                t('calc.add'),
-              )}
-            </View>
-
-            <View style={styles.padRow}>
-              {renderKey('0', 'digit', () => pressDigit('0'), '0', styles.keyWide)}
-              {renderKey(',', 'digit', pressDecimal, t('calc.decimal'))}
-              {renderKey('=', 'equals', pressEquals, t('calc.equals'))}
-            </View>
-          </View>
+        <View style={styles.padRow}>
+          {renderKey('0', 'digit', () => pressDigit('0'), '0', styles.keyWide)}
+          {renderKey(decimalKey, 'digit', pressDecimal, t('calc.decimal'))}
+          {renderKey('=', 'equals', pressEquals, t('calc.equals'))}
         </View>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-  },
   sheet: {
     gap: 10,
     paddingHorizontal: 16,
-    paddingBottom: 20,
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
-    backgroundColor: '#F5F8FE',
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    marginTop: 10,
-    borderRadius: 2,
-    backgroundColor: design.border,
   },
   header: {
     flexDirection: 'row',
@@ -345,14 +324,6 @@ const styles = StyleSheet.create({
     color: design.ink,
     fontFamily: fonts.bold,
     fontSize: 20,
-  },
-  close: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 16,
-    backgroundColor: design.tile,
   },
   display: {
     justifyContent: 'flex-end',

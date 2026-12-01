@@ -1,16 +1,6 @@
-﻿# Сборка релизного APK.
-#
-# Зачем скрипт: на этой машине clang из NDK не может писать объектные файлы
-# в node_modules (Permission denied), а все нативные модули собирают их там
-# (android/.cxx и android/build). Поэтому на время сборки эти каталоги
-# подменяются junction-ссылками на native-build/ внутри проекта, а после
-# сборки возвращаются обратно.
-#
-# ВАЖНО: пока junction'ы активны, Metro падает при старте (file watcher видит
-# подмену каталога). Скрипт останавливает Metro на время сборки.
-#
-# Использование: powershell -ExecutionPolicy Bypass -File scripts\build-android.ps1
-# Результат:     dist\FinTracker-<версия>.apk
+﻿# Workaround: NDK clang hits Permission denied writing into node_modules; redirect
+# native build/.cxx dirs via junctions to native-build/. Stop Metro first because
+# its file watcher crashes on active junctions.
 
 param(
   [string]$Version = "",
@@ -55,8 +45,10 @@ function Get-ModulesWithAndroidBuild {
 }
 
 function Enable-RedirectedBuildDirs {
+  $nodeModulesPrefix = [regex]::Escape("$root\node_modules\")
   foreach ($entry in Get-ModulesWithAndroidBuild) {
-    $safe = ($entry.Module.Replace("$root\node_modules\", "") -replace "[\\/]", "-") -replace "@", ""
+    $relModule = $entry.Module -ireplace "^$nodeModulesPrefix", ""
+    $safe = ($relModule -replace "[\\/]", "-") -replace "@", ""
     $target = Join-Path $root (Join-Path "native-build" (Join-Path $safe $entry.Name))
     New-Item -ItemType Directory -Force $target | Out-Null
 
@@ -68,6 +60,9 @@ function Enable-RedirectedBuildDirs {
         $hasFiles = (Get-ChildItem $entry.Path -Force -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0
         if ($hasFiles) {
           robocopy $entry.Path $target /E /NFL /NDL /NJH /NJS /NP /MOVE | Out-Null
+          if ($LASTEXITCODE -ge 8) {
+            throw "robocopy failed with exit code $LASTEXITCODE moving $($entry.Path)"
+          }
         }
         if (Test-Path $entry.Path) {
           Remove-Item $entry.Path -Recurse -Force -ErrorAction SilentlyContinue
@@ -94,12 +89,21 @@ $metroPids = Get-NetTCPConnection -LocalPort 8081 -ErrorAction SilentlyContinue 
   Select-Object -ExpandProperty OwningProcess -Unique
 
 if ($metroPids) {
-  $metroWasRunning = $true
-  Write-Host "Останавливаю Metro (порт 8081) на время сборки..."
   foreach ($processId in $metroPids) {
-    Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
+    $proc = Get-Process -Id $processId -ErrorAction SilentlyContinue
+    if ($proc -and $proc.ProcessName -eq "node") {
+      if (-not $metroWasRunning) {
+        $metroWasRunning = $true
+        Write-Host "Stopping Metro (port 8081) for build..."
+      }
+      Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
+    } else {
+      Write-Warning "Port 8081 is used by non-node process $($proc.ProcessName) (PID $processId); skipping."
+    }
   }
-  Start-Sleep -Seconds 2
+  if ($metroWasRunning) {
+    Start-Sleep -Seconds 2
+  }
 }
 
 try {

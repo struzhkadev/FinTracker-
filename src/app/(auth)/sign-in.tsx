@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -11,12 +11,14 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import appIcon from '../../../assets/images/icon.png';
-import pageGradient from '../../../assets/ui/page-gradient.png';
+import appIcon from '@/assets/images/icon.png';
+import pageGradient from '@/assets/ui/page-gradient.png';
+import { Button } from '@/components/button';
 import { TextField } from '@/components/text-field';
 import { sendPasswordReset, signInWithEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
@@ -29,7 +31,9 @@ import { fonts } from '@/theme/fonts';
 type PendingAction = 'email' | 'google' | 'reset' | null;
 
 export default function SignInScreen() {
+  const router = useRouter();
   const { t, language } = useTranslation();
+  const passwordRef = useRef<TextInput>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState<PendingAction>(null);
@@ -50,8 +54,6 @@ export default function SignInScreen() {
     setError(null);
     setNotice(null);
     try {
-      // Дальше навигацию выполнит guard в корневом layout:
-      // подтверждённый пользователь уйдёт в (app), неподтверждённый — на verify-email.
       await signInWithEmail(email, password);
     } catch (cause) {
       setError(toAuthErrorMessage(cause, language));
@@ -105,7 +107,6 @@ export default function SignInScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.hero}>
-            {/* Иконка приложения — тот же файл, что пойдёт в сборку APK. */}
             <Image source={appIcon} style={styles.logo} resizeMode="cover" />
             <Text style={styles.title}>FinTracker</Text>
             <Text style={styles.subtitle}>{t('signIn.tagline')}</Text>
@@ -122,7 +123,10 @@ export default function SignInScreen() {
             <TextField
               label={t('signIn.emailLabel')}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(text) => {
+                setEmail(text);
+                if (error) setError(null);
+              }}
               placeholder="you@example.com"
               keyboardType="email-address"
               autoCapitalize="none"
@@ -131,12 +135,17 @@ export default function SignInScreen() {
               textContentType="emailAddress"
               editable={!isBusy}
               returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
             />
 
             <TextField
+              inputRef={passwordRef}
               label={t('signIn.passwordLabel')}
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(text) => {
+                setPassword(text);
+                if (error) setError(null);
+              }}
               placeholder={t('signIn.passwordPlaceholder')}
               secureTextEntry
               autoCapitalize="none"
@@ -169,22 +178,12 @@ export default function SignInScreen() {
               </Text>
             ) : null}
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: isBusy }}
-              disabled={isBusy}
+            <Button
+              label={t('signIn.submit')}
               onPress={handleEmailSignIn}
-              style={({ pressed }) => [
-                styles.primary,
-                isBusy && styles.disabled,
-                pressed && styles.pressed,
-              ]}>
-              {pending === 'email' ? (
-                <ActivityIndicator color={design.surface} />
-              ) : (
-                <Text style={styles.primaryLabel}>{t('signIn.submit')}</Text>
-              )}
-            </Pressable>
+              loading={pending === 'email'}
+              disabled={isBusy}
+            />
 
             <View style={styles.divider}>
               <View style={styles.dividerLine} />
@@ -295,18 +294,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
-  },
-  primary: {
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 14,
-    backgroundColor: design.card,
-  },
-  primaryLabel: {
-    color: design.surface,
-    fontFamily: fonts.semibold,
-    fontSize: 15,
   },
   secondary: {
     height: 52,

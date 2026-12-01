@@ -1,9 +1,3 @@
-/**
- * Блок «Напоминания» с макета Главной: голубая карточка с колокольчиком.
- *
- * Показываем ближайшее списание, если оно есть, иначе — как в макете — текст о
- * том, что списаний нет, и что напоминание появится после добавления подписки.
- */
 import { Feather } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -36,7 +30,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderRadius: 20,
-    // Тёмно-синий, как иконки и акцентные блоки приложения.
     backgroundColor: design.card,
   },
   textBlock: {

@@ -1,10 +1,3 @@
-/**
- * Заголовок раздела на Главной: название слева, необязательная ссылка справа.
- *
- * Разделов три («Ближайшие платежи», «Напоминания», «Последние цели»), и все они
- * устроены одинаково, поэтому заголовок вынесен в один компонент: так отступы и
- * размеры шрифта не разъезжаются от блока к блоку.
- */
 import { Feather } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -13,7 +6,6 @@ import { fonts } from '@/theme/fonts';
 
 type SectionHeadingProps = {
   title: string;
-  /** Подпись ссылки справа. Без неё заголовок стоит один. */
   actionLabel?: string;
   onAction?: () => void;
 };

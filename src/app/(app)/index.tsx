@@ -11,8 +11,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { liveBalance } from '@/features/balance/logic';
 import { MessageDialog } from '@/components/message-dialog';
+import { upcomingCharges } from '@/features/analytics/logic';
+import { liveBalance } from '@/features/balance/logic';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { subscribeToGoals } from '@/features/finance/collections';
@@ -28,7 +29,6 @@ import { UpcomingPayments } from '@/features/home/components/upcoming-payments';
 import { subscribeToIncomes } from '@/features/incomes/repository';
 import type { Income } from '@/features/incomes/types';
 import { buildMonthSummary } from '@/features/money/logic';
-import { upcomingCharges } from '@/features/analytics/logic';
 import { daysBetween, sortSubscriptions } from '@/features/subscriptions/logic';
 import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
@@ -37,27 +37,18 @@ import {
   subscribeToUserProfile,
   type UserProfile,
 } from '@/features/user/user-document';
-import { useTranslation } from '@/i18n';
+import { translateNow, useTranslation } from '@/i18n';
+import { endOfMonth } from '@/lib/date';
 import { toUserMessage } from '@/lib/errors';
 import { formatDays, formatMoney, toCents } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 import { reportSyncError } from '@/store/sync-error-store';
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-/** Сколько строк показываем в «Ближайших платежах» и «Последних целях». */
 const UPCOMING_LIMIT = 5;
 const GOALS_LIMIT = 3;
 
-/**
- * Главный экран по макету: сводка месяца, четыре быстрых действия, ближайшие
- * платежи, напоминания и последние цели.
- *
- * Цифры берутся из тех же модулей, что на Балансе и в аналитике
- * (`@/features/money`, `@/features/balance`), поэтому «доступно» и «расходы за
- * месяц» совпадают на всех экранах. Расшифровка свободной суммы открывается по
- * нажатию на карточку — там видно, из чего она сложилась.
- */
 export default function HomeScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
@@ -76,38 +67,31 @@ export default function HomeScreen() {
   const [incomes, setIncomes] = useState<Income[]>([]);
 
   useEffect(() => {
-    if (!user) return;
-    const currentUser = user;
+    if (!uid) return;
+    const currentUser = useAuthStore.getState().user;
 
-    // Подписку на профиль запускаем сразу: Firestore отдаёт локальный кэш
-    // мгновенно, поэтому главная не должна ждать сервер.
     const unsubscribe = subscribeToUserProfile(
-      currentUser.uid,
+      uid,
       (snapshot) => {
         setProfile(snapshot.profile);
         setHasLoadedProfile(true);
       },
       (error: unknown) => {
-        // Без ошибки этот экран висел на индикаторе вечно: первый снимок
-        // профиля — единственное, что снимает загрузку.
         setHasLoadedProfile(true);
-        reportSyncError(toUserMessage(error, t('home.profileFailed')));
+        reportSyncError(toUserMessage(error, translateNow('home.profileFailed')));
       },
     );
 
-    // Документ создаём параллельно и показ не блокируем.
-    void ensureUserDocument(currentUser).catch(() => {
-      // Нет сети на первом входе — это не повод не показывать экран.
-    });
+    if (currentUser && currentUser.uid === uid) {
+      void ensureUserDocument(currentUser).catch(() => {});
+    }
 
     return unsubscribe;
-  }, [user, t]);
+  }, [uid]);
 
   useEffect(() => {
     if (!uid) return;
 
-    // Всё это живёт, пока открыт экран. Firestore отдаёт данные из локального
-    // кэша, поэтому офлайн они тоже появятся.
     const unsubscribers = [
       subscribeToGoals(uid, setGoals),
       subscribeToSubscriptions(uid, setSubscriptions),
@@ -123,57 +107,36 @@ export default function HomeScreen() {
   const currency = profile?.currency ?? 'BYN';
   const monthlyIncome = profile?.monthlyIncome ?? null;
 
-  // «Сегодня» фиксируем на момент открытия экрана: границы месяца и подписи
-  // «через 12 дней» не должны пересчитываться на каждом рендере.
   const [now] = useState(() => new Date());
 
-  // Единый расчёт месяца — тот же модуль, что на Балансе и в аналитике.
   const summary = useMemo(
     () =>
       buildMonthSummary({
         incomes,
         expenses,
-        subscriptions,
         plannedIncome: monthlyIncome,
         month: now,
       }),
-    [incomes, expenses, subscriptions, monthlyIncome, now],
+    [incomes, expenses, monthlyIncome, now],
   );
 
-  // Текущий остаток считаем, а не берём из профиля: там лежит только начальная
-  // сумма из онбординга, и её никто не пересчитывает при добавлении трат.
   const currentBalance = useMemo(
     () => liveBalance(profile?.currentBalance ?? null, expenses, incomes),
     [profile, expenses, incomes],
   );
 
-  // Отложенное в целях — деньги уже распределённые, поэтому из свободных их
-  // вычитаем. Считаем только цели в валюте профиля: разные валюты не сложить.
   const goalsSaved = useMemo(
     () => goals.reduce((sum, item) => sum + (item.currency === currency ? item.savedAmount : 0), 0),
     [goals, currency],
   );
 
-  // Сколько ещё спишут до конца месяца: это тоже занятые деньги.
-  // Пробные подписки считаем по полной цене — в конце срока деньги спишут,
-  // и «доступно» не должно выглядеть больше, чем есть.
   const upcomingThisMonth = useMemo(
-    () =>
-      upcomingCharges(
-        subscriptions,
-        now,
-        new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59),
-      ).total,
+    () => upcomingCharges(subscriptions, now, endOfMonth(now)).total,
     [subscriptions, now],
   );
 
-  // «Доступно» — сколько можно тратить, не трогая отложенное и помня о том, что
-  // ещё спишут до конца месяца. Округляем до копеек: 0,30 − 0,10 − 0,20 давало
-  // −5.5e−17 и на экране «−0,00 BYN».
   const available = toCents(currentBalance - goalsSaved - upcomingThisMonth);
 
-  // Ближайшие платежи: отменённые и приостановленные не показываем — по ним
-  // платить нечего.
   const upcomingPayments = useMemo(
     () =>
       sortSubscriptions(subscriptions.filter((item) => !item.isCancelled && !item.isPaused))
@@ -181,21 +144,12 @@ export default function HomeScreen() {
         .map((item) => ({
           id: item.id,
           name: item.name,
-          // Пробный период тоже показываем с ценой: в конце срока деньги спишут,
-          // и «0,00» вводило в заблуждение (в аналитике та же цена).
           amount: item.price,
           color: item.color || design.card,
         })),
     [subscriptions],
   );
 
-  /**
-   * Напоминание: ближайшее списание, если оно есть, иначе текст из макета.
-   *
-   * Отдельной коллекции напоминаний нет — их планирует
-   * `useNotificationScheduler` по датам подписок, поэтому показываем то же
-   * ближайшее списание.
-   */
   const reminder = useMemo(() => {
     const next = upcomingPayments[0];
     const subscription = next ? subscriptions.find((item) => item.id === next.id) : undefined;
@@ -225,7 +179,6 @@ export default function HomeScreen() {
     };
   }, [upcomingPayments, subscriptions, now, currency, language, t]);
 
-  // «Последние цели»: кольцо прогресса в процентах от суммы цели.
   const recentGoals = useMemo(
     () =>
       goals.slice(0, GOALS_LIMIT).map((item) => ({
@@ -236,8 +189,6 @@ export default function HomeScreen() {
     [goals],
   );
 
-  // Пока не пришёл ни один снимок профиля, показывать нечего: иначе на секунду
-  // мелькнёт дашборд, а поверх него появится онбординг.
   if (!hasLoadedProfile) {
     return (
       <SafeAreaView style={styles.flex} edges={['top']}>
@@ -279,7 +230,7 @@ export default function HomeScreen() {
           <QuickActions
             onIncome={() => router.push('/add-income')}
             onExpense={() => router.push('/add-expense')}
-            onBreakdown={() => setIsCalculatorOpen(true)}
+            onCalculator={() => setIsCalculatorOpen(true)}
             onGoals={() => router.push('/goals')}
           />
 
@@ -288,14 +239,14 @@ export default function HomeScreen() {
               <SectionHeading
                 title={t('home.upcoming')}
                 actionLabel={t('home.upcomingAll')}
-                onAction={() => router.push('/subscriptions')}
+                onAction={() => router.replace('/subscriptions')}
               />
 
               <UpcomingPayments
                 items={upcomingPayments}
                 currency={currency}
                 language={language}
-                onPress={() => router.push('/subscriptions')}
+                onPress={() => router.replace('/subscriptions')}
               />
             </View>
           ) : null}
@@ -327,7 +278,6 @@ export default function HomeScreen() {
         onClose={() => setIsFreeSheetOpen(false)}
       />
 
-      {/* Пояснение «Лимиты на месяц» по значку «?» на карточке. */}
       <MessageDialog
         visible={isLimitsInfoOpen}
         title={t('home.availableInfoTitle')}
@@ -371,11 +321,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: design.surface,
-    shadowColor: design.card,
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    ...cardShadow,
   },
   pressed: {
     opacity: 0.7,

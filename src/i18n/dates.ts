@@ -1,16 +1,4 @@
-/**
- * Даты и названия месяцев по языкам.
- *
- * Модуль намеренно чистый — без React и без стора: им пользуется и UI,
- * и `lib/format`, и подписи на графиках.
- *
- * Формы месяца различаются по применению, а не по языку:
- *  - `title`  — «Октябрь 2026» / «October 2026»;
- *  - `withDay` — «25 апреля» / «25 April» (русский родительный падеж);
- *  - `inSentence` — «в октябре» / «in October» (русский предложный);
- *  - `short` — «окт» / «Oct» для осей графиков.
- */
-import type { Language } from './types';
+import { isLanguage, type Language } from './types';
 
 type MonthForms = {
   title: string[];
@@ -18,6 +6,21 @@ type MonthForms = {
   inSentence: string[];
   short: string[];
 };
+
+const EN_FULL_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 const RU: MonthForms = {
   title: [
@@ -66,100 +69,53 @@ const RU: MonthForms = {
 };
 
 const EN: MonthForms = {
-  title: [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ],
-  // В английском месяц не склоняется: «25 April» — та же форма, что и в заголовке.
-  withDay: [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ],
-  inSentence: [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ],
+  title: EN_FULL_MONTHS,
+  withDay: EN_FULL_MONTHS,
+  inSentence: EN_FULL_MONTHS,
   short: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
 };
 
-export const MONTHS: Record<Language, MonthForms> = { ru: RU, en: EN };
+const MONTHS: Record<Language, MonthForms> = { ru: RU, en: EN };
 
-/**
- * Дни недели для сетки календаря. Неделя начинается с понедельника —
- * так принято в русском и европейском календаре.
- */
 const WEEKDAYS: Record<Language, string[]> = {
   ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
   en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
 };
 
-export function weekdayLabels(language: Language): string[] {
-  return WEEKDAYS[language];
+function safeLanguage(language: Language): Language {
+  return isLanguage(language) ? language : 'ru';
 }
 
-export type MonthForm = keyof MonthForms;
+export function weekdayLabels(language: Language): string[] {
+  return [...WEEKDAYS[safeLanguage(language)]];
+}
+
+type MonthForm = keyof MonthForms;
 
 export function monthName(language: Language, monthIndex: number, form: MonthForm): string {
-  return MONTHS[language][form][monthIndex] ?? '';
+  return MONTHS[safeLanguage(language)][form][monthIndex] ?? '';
 }
 
-/** Сокращения месяцев для осей графиков. */
 export function shortMonthLabels(language: Language): string[] {
-  return MONTHS[language].short;
+  return [...MONTHS[safeLanguage(language)].short];
 }
 
-/** 25 апреля 2026 / 25 April 2026 */
 export function formatFullDate(date: Date, language: Language = 'ru'): string {
+  if (Number.isNaN(date.getTime())) return '';
   return `${date.getDate()} ${monthName(language, date.getMonth(), 'withDay')} ${date.getFullYear()}`;
 }
 
-/** 25 апреля / 25 April */
 export function formatDayAndMonth(date: Date, language: Language = 'ru'): string {
+  if (Number.isNaN(date.getTime())) return '';
   return `${date.getDate()} ${monthName(language, date.getMonth(), 'withDay')}`;
 }
 
-/** Октябрь 2026 / October 2026 */
 export function formatMonthTitle(date: Date, language: Language = 'ru'): string {
+  if (Number.isNaN(date.getTime())) return '';
   return `${monthName(language, date.getMonth(), 'title')} ${date.getFullYear()}`;
 }
 
-/**
- * «октябре 2026» / «October 2026» — месяц внутри фразы.
- *
- * По-русски это предложный падеж («В октябре вы потратили…»), по-английски
- * форма та же, что в заголовке. Год приклеен сюда же: без него фраза
- * «в октябре» не говорит, о каком годе речь.
- */
 export function formatMonthInSentence(date: Date, language: Language = 'ru'): string {
+  if (Number.isNaN(date.getTime())) return '';
   return `${monthName(language, date.getMonth(), 'inSentence')} ${date.getFullYear()}`;
 }

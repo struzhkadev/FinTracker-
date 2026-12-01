@@ -1,20 +1,9 @@
-/**
- * Столбики «месяц: доходы и расходы».
- *
- * В окне помещается четыре месяца (восемь колонок). Если истории больше, окно
- * листается в сторону — сама страница при этом не двигается: прокрутка живёт
- * только внутри графика.
- *
- * Нажатие на месяц подсвечивает столбики и показывает подробности под окном.
- * Библиотека рисует столбики по одному, без группировки, поэтому парные колонки
- * собраны на `react-native-svg` — с теми же скруглениями, что на макете.
- */
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { G, Line, Rect } from 'react-native-svg';
 
 import type { Language } from '@/i18n/types';
-import { formatAmount, formatMoney } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
@@ -23,7 +12,6 @@ export type MonthBarPoint = {
   label: string;
   income: number;
   expense: number;
-  /** Подпись месяца целиком — для подробностей под графиком. */
   title: string;
 };
 
@@ -31,12 +19,18 @@ const MONTH_WIDTH = 72;
 const CHART_HEIGHT = 168;
 const BAR_WIDTH = 16;
 const BAR_GAP = 6;
-const AXIS_WIDTH = 38;
+const AXIS_WIDTH = 44;
 const WINDOW_MONTHS = 4;
+
+function formatAxisTick(value: number): string {
+  if (value === 0) return '0';
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (value >= 1000) return `${(value / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(Math.round(value));
+}
 
 type MonthBarsProps = {
   points: MonthBarPoint[];
-  /** Месяц, выбранный на экране: к нему окно возвращается после листания истории. */
   focusKey?: string | null;
   selectedKey: string | null;
   onSelect: (key: string) => void;
@@ -59,22 +53,15 @@ export function MonthBars({
   emptyLabel,
 }: MonthBarsProps) {
   const scrollRef = useRef<ScrollView | null>(null);
+  const didInitialScroll = useRef(false);
   const hasData = points.some((point) => point.income > 0 || point.expense > 0);
 
-  /**
-   * Возврат к выбранному месяцу.
-   *
-   * Если пользователь ушёл в глубину истории, а потом переключил месяц на
-   * экране, окно обязано показать столбики именно этого месяца — иначе график
-   * и остальная аналитика рассказывают про разные месяцы.
-   */
   useEffect(() => {
     if (!focusKey) return;
     const index = points.findIndex((point) => point.key === focusKey);
     if (index < 0) return;
 
     const maxOffset = Math.max(0, points.length - WINDOW_MONTHS) * MONTH_WIDTH;
-    // Выбранный месяц — у правого края окна, как при открытии.
     const target = Math.max(0, Math.min(maxOffset, (index - WINDOW_MONTHS + 1) * MONTH_WIDTH));
     scrollRef.current?.scrollTo({ x: target, animated: true });
   }, [focusKey, points]);
@@ -90,11 +77,10 @@ export function MonthBars({
   return (
     <View style={styles.wrapper}>
       <View style={styles.row}>
-        {/* Шкала по вертикали: три подписи — этого достаточно для ориентира. */}
         <View style={[styles.axis, { height: CHART_HEIGHT }]}>
           {axis.map((value, index) => (
             <Text key={index} style={styles.axisLabel} numberOfLines={1}>
-              {formatAmount(value, language)}
+              {formatAxisTick(value)}
             </Text>
           ))}
         </View>
@@ -103,16 +89,14 @@ export function MonthBars({
           ref={scrollRef}
           horizontal
           showsHorizontalScrollIndicator={false}
-          // Прокручиваем к свежим месяцам при первой раскладке: смещение кратно
-          // ширине месяца, поэтому левый край окна совпадает с началом месяца.
           onLayout={() => {
-            if (points.length <= WINDOW_MONTHS) return;
+            if (didInitialScroll.current || points.length <= WINDOW_MONTHS) return;
+            didInitialScroll.current = true;
             scrollRef.current?.scrollTo({
               x: (points.length - WINDOW_MONTHS) * MONTH_WIDTH,
               animated: false,
             });
           }}
-          // Окно фиксированной ширины: листается только история, а не страница.
           style={{ width: windowWidth }}>
           <View style={{ width: contentWidth }}>
             <Svg width={contentWidth} height={CHART_HEIGHT}>
@@ -134,25 +118,27 @@ export function MonthBars({
 
               {points.map((point, index) => {
                 const center = index * MONTH_WIDTH + MONTH_WIDTH / 2;
-                const incomeHeight = (point.income / max) * (CHART_HEIGHT - 10);
-                const expenseHeight = (point.expense / max) * (CHART_HEIGHT - 10);
+                const rawIncomeH = (point.income / max) * (CHART_HEIGHT - 10);
+                const rawExpenseH = (point.expense / max) * (CHART_HEIGHT - 10);
+                const incomeH = point.income > 0 ? Math.max(3, rawIncomeH) : 0;
+                const expenseH = point.expense > 0 ? Math.max(3, rawExpenseH) : 0;
                 const active = !selectedKey || point.key === selectedKey;
 
                 return (
                   <G key={point.key} opacity={active ? 1 : 0.4}>
                     <Rect
                       x={center - BAR_GAP / 2 - BAR_WIDTH}
-                      y={CHART_HEIGHT - incomeHeight}
+                      y={CHART_HEIGHT - incomeH}
                       width={BAR_WIDTH}
-                      height={Math.max(incomeHeight, point.income > 0 ? 3 : 0)}
+                      height={incomeH}
                       rx={5}
                       fill={design.green}
                     />
                     <Rect
                       x={center + BAR_GAP / 2}
-                      y={CHART_HEIGHT - expenseHeight}
+                      y={CHART_HEIGHT - expenseH}
                       width={BAR_WIDTH}
-                      height={Math.max(expenseHeight, point.expense > 0 ? 3 : 0)}
+                      height={expenseH}
                       rx={5}
                       fill={design.red}
                     />
@@ -161,7 +147,6 @@ export function MonthBars({
               })}
             </Svg>
 
-            {/* Подписи месяцев — внутри той же прокрутки, чтобы не разъезжались. */}
             <View style={styles.labelsRow}>
               {points.map((point) => (
                 <Text
@@ -173,7 +158,6 @@ export function MonthBars({
               ))}
             </View>
 
-            {/* Нажимаемая область на месяц: шире столбиков и понятна пальцу. */}
             {points.map((point, index) => (
               <Pressable
                 key={`touch-${point.key}`}
@@ -226,12 +210,13 @@ const styles = StyleSheet.create({
   axis: {
     width: AXIS_WIDTH,
     justifyContent: 'space-between',
+    paddingTop: 4,
     paddingBottom: 2,
   },
   axisLabel: {
     color: design.muted,
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 10,
     textAlign: 'right',
     paddingRight: 6,
   },

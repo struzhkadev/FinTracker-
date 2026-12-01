@@ -1,22 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
-
-import { palette, radii, softShadow } from '@/theme/palette';
-import { fonts } from '@/theme/fonts';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useToastStore } from '@/store/toast-store';
+import { design, radii, softShadow } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
-/** Сколько тост висит на экране. */
 const VISIBLE_MS = 2200;
 
-/**
- * Всплывающее подтверждение внизу экрана.
- *
- * Живёт в layout группы `(app)`, поэтому его видно с любого экрана, включая
- * формы: после сохранения форма закрывается, а тост ещё показывает, что именно
- * записалось. Нажатий не требует — исчезает сам.
- */
 export function AppToast() {
+  const insets = useSafeAreaInsets();
   const message = useToastStore((state) => state.message);
   const seq = useToastStore((state) => state.seq);
   const hide = useToastStore((state) => state.hide);
@@ -32,7 +25,7 @@ export function AppToast() {
     const timer = setTimeout(() => {
       Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }).start(
         ({ finished }) => {
-          // Тост могли заменить новым: тогда старый таймер не должен гасить новый.
+          // Compare sequence ID so an earlier timer never dismisses a newer toast.
           if (finished && useToastStore.getState().seq === seq) hide();
         },
       );
@@ -44,7 +37,9 @@ export function AppToast() {
   if (!message) return null;
 
   return (
-    <Animated.View pointerEvents="none" style={[styles.wrap, { opacity }]}>
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.wrap, { bottom: Math.max(insets.bottom, 8) + 84, opacity }]}>
       <Text style={styles.text} numberOfLines={2}>
         {message}
       </Text>
@@ -57,17 +52,16 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    // Над нижней панелью вкладок, чтобы не перекрывать её.
-    bottom: 96,
-    paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: radii.button,
-    backgroundColor: palette.text,
+    paddingVertical: 12,
+    borderRadius: radii.card,
+    backgroundColor: design.ink,
+    alignItems: 'center',
     ...softShadow,
   },
   text: {
-    color: palette.card,
-    fontFamily: fonts.semibold,
+    color: design.surface,
+    fontFamily: fonts.medium,
     fontSize: 14,
     textAlign: 'center',
   },

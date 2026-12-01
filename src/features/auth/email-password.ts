@@ -1,12 +1,3 @@
-/**
- * Вход по email и паролю, регистрация и подтверждение почты.
- *
- * Подтверждение — по ссылке из письма Firebase: пользователь открывает письмо
- * на телефоне, переходит по ссылке в браузере, а приложение узнаёт об этом
- * через `reload()` (см. src/app/verify-email.tsx). Вернуться в приложение
- * автоматически по ссылке нельзя: Firebase разрешает в качестве continue URL
- * только домены из списка authorized domains, а кастомные схемы не поддерживает.
- */
 import { getApp } from '@react-native-firebase/app';
 import {
   createUserWithEmailAndPassword,
@@ -19,15 +10,12 @@ import {
   type User,
 } from '@react-native-firebase/auth';
 
-import { translateNow } from '@/i18n';
 import { auth } from '@/lib/firebase';
+import { useAuthStore } from '@/store/auth-store';
 
-/**
- * Куда Firebase отправит пользователя после подтверждения почты.
- * Домен проекта (`<projectId>.firebaseapp.com`) уже в списке разрешённых.
- */
-function actionCodeSettings(): ActionCodeSettings {
+function actionCodeSettings(): ActionCodeSettings | undefined {
   const { projectId } = getApp().options;
+  if (!projectId) return undefined;
   return {
     url: `https://${projectId}.firebaseapp.com`,
     handleCodeInApp: false,
@@ -40,10 +28,6 @@ export type SignUpInput = {
   password: string;
 };
 
-/**
- * Создаёт аккаунт, записывает имя в профиль и сразу отправляет письмо
- * со ссылкой подтверждения.
- */
 export async function signUpWithEmail({ name, email, password }: SignUpInput): Promise<User> {
   const trimmedEmail = email.trim();
   const credential = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
@@ -51,9 +35,12 @@ export async function signUpWithEmail({ name, email, password }: SignUpInput): P
 
   const displayName = name.trim() || trimmedEmail.split('@')[0];
   await updateProfile(user, { displayName });
+  await reload(user);
+  const refreshed = auth.currentUser ?? user;
+  useAuthStore.getState().setSession(refreshed);
 
-  await sendEmailVerification(user, actionCodeSettings());
-  return user;
+  await sendEmailVerification(refreshed, actionCodeSettings());
+  return refreshed;
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<User> {
@@ -61,11 +48,10 @@ export async function signInWithEmail(email: string, password: string): Promise<
   return credential.user;
 }
 
-/** Повторная отправка письма. Берём текущего пользователя из SDK, а не из UI. */
 export async function resendVerificationEmail(): Promise<void> {
   const current = auth.currentUser;
   if (!current) {
-    throw new Error(translateNow('errors.noCurrentUser'));
+    throw Object.assign(new Error('no-current-user'), { code: 'no-current-user' });
   }
   await sendEmailVerification(current, actionCodeSettings());
 }
@@ -74,16 +60,7 @@ export async function sendPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(auth, email.trim(), actionCodeSettings());
 }
 
-/**
- * Перечитывает текущего пользователя с сервера и возвращает **свежий** объект.
- *
- * Тонкость React Native Firebase: `reload()` не обновляет переданный объект,
- * а заменяет пользователя внутри SDK (`User.reload()` → `auth._setUser(new User)`).
- * У старой ссылки снимок данных заморожен, и `emailVerified` у неё останется
- * прежним навсегда. Поэтому после reload берём `auth.currentUser`.
- *
- * `emailVerified` не приходит сам: после перехода по ссылке его нужно запросить.
- */
+// RN Firebase reload() replaces the internal user instance; read auth.currentUser afterward or emailVerified stays stale.
 export async function reloadUser(): Promise<User | null> {
   const current = auth.currentUser;
   if (!current) return null;

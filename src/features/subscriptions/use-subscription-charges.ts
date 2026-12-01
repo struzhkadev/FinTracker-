@@ -10,26 +10,14 @@ import { duePlan } from './charges';
 import { subscribeToSubscriptions, updateSubscription } from './repository';
 import type { Subscription } from './types';
 
-/**
- * Автоматические списания подписок.
- *
- * Подписка списывается сама, как с карты: как только `nextPaymentAt` наступил,
- * в журнал расходов попадает запись за этот период, а даты подписки сдвигаются
- * вперёд. Поэтому прогресс-бар начинается заново, а «каждый месяц» работает без
- * участия пользователя.
- *
- * Порядок важен: сначала запись (id детерминированный, повтор дубль не создаёт),
- * потом сдвиг даты. Если процесс прервётся между ними, следующий проход увидит
- * ту же дату, убедится, что запись уже есть, и просто сдвинет период.
- */
 export function useSubscriptionCharges(uid: string | null): void {
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [state, setState] = useState<{ uid: string | null; items: Subscription[] }>({
+    uid: null,
+    items: [],
+  });
   const isSyncing = useRef(false);
-  /** Снимок пришёл во время прохода: после него нужно пересчитать ещё раз. */
   const hasPending = useRef(false);
-  /** Подписки, по которым запись отбилась: иначе repeat-цикл на каждом снимке. */
   const failed = useRef<Set<string>>(new Set());
-  /** Компонент жив: после выхода не трогаем состояние. */
   const isMounted = useRef(true);
   const [syncTick, setSyncTick] = useState(0);
 
@@ -41,26 +29,16 @@ export function useSubscriptionCharges(uid: string | null): void {
   }, []);
 
   useEffect(() => {
-    // Смена пользователя — новый набор подписок, старые ошибки не в счёт.
     failed.current.clear();
-  }, [uid]);
 
-  useEffect(() => {
     if (!uid) return;
 
     return subscribeToSubscriptions(uid, (next) => {
-      // Новый снимок — повод попробовать снова: сеть могла вернуться, а правила
-      // починиться. Без сброса одна ошибка выключала списания до перезапуска.
       failed.current.clear();
-      setSubscriptions(next);
+      setState({ uid, items: next });
     });
   }, [uid]);
 
-  /**
-   * Часы: подписка должна списаться в момент `nextPaymentAt`, даже если экран
-   * открыт и данные не меняются. Раз в минуту пересчитываем, плюс сразу при
-   * возврате в приложение.
-   */
   useEffect(() => {
     if (!uid) return;
 
@@ -68,8 +46,8 @@ export function useSubscriptionCharges(uid: string | null): void {
       if (isMounted.current) setSyncTick((value) => value + 1);
     }, 60_000);
 
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setSyncTick((value) => value + 1);
+    const subscription = AppState.addEventListener('change', (appState) => {
+      if (appState === 'active') setSyncTick((value) => value + 1);
     });
 
     return () => {
@@ -79,14 +57,14 @@ export function useSubscriptionCharges(uid: string | null): void {
   }, [uid]);
 
   useEffect(() => {
-    if (!uid) return;
+    if (!uid || state.uid !== uid) return;
     if (isSyncing.current) {
       hasPending.current = true;
       return;
     }
 
     const now = new Date();
-    const due = subscriptions
+    const due = state.items
       .filter((subscription) => !failed.current.has(subscription.id))
       .map((subscription) => ({ subscription, plan: duePlan(subscription, now) }))
       .filter((entry) => entry.plan.dates.length > 0);
@@ -95,12 +73,8 @@ export function useSubscriptionCharges(uid: string | null): void {
     isSyncing.current = true;
     void (async () => {
       for (const { subscription, plan } of due) {
-        // Каждая подписка — в своём try: сбой одной не должен блокировать
-        // остальные (раньше первое исключение выходило из всего цикла).
         try {
-          // Бесплатную подписку (цена 0) не записываем: правило расходов требует
-          // amount > 0, запись отбивалась бы, а дата при этом не сдвигалась —
-          // и попытка повторялась на каждом снимке. Период всё равно закрываем.
+          // Write deterministic charge expense before advancing nextPaymentAt for idempotent retry; skip price === 0 (rules require amount > 0).
           if (subscription.price > 0) {
             for (const chargedAt of plan.dates) {
               await createSubscriptionCharge(uid, {
@@ -118,11 +92,7 @@ export function useSubscriptionCharges(uid: string | null): void {
             ...(plan.clearsTrial ? { isTrial: false } : {}),
           });
         } catch (cause) {
-          // Запоминаем подписку: без этого каждый снимок повторял бы тот же
-          // отказ — бесконечный цикл записей и одинаковых сообщений.
           failed.current.add(subscription.id);
-          // Ошибку показываем, а не глотаем: «списания не идут» иначе выглядит
-          // как тишина, хотя это отказ правил или сети.
           reportSyncError(
             toUserMessage(
               cause,
@@ -138,5 +108,5 @@ export function useSubscriptionCharges(uid: string | null): void {
         setSyncTick((value) => value + 1);
       }
     });
-  }, [uid, subscriptions, syncTick]);
+  }, [uid, state, syncTick]);
 }

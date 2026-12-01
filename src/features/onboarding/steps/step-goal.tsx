@@ -4,14 +4,15 @@ import { StyleSheet, View } from 'react-native';
 import { CalendarSheet } from '@/components/calendar-sheet';
 import { Chip } from '@/components/chip';
 import { TextField } from '@/components/text-field';
-import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
-import { findCurrency } from '@/features/finance/currencies';
+import { currencySymbol } from '@/features/finance/currencies';
 import { addMonths, toIsoDate } from '@/features/finance/model';
+import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
 import { GOAL_DEADLINE_OPTIONS, type GoalDraft } from '@/features/onboarding/types';
 import { useTranslation } from '@/i18n';
+import { fromIsoDate } from '@/lib/date';
 import { formatFullDate, sanitizeAmountInput } from '@/lib/format';
 import { LIMITS } from '@/lib/limits';
-import { spacing } from '@/theme';
+import { spacing } from '@/theme/design';
 
 type StepGoalProps = {
   value: GoalDraft;
@@ -19,14 +20,11 @@ type StepGoalProps = {
   currency: string;
 };
 
-/** Шаг 5: первая цель накоплений. */
 export function StepGoal({ value, onChange, currency }: StepGoalProps) {
   const { t, language } = useTranslation();
-  const symbol = findCurrency(currency)?.symbol ?? currency;
+  const symbol = currencySymbol(currency);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
-  // «Сегодня» фиксируем на момент открытия шага: варианты срока не должны
-  // пересчитываться на каждый рендер.
   const [today] = useState(() => new Date());
 
   const options = GOAL_DEADLINE_OPTIONS.map((option) => ({
@@ -52,7 +50,6 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
         label={t('onboarding.goal.amountLabel', { symbol })}
         value={value.targetAmount}
         onChangeText={(targetAmount) =>
-          // Сумма цели — только цифры и один разделитель: буквы отсекаем.
           onChange({ ...value, targetAmount: sanitizeAmountInput(targetAmount) })
         }
         placeholder="3000"
@@ -73,12 +70,11 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
             />
           ))}
 
-          {/* Свой срок: календарь на JS, чтобы не тянуть нативный модуль. */}
           <Chip
             label={
               isPreset
                 ? `📅 ${t('onboarding.goal.otherDate')}`
-                : `📅 ${formatFullDate(fromIsoDate(value.deadline, today), language)}`
+                : `📅 ${formatFullDate(fromIsoDate(value.deadline) ?? today, language)}`
             }
             selected={!isPreset}
             onPress={() => setIsCalendarOpen(true)}
@@ -88,8 +84,7 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
 
       {isCalendarOpen ? (
         <CalendarSheet
-          value={fromIsoDate(value.deadline, today)}
-          // Цель ставят на будущее, поэтому прошлые дни не предлагаем.
+          value={fromIsoDate(value.deadline) ?? today}
           minDate={today}
           onClose={() => setIsCalendarOpen(false)}
           onSelect={(date) => {
@@ -100,15 +95,6 @@ export function StepGoal({ value, onChange, currency }: StepGoalProps) {
       ) : null}
     </StepShell>
   );
-}
-
-/** «2026-11-11» → Date, чтобы календарь открылся на уже выбранном сроке. */
-function fromIsoDate(iso: string, fallback: Date): Date {
-  const [year, month, day] = iso.split('-').map(Number);
-  if (!year || !month || !day) return fallback;
-
-  // Полдень вместо полуночи: при переводе в UTC дата не «уедет» на сутки назад.
-  return new Date(year, month - 1, day, 12);
 }
 
 const styles = StyleSheet.create({

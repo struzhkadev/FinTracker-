@@ -11,7 +11,6 @@ type StepCurrencyProps = {
   onChange: (code: string) => void;
 };
 
-/** Шаг 1: валюта. Обязательный — без неё суммы не отформатировать. */
 export function StepCurrency({ value, onChange }: StepCurrencyProps) {
   const { t } = useTranslation();
 

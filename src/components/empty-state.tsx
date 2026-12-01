@@ -1,34 +1,28 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { spacing, useTheme } from '@/theme';
+import { design, spacing } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type EmptyStateProps = {
   title: string;
   description?: string;
 };
 
-/** Заглушка для пустых списков: объясняет, что здесь появится и как это добавить. */
 export function EmptyState({ title, description }: EmptyStateProps) {
-  const theme = useTheme();
-
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: theme.surface, borderColor: theme.border },
-      ]}>
-      <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
-      {description ? (
-        <Text style={[styles.description, { color: theme.textMuted }]}>{description}</Text>
-      ) : null}
+    <View style={styles.container}>
+      <Text style={styles.title}>{title}</Text>
+      {description ? <Text style={styles.description}>{description}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderStyle: 'dashed',
+    borderColor: design.border,
+    backgroundColor: design.surface,
     borderRadius: 16,
     paddingVertical: spacing.lg,
     paddingHorizontal: spacing.md,
@@ -36,10 +30,13 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   title: {
+    color: design.ink,
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
   },
   description: {
+    color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',

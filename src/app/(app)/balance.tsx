@@ -5,7 +5,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EmptyState } from '@/components/empty-state';
-import { MessageDialog } from '@/components/message-dialog';
 import {
   expensesOfMonth,
   incomesOfMonth,
@@ -36,16 +35,15 @@ import { subscribeToSubscriptions } from '@/features/subscriptions/repository';
 import type { Subscription } from '@/features/subscriptions/types';
 import { subscribeToUserProfile, updateMoneySettings } from '@/features/user/user-document';
 import { useTranslation } from '@/i18n';
-import { toUserMessage } from '@/lib/errors';
 import { formatMonthTitle } from '@/i18n/dates';
+import { toUserMessage } from '@/lib/errors';
 import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
+import { reportSyncError } from '@/store/sync-error-store';
 import { showToast } from '@/store/toast-store';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-
-/** Фильтры ленты — как в макете: четыре чипа, включая отдельный «Подписки». */
 const FILTERS: { key: FilterKind; labelKey: 'balance.filter.all' | 'balance.filter.income' | 'balance.filter.expense' | 'balance.filter.subscriptions' }[] = [
   { key: 'all', labelKey: 'balance.filter.all' },
   { key: 'income', labelKey: 'balance.filter.income' },
@@ -53,13 +51,6 @@ const FILTERS: { key: FilterKind; labelKey: 'balance.filter.all' | 'balance.filt
   { key: 'subscription', labelKey: 'balance.filter.subscriptions' },
 ];
 
-/**
- * Экран «Баланс» — деньги и операции, свёрстанные по макету дизайнера.
- *
- * Композиция: шапка (заголовок, карточка баланса, месяц, фильтры, поиск)
- * закреплена, а лента операций прокручивается внутри — так карточка с суммой не
- * уезжает вверх, когда пользователь листает записи.
- */
 export default function BalanceScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
@@ -75,18 +66,12 @@ export default function BalanceScreen() {
   const [monthlyIncome, setMonthlyIncome] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
   const [kind, setKind] = useState<FilterKind>('all');
-  /** Поиск по загруженной ленте: без запросов к базе, работает офлайн. */
   const [query, setQuery] = useState('');
-  /** Операция, об удалении которой спрашиваем подтверждение. */
   const [pendingDelete, setPendingDelete] = useState<Operation | null>(null);
   const [isEditingBalance, setIsEditingBalance] = useState(false);
 
-  // «Сегодня» фиксируем на момент открытия: граница текущего месяца не должна
-  // пересчитываться на каждый рендер.
   const [now] = useState(() => new Date());
 
-  // Окно списка занимает примерно треть экрана, как в макете: страница остаётся
-  // компактной, а лента прокручивается внутри своего окна.
   const { height: screenHeight } = useWindowDimensions();
   const listHeight = Math.max(200, Math.min(430, Math.round(screenHeight * 0.34)));
 
@@ -96,11 +81,8 @@ export default function BalanceScreen() {
     const unsubscribers = [
       subscribeToExpenses(uid, setExpenses),
       subscribeToIncomes(uid, setIncomes),
-      // Подписки нужны для итога месяца: это такой же отток денег, как траты.
       subscribeToSubscriptions(uid, setSubscriptions),
       subscribeToGoals(uid, setGoals),
-      // Категории нужны только ради ключей пресетов: по ним лента показывает
-      // переведённые названия, а не текст, сохранённый при вводе.
       subscribeToCategories(uid, setCategoriesList),
       subscribeToUserProfile(uid, (snapshot) => {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
@@ -114,8 +96,6 @@ export default function BalanceScreen() {
     };
   }, [uid]);
 
-  // Остаток считаем по всем операциям, а не по выбранному месяцу: деньги не
-  // обнуляются с наступлением нового месяца.
   const balance = useMemo(
     () => liveBalance(startingBalance, expenses, incomes),
     [startingBalance, expenses, incomes],
@@ -135,9 +115,6 @@ export default function BalanceScreen() {
     [monthExpenses, monthIncomes],
   );
 
-  // Названия операций переводим сразу: лента и поиск должны работать с одной и
-  // той же подписью. Свои категории и старые записи без ключа остаются текстом
-  // пользователя — его данные не переводим.
   const localizedOperations = useMemo(
     () =>
       operations.map((operation) => ({
@@ -147,18 +124,15 @@ export default function BalanceScreen() {
     [operations, categoriesList, t],
   );
 
-  // Итоги в шапке всегда за месяц целиком: фильтр сужает список, но не цифры —
-  // иначе «Осталось» переставало бы означать «осталось за месяц».
   const summary = useMemo(
     () =>
       buildMonthSummary({
         incomes,
         expenses,
-        subscriptions,
         plannedIncome: monthlyIncome,
         month: selectedMonth,
       }),
-    [incomes, expenses, subscriptions, monthlyIncome, selectedMonth],
+    [incomes, expenses, monthlyIncome, selectedMonth],
   );
 
   const groups = useMemo(
@@ -166,8 +140,6 @@ export default function BalanceScreen() {
     [localizedOperations, kind, query],
   );
 
-  // Знаки подписок для списаний в ленте: те же иконки и цвета, что в «Подписках»,
-  // а не отдельная «чёрная» плашка.
   const serviceBadges = useMemo(() => {
     const map: Record<
       string,
@@ -179,8 +151,6 @@ export default function BalanceScreen() {
     return map;
   }, [subscriptions]);
 
-  // В копилку идут только цели в валюте профиля: суммировать разные валюты
-  // в одну цифру нельзя.
   const goalsSaved = useMemo(
     () => goals.reduce((sum, goal) => sum + (goal.currency === currency ? goal.savedAmount : 0), 0),
     [goals, currency],
@@ -189,25 +159,15 @@ export default function BalanceScreen() {
   const isCurrentMonth = isSameMonth(selectedMonth, now);
   const hasAnyOperations = expenses.length > 0 || incomes.length > 0;
 
-  /** Ошибка сохранения — показывается своим диалогом, а не системным окном. */
-  const [error, setError] = useState<{ title: string; message: string } | null>(null);
-
   function reportFailure(cause: unknown, action: string) {
-    // Пользователю — понятный текст, а не сырое сообщение Firebase.
     const title = t('balance.failed', { action });
-    setError({ title, message: toUserMessage(cause, title) });
+    reportSyncError(toUserMessage(cause, title), title);
   }
 
   function goToMonth(delta: number) {
     setSelectedMonth((current) => shiftMonth(current, delta));
   }
 
-  /**
-   * Удаление операции — с подтверждением в оформлении приложения.
-   *
-   * Серверного ответа не ждём: офлайн запись уходит в локальную очередь, а
-   * строка исчезает сразу.
-   */
   function performDelete(operation: Operation) {
     setPendingDelete(null);
     if (!uid) return;
@@ -234,13 +194,11 @@ export default function BalanceScreen() {
 
   return (
     <SafeAreaView style={styles.flex} edges={['top']}>
-      {/* Страница прокручивается целиком: карточка, фильтры, список и кнопки.
-          Внутри списка — своя прокрутка, чтобы длинная лента не растягивала
-          страницу на несколько экранов. */}
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         nestedScrollEnabled>
         <Text style={styles.pageTitle}>{t('tabs.balance')}</Text>
 
@@ -272,6 +230,7 @@ export default function BalanceScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('balance.nextMonth')}
+            accessibilityState={{ disabled: isCurrentMonth }}
             disabled={isCurrentMonth}
             onPress={() => goToMonth(1)}
             style={({ pressed }) => [
@@ -319,7 +278,6 @@ export default function BalanceScreen() {
             returnKeyType="search"
           />
 
-          {/* После ввода фильтра его нужно снимать одним нажатием. */}
           {query.length > 0 ? (
             <Pressable
               accessibilityRole="button"
@@ -332,7 +290,6 @@ export default function BalanceScreen() {
           ) : null}
         </View>
 
-        {/* Окно со списком: высота по содержимому, но не больше трети экрана. */}
         <View style={styles.listBox}>
           <ScrollView
             nestedScrollEnabled
@@ -374,7 +331,6 @@ export default function BalanceScreen() {
           </ScrollView>
         </View>
 
-        {/* Кнопки ввода — внизу страницы, как в макете. */}
         <View style={styles.footer}>
           <Pressable
             accessibilityRole="button"
@@ -425,22 +381,12 @@ export default function BalanceScreen() {
         }}
         onCancel={() => setPendingDelete(null)}
       />
-
-      <MessageDialog
-        visible={error !== null}
-        title={error?.title ?? ''}
-        message={error?.message ?? ''}
-        onClose={() => setError(null)}
-      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   flex: {
-    flex: 1,
-  },
-  safeArea: {
     flex: 1,
   },
   page: {
@@ -469,7 +415,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#E6EFFD',
+    backgroundColor: design.tile,
   },
   monthCircleDisabled: {
     opacity: 0.4,
@@ -490,8 +436,6 @@ const styles = StyleSheet.create({
   },
   chips: {
     gap: 8,
-    // Тень чипсов выходит за границы фигуры: без запаса горизонтальный
-    // ScrollView обрезает её снизу, и овал выглядит срезанным.
     paddingVertical: 8,
     marginVertical: -8,
   },
@@ -570,7 +514,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    // Цвета как у плиток быстрых действий на Главной: доход — зелёный.
     backgroundColor: design.green,
     ...cardShadow,
   },
@@ -585,7 +528,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    // Расход — красный, как на Главной.
     backgroundColor: design.red,
     ...cardShadow,
   },

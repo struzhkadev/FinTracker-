@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   AppState,
   ImageBackground,
   Pressable,
@@ -11,22 +10,20 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import pageGradient from '../../assets/ui/page-gradient.png';
+import pageGradient from '@/assets/ui/page-gradient.png';
+import { Button } from '@/components/button';
 import { reloadUser, resendVerificationEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
-import { signOut } from '@/features/auth/google-sign-in';
+import { signOut } from '@/features/auth/sign-out';
 import { useTranslation } from '@/i18n';
 import { useAuthStore } from '@/store/auth-store';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-/** Как часто перечитывать пользователя, пока он ходит в почту. */
 const POLL_INTERVAL_MS = 5000;
 
-/** После стольких неудачных попыток подряд сообщаем о проблемах со связью. */
 const FAILURES_BEFORE_NOTICE = 3;
 
-/** Firebase ограничивает частоту писем, поэтому повтор — не раньше чем через минуту. */
 const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function VerifyEmailScreen() {
@@ -36,16 +33,12 @@ export default function VerifyEmailScreen() {
 
   const [isChecking, setIsChecking] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  // Кулдаун стартует с нуля: письмо отправил экран регистрации, а не этот —
-  // иначе вернувшийся через день пользователь минуту не мог запросить новое.
   const [cooldown, setCooldown] = useState(0);
   const [failures, setFailures] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  /** Компонент ещё жив: `reload()` может ответить после ухода с экрана. */
   const isMounted = useRef(true);
-  /** Один запрос за раз: иначе медленный `reload()` копится каждые 5 секунд. */
   const isCheckingRef = useRef(false);
 
   useEffect(() => {
@@ -56,13 +49,11 @@ export default function VerifyEmailScreen() {
   }, []);
 
   const email = user?.email ?? '';
-  /** Ключ пользователя: эффект не должен зависеть от объекта `user` целиком. */
   const uid = user?.uid ?? null;
 
   const checkVerification = useCallback(
     async (options?: { manual?: boolean }) => {
-      // Накладывать запросы нельзя: при медленной сети `reload()` висит дольше
-      // интервала опроса, и каждые 5 секунд стартовал новый.
+      // Guard against overlapping reloadUser() polls on slow networks.
       if (isCheckingRef.current) return;
       isCheckingRef.current = true;
 
@@ -80,7 +71,6 @@ export default function VerifyEmailScreen() {
 
         if (!fresh) return;
         if (fresh.emailVerified) {
-          // Статус станет authenticated, и корневой layout уведёт в приложение.
           setSession(fresh);
           return;
         }
@@ -102,23 +92,26 @@ export default function VerifyEmailScreen() {
     [setSession, t, language],
   );
 
-  // Пользователь уходит в почту и возвращается — статус проверяем сами,
-  // чтобы ему не приходилось нажимать кнопку.
   useEffect(() => {
     if (!uid) return;
 
     let cancelled = false;
     const timer = setInterval(() => {
       if (cancelled) return;
-      // В фоне опрос бессмысленен: пользователь ушёл в почту, и без этого
-      // за 10 минут набегало около 120 запросов к Auth.
       if (AppState.currentState !== 'active') return;
       void checkVerification();
     }, POLL_INTERVAL_MS);
 
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void checkVerification();
+      }
+    });
+
     return () => {
       cancelled = true;
       clearInterval(timer);
+      appStateSubscription.remove();
     };
   }, [uid, checkVerification]);
 
@@ -136,12 +129,14 @@ export default function VerifyEmailScreen() {
     setMessage(null);
     try {
       await resendVerificationEmail();
+      if (!isMounted.current) return;
       setCooldown(RESEND_COOLDOWN_SECONDS);
       setMessage(t('verify.resent'));
     } catch (cause) {
+      if (!isMounted.current) return;
       setError(toAuthErrorMessage(cause, language));
     } finally {
-      setIsResending(false);
+      if (isMounted.current) setIsResending(false);
     }
   }
 
@@ -179,51 +174,35 @@ export default function VerifyEmailScreen() {
               </Text>
             ) : null}
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: isChecking }}
-              disabled={isChecking}
+            <Button
+              label={t('verify.check')}
               onPress={() => {
                 void checkVerification({ manual: true });
               }}
-              style={({ pressed }) => [
-                styles.primary,
-                isChecking && styles.disabled,
-                pressed && styles.pressed,
-              ]}>
-              {isChecking ? (
-                <ActivityIndicator color={design.surface} />
-              ) : (
-                <Text style={styles.primaryLabel}>{t('verify.check')}</Text>
-              )}
-            </Pressable>
+              loading={isChecking}
+              disabled={isChecking}
+            />
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: cooldown > 0 || isResending }}
-              disabled={cooldown > 0 || isResending}
+            <Button
+              variant="outline"
+              label={
+                cooldown > 0
+                  ? t('verify.resendCooldown', { seconds: cooldown })
+                  : t('verify.resend')
+              }
               onPress={handleResend}
-              style={({ pressed }) => [
-                styles.secondary,
-                (cooldown > 0 || isResending) && styles.disabled,
-                pressed && styles.pressed,
-              ]}>
-              {isResending ? (
-                <ActivityIndicator color={design.card} />
-              ) : (
-                <Text style={styles.secondaryLabel}>
-                  {cooldown > 0
-                    ? t('verify.resendCooldown', { seconds: cooldown })
-                    : t('verify.resend')}
-                </Text>
-              )}
-            </Pressable>
+              loading={isResending}
+              disabled={cooldown > 0 || isResending}
+            />
           </View>
 
           <Pressable
             accessibilityRole="button"
             onPress={() => {
-              void signOut();
+              void signOut().catch((cause) => {
+                if (!isMounted.current) return;
+                setError(toAuthErrorMessage(cause, language));
+              });
             }}
             style={styles.footer}>
             <Text style={styles.link}>{t('verify.signOut')}</Text>
@@ -299,38 +278,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
-  },
-  primary: {
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 14,
-    backgroundColor: design.card,
-  },
-  primaryLabel: {
-    color: design.surface,
-    fontFamily: fonts.semibold,
-    fontSize: 15,
-  },
-  secondary: {
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: design.border,
-    backgroundColor: design.surface,
-  },
-  secondaryLabel: {
-    color: design.ink,
-    fontFamily: fonts.semibold,
-    fontSize: 15,
-  },
-  disabled: {
-    opacity: 0.45,
-  },
-  pressed: {
-    opacity: 0.85,
   },
   footer: {
     alignSelf: 'center',

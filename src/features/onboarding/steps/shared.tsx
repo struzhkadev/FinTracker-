@@ -9,7 +9,6 @@ type StepShellProps = PropsWithChildren<{
   subtitle: string;
 }>;
 
-/** Шапка шага онбординга: одинаковый заголовок и пояснение для всех шагов. */
 export function StepShell({ title, subtitle, children }: StepShellProps) {
   return (
     <View style={styles.container}>
@@ -22,7 +21,6 @@ export function StepShell({ title, subtitle, children }: StepShellProps) {
   );
 }
 
-/** Подпись над группой элементов внутри шага. */
 export function StepLabel({ children }: PropsWithChildren) {
   return <Text style={styles.label}>{children}</Text>;
 }

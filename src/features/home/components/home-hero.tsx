@@ -1,14 +1,3 @@
-/**
- * Тёмно-синяя карточка «Доступно в этом месяце» с макета Главной.
- *
- * Внутри: крупная сумма, за тонкой линией — две колонки с фактом месяца
- * («Расходы за месяц») и суммой лимитов («Лимиты на месяц»). Узор на карточке —
- * тот же `card-pattern.png`, что на карточке Баланса: это одна и та же
- * поверхность из макетов, поэтому фон не рисуется фигурами.
- *
- * Нажатие открывает расшифровку свободной суммы — она считает разницу между
- * балансом, целями и будущими списаниями.
- */
 import { Feather } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -18,19 +7,15 @@ import { formatMoney } from '@/lib/format';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-import cardPattern from '../../../../assets/ui/card-pattern.png';
+import cardPattern from '@/assets/ui/card-pattern.png';
 
 type HomeHeroProps = {
-  /** Сколько доступно в этом месяце. */
   available: number;
-  /** Факт доходов за месяц. */
   income: number;
-  /** Факт трат за месяц. */
   expenses: number;
   currency: string;
   language: Language;
   onPress: () => void;
-  /** Значок «?»: объясняет, из чего складывается «Доступно». */
   onExplain: () => void;
 };
 
@@ -102,7 +87,6 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.94,
   },
-  /** Значок «?» в правом верхнем углу карточки. */
   help: {
     position: 'absolute',
     top: 10,

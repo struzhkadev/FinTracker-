@@ -3,20 +3,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { useTranslation } from '@/i18n';
-import { palette } from '@/theme/palette';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type StateScreenProps = {
   message: string;
-  /** Куда уйти, если записи нет: экран открывается по id и может прийти пустым. */
   onBack: () => void;
   actionLabel?: string;
 };
 
-/**
- * Заглушка для экранов, которые открываются по id: «запись не найдена» или
- * «не передан идентификатор». Без кнопки выйти было нечем — заголовок стека
- * скрыт, а индикатор загрузки висел вечно.
- */
 export function StateScreen({ message, onBack, actionLabel }: StateScreenProps) {
   const { t } = useTranslation();
 
@@ -33,7 +28,7 @@ export function StateScreen({ message, onBack, actionLabel }: StateScreenProps) 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: palette.background,
+    backgroundColor: design.page,
   },
   content: {
     flex: 1,
@@ -43,7 +38,8 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   text: {
-    color: palette.textMuted,
+    color: design.textMuted,
+    fontFamily: fonts.regular,
     fontSize: 15,
     lineHeight: 21,
     textAlign: 'center',

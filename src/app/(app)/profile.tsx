@@ -6,8 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionDialog } from '@/components/action-dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { MessageDialog } from '@/components/message-dialog';
-import { signOut } from '@/features/auth/google-sign-in';
+import { signOut } from '@/features/auth/sign-out';
 import { CURRENCIES, findCurrency } from '@/features/finance/currencies';
 import { cancelScheduledNotifications, ensurePermission } from '@/features/notifications/service';
 import { ActionCard } from '@/features/profile/components/action-card';
@@ -28,12 +27,6 @@ import { reportSyncError } from '@/store/sync-error-store';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-/**
- * Экран «Профиль» по макету: аккаунт, уведомления, категории, язык, валюта и выход.
- *
- * Напоминания — один переключатель внутри шторки; отдельного выбора разделов
- * больше нет, планировщик либо включён, либо нет.
- */
 export default function ProfileScreen() {
   const router = useRouter();
   const { t, language, setLanguage } = useTranslation();
@@ -42,21 +35,14 @@ export default function ProfileScreen() {
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [currency, setCurrency] = useState('BYN');
-  /** Данные из локального кэша: сервер недоступен. */
   const isOffline = useConnectionStore((state) => state.offline);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [isBusyNotifications, setIsBusyNotifications] = useState(false);
-  /** Идёт смена валюты: второе нажатие не должно обогнать первое. */
-  const [isBusyCurrency, setIsBusyCurrency] = useState(false);
-  /** Система не даёт показывать уведомления — предлагаем открыть настройки. */
   const [isPermissionDenied, setIsPermissionDenied] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
-  /** Открыта шторка уведомлений (один переключатель внутри). */
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  /** Какой список выбора открыт: валюта, язык или никакой. */
   const [picker, setPicker] = useState<'currency' | 'language' | null>(null);
-  const [error, setError] = useState<{ title: string; message: string } | null>(null);
 
   useEffect(() => {
     if (!uid) return;
@@ -72,23 +58,16 @@ export default function ProfileScreen() {
   const email = profile?.email ?? user?.email ?? '—';
   const photoURL = profile?.photoURL ?? user?.photoURL ?? null;
 
-  // Язык показываем его собственным названием: «Русский» и «English» не
-  // переводятся, иначе в английском списке не найти русский пункт.
   const currentLanguage = LANGUAGES.find((item) => item.code === language) ?? LANGUAGES[0];
-  const currencyName = findCurrency(currency)
-    ? t(findCurrency(currency)!.nameKey)
+  const matchedCurrency = findCurrency(currency);
+  const currencyName = matchedCurrency
+    ? t(matchedCurrency.nameKey)
     : t('profile.section.currencyFallback');
 
   function reportFailure(cause: unknown, title: string) {
-    setError({ title, message: toUserMessage(cause, title) });
+    reportSyncError(toUserMessage(cause, title), title);
   }
 
-  /**
-   * Включает или выключает напоминания.
-   *
-   * Разрешение системы спрашиваем только при включении: выключение не должно
-   * дёргать диалог.
-   */
   async function setNotifications(next: boolean) {
     if (!uid || isBusyNotifications) return;
 
@@ -103,19 +82,22 @@ export default function ProfileScreen() {
         const permission = await ensurePermission();
 
         if (!permission.granted) {
-          // Отказ системы: переключатель откатываем, а человеку объясняем, где
-          // это менять — сам он туда не догадается.
+          setIsNotificationsOpen(false);
           setNotificationsEnabled(false);
           setIsPermissionDenied(true);
           return;
         }
       } else {
-        // Выключили — снимаем уже назначенные напоминания, иначе они придут.
-        await cancelScheduledNotifications();
+        await cancelScheduledNotifications(uid);
       }
 
-      await updateNotificationSettings(uid, next);
+      void updateNotificationSettings(uid, next).catch((cause: unknown) => {
+        setIsNotificationsOpen(false);
+        setNotificationsEnabled(previous);
+        reportFailure(cause, t('profile.saveFailedNotification'));
+      });
     } catch (cause) {
+      setIsNotificationsOpen(false);
       setNotificationsEnabled(previous);
       reportFailure(cause, t('profile.saveFailedNotification'));
     } finally {
@@ -123,23 +105,16 @@ export default function ProfileScreen() {
     }
   }
 
-  /** Валюта: меняем сразу, а при ошибке возвращаем прежнюю. */
-  async function selectCurrency(code: string) {
-    setPicker(null);
-    if (!uid || code === currency || isBusyCurrency) return;
+  function selectCurrency(code: string) {
+    if (!uid || code === currency) return;
 
     const previous = currency;
     setCurrency(code);
-    setIsBusyCurrency(true);
 
-    try {
-      await updateCurrency(uid, code);
-    } catch (cause) {
+    void updateCurrency(uid, code).catch((cause: unknown) => {
       setCurrency(previous);
       reportFailure(cause, t('profile.saveFailedCurrency'));
-    } finally {
-      setIsBusyCurrency(false);
-    }
+    });
   }
 
   async function performSignOut() {
@@ -149,8 +124,8 @@ export default function ProfileScreen() {
     setIsSigningOut(true);
 
     try {
-      // Напоминания прошлого аккаунта не должны приходить следующему.
-      await cancelScheduledNotifications();
+      // Cancel scheduled notifications on sign-out so they do not fire for the next account.
+      await cancelScheduledNotifications(uid ?? undefined);
       await signOut();
     } catch (cause) {
       reportSyncError(toUserMessage(cause, t('profile.saveFailedSignOut')), t('profile.signOutFailedTitle'));
@@ -168,7 +143,7 @@ export default function ProfileScreen() {
 
         <ActionCard
           icon={<Feather name="bell" size={20} color={design.card} />}
-          tileColor="#DCE7FB"
+          tileColor={design.tileBlue}
           title={t('profile.notifications.title')}
           subtitle={
             notificationsEnabled
@@ -179,16 +154,16 @@ export default function ProfileScreen() {
         />
 
         <ActionCard
-          icon={<Feather name="folder" size={20} color="#EFA14B" />}
-          tileColor="#FBC98F"
+          icon={<Feather name="folder" size={20} color={design.iconAmber} />}
+          tileColor={design.tileAmber}
           title={t('profile.section.categories')}
           subtitle={t('profile.section.categoriesSubtitle')}
           onPress={() => router.push('/categories')}
         />
 
         <ActionCard
-          icon={<Feather name="dollar-sign" size={20} color="#3E9F6E" />}
-          tileColor="#D5F0E1"
+          icon={<Feather name="dollar-sign" size={20} color={design.green} />}
+          tileColor={design.greenSoft}
           title={t('profile.section.currency')}
           subtitle={t('profile.section.currencySubtitle', { code: currency, name: currencyName })}
           onPress={() => setPicker('currency')}
@@ -196,7 +171,7 @@ export default function ProfileScreen() {
 
         <ActionCard
           icon={<Feather name="globe" size={20} color={design.card} />}
-          tileColor="#DCE7FB"
+          tileColor={design.tileBlue}
           title={t('profile.section.language')}
           subtitle={t('profile.section.languageSubtitle', {
             code: currentLanguage.code.toUpperCase(),
@@ -206,14 +181,14 @@ export default function ProfileScreen() {
         />
 
         <ActionCard
-          icon={<Feather name="log-out" size={20} color="#E0655A" />}
-          tileColor="#F79E97"
+          icon={<Feather name="log-out" size={20} color={design.red} />}
+          tileColor={design.tileRed}
           title={isSigningOut ? t('profile.signOut.pending') : t('profile.signOut')}
           subtitle={t('profile.signOut.hint')}
+          disabled={isSigningOut}
           onPress={() => setIsConfirmingSignOut(true)}
         />
 
-        {/* Состояние связи с базой: служебная деталь, её место в конце профиля. */}
         <View style={styles.syncRow}>
           <View style={[styles.syncDot, { backgroundColor: isOffline ? design.muted : design.green }]} />
           <Text style={styles.syncText}>
@@ -229,7 +204,7 @@ export default function ProfileScreen() {
         actions={CURRENCIES.map((item) => ({
           key: item.code,
           label: `${item.code} — ${t(item.nameKey)}`,
-          onPress: () => void selectCurrency(item.code),
+          onPress: () => selectCurrency(item.code),
         }))}
         onClose={() => setPicker(null)}
       />
@@ -241,10 +216,7 @@ export default function ProfileScreen() {
         actions={LANGUAGES.map((item) => ({
           key: item.code,
           label: item.label,
-          onPress: () => {
-            setPicker(null);
-            setLanguage(item.code);
-          },
+          onPress: () => setLanguage(item.code),
         }))}
         onClose={() => setPicker(null)}
       />
@@ -257,7 +229,6 @@ export default function ProfileScreen() {
         onClose={() => setIsNotificationsOpen(false)}
       />
 
-      {/* Выход — общий диалог приложения: по центру, «Остаться» / «Выйти». */}
       <ConfirmDialog
         visible={isConfirmingSignOut}
         title={t('profile.signOut.confirmTitle')}
@@ -281,13 +252,6 @@ export default function ProfileScreen() {
         }}
         onCancel={() => setIsPermissionDenied(false)}
       />
-
-      <MessageDialog
-        visible={error !== null}
-        title={error?.title ?? ''}
-        message={error?.message ?? ''}
-        onClose={() => setError(null)}
-      />
     </SafeAreaView>
   );
 }
@@ -296,7 +260,6 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-  /** Строка связи с базой: точка и подпись. */
   syncRow: {
     flexDirection: 'row',
     alignItems: 'center',

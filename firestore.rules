@@ -1,13 +1,6 @@
 rules_version = '2';
 
-// Правила безопасности Cloud Firestore.
-//
-// Принцип: пользователь видит и изменяет только свою ветку users/{uid}.
-// Внутри неё живут подколлекции (категории, цели, подписки), поэтому правило
-// владения описывается один раз, а клиентские запросы не требуют фильтра
-// по владельцу — достаточно пути.
-//
-// Публикация:  firebase deploy --only firestore:rules
+// Deploy: firebase deploy --only firestore:rules
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -21,7 +14,7 @@ service cloud.firestore {
     }
 
     function isNonEmptyString(value, maxLength) {
-      return value is string && value.size() > 0 && value.size() <= maxLength;
+      return value is string && value.trim().size() > 0 && value.size() <= maxLength;
     }
 
     function isPositiveNumber(value) {
@@ -32,20 +25,31 @@ service cloud.firestore {
       return value is number && value >= 0;
     }
 
-    // Форма документа подписки.
-    //
-    // Смысл не в «не доверяй клиенту», а в том, чтобы в базу не попадал мусор:
-    // отрицательная цена или неизвестная категория ломают сводку и фильтры,
-    // а заметить это на клиенте уже поздно.
-    //
-    // Схема согласована с экраном «Подписки» (src/features/subscriptions/repository.ts):
-    // name, price, period ('month' | 'year'), даты — timestamp.
-    function isValidSubscription(data) {
-      return data.name is string
-        && data.name.size() > 0
-        && data.name.size() <= 60
-        && data.price is number
-        && data.price >= 0
+    function isImmutableCreatedAt() {
+      return !('createdAt' in resource.data)
+        || request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function isValidUserProfile(data) {
+      return (!('currency' in data) || isNonEmptyString(data.currency, 8))
+        && (!('onboardingCompleted' in data) || data.onboardingCompleted is bool)
+        && (!('notificationsEnabled' in data) || data.notificationsEnabled is bool)
+        && (!('currentBalance' in data) || data.currentBalance == null || (data.currentBalance is number && data.currentBalance >= -100000000 && data.currentBalance <= 100000000))
+        && (!('monthlyIncome' in data) || data.monthlyIncome == null || (data.monthlyIncome is number && data.monthlyIncome >= 0 && data.monthlyIncome <= 100000000));
+    }
+
+    function isValidCategory(data) {
+      return isNonEmptyString(data.name, 40)
+        && data.icon is string
+        && data.icon.size() > 0
+        && data.icon.size() <= 8
+        && (!('kind' in data) || data.kind in ['expense', 'income'])
+        && (!('limit' in data) || data.limit == null || (data.limit is number && data.limit > 0 && data.limit <= 100000000));
+    }
+
+    function isValidSubscription(data, allowMissingCanPause) {
+      return isNonEmptyString(data.name, 60)
+        && isNonNegativeNumber(data.price)
         && data.price <= 1000000
         && data.period in ['month', 'year']
         && data.category in ['entertainment', 'software', 'health', 'other']
@@ -55,96 +59,111 @@ service cloud.firestore {
         && data.isTrial is bool
         && data.isCancelled is bool
         && data.isPaused is bool
-        && data.canPause is bool
-        && data.color is string;
+        && (allowMissingCanPause ? (!('canPause' in data) || data.canPause is bool) : data.canPause is bool)
+        && isNonEmptyString(data.color, 20);
+    }
+
+    function isValidComment(data) {
+      return !('comment' in data) || (data.comment is string && data.comment.size() <= 200);
     }
 
     match /users/{userId} {
-      // Читать профиль может только его владелец.
+      // Owner only; uid and createdAt are immutable; client deletion is forbidden.
       allow read: if isOwner(userId);
 
-      // Создание — только своего документа и только с совпадающим uid.
       allow create: if isOwner(userId)
-                    && request.resource.data.uid == userId;
+                    && request.resource.data.uid == userId
+                    && isValidUserProfile(request.resource.data);
 
-      // Обновление — своего документа; uid и createdAt подменить нельзя.
       allow update: if isOwner(userId)
                     && request.resource.data.uid == userId
-                    && request.resource.data.createdAt == resource.data.createdAt;
+                    && isImmutableCreatedAt()
+                    && isValidUserProfile(request.resource.data);
 
-      // Удаление профиля из клиента запрещено.
       allow delete: if false;
 
-      // ── Категории расходов ────────────────────────────────────────────────
       match /categories/{categoryId} {
         allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-                              && isNonEmptyString(request.resource.data.name, 40)
-                              && request.resource.data.icon is string
-                              && request.resource.data.icon.size() <= 8;
+        allow create: if isOwner(userId) && isValidCategory(request.resource.data);
+        allow update: if isOwner(userId)
+                      && isImmutableCreatedAt()
+                      && isValidCategory(request.resource.data);
         allow delete: if isOwner(userId);
       }
 
-      // ── Цели накоплений ───────────────────────────────────────────────────
       match /goals/{goalId} {
         allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-                              && isNonEmptyString(request.resource.data.title, 60)
-                              && isPositiveNumber(request.resource.data.targetAmount)
-                              && isNonNegativeNumber(request.resource.data.savedAmount);
+        allow create: if isOwner(userId)
+                      && isNonEmptyString(request.resource.data.title, 60)
+                      && isPositiveNumber(request.resource.data.targetAmount)
+                      && request.resource.data.targetAmount <= 100000000
+                      && isNonNegativeNumber(request.resource.data.savedAmount)
+                      && request.resource.data.savedAmount <= 100000000
+                      && (!('currency' in request.resource.data) || isNonEmptyString(request.resource.data.currency, 8))
+                      && (!('deadline' in request.resource.data) || (request.resource.data.deadline is string && request.resource.data.deadline.size() <= 10));
+        allow update: if isOwner(userId)
+                      && isImmutableCreatedAt()
+                      && isNonEmptyString(request.resource.data.title, 60)
+                      && isPositiveNumber(request.resource.data.targetAmount)
+                      && request.resource.data.targetAmount <= 100000000
+                      && isNonNegativeNumber(request.resource.data.savedAmount)
+                      && request.resource.data.savedAmount <= 100000000
+                      && (!('currency' in request.resource.data) || isNonEmptyString(request.resource.data.currency, 8))
+                      && (!('deadline' in request.resource.data) || (request.resource.data.deadline is string && request.resource.data.deadline.size() <= 10));
         allow delete: if isOwner(userId);
       }
 
-      // ── Подписки ──────────────────────────────────────────────────────────
-      //
-      // Раньше здесь была схема с title/amount/nextPaymentDate — она осталась от
-      // первой версии подписок, которую из кода убрали. Действующая схема — та,
-      // что пишет экран «Подписки», поэтому проверяем её.
       match /subscriptions/{subscriptionId} {
         allow read: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidSubscription(request.resource.data);
-        allow update: if isOwner(userId) && isValidSubscription(request.resource.data);
+        allow create: if isOwner(userId) && isValidSubscription(request.resource.data, false);
+        allow update: if isOwner(userId)
+                      && isImmutableCreatedAt()
+                      && isValidSubscription(request.resource.data, true);
         allow delete: if isOwner(userId);
       }
 
-      // ── Расходы ───────────────────────────────────────────────────────────
-      //
-      // Схема согласована с src/features/expenses/repository.ts. Категория
-      // хранится и ссылкой, и подписью: отчёт читает подпись прямо из траты,
-      // поэтому удаление категории не ломает историю.
       match /expenses/{expenseId} {
         allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-                              && isPositiveNumber(request.resource.data.amount)
-                              && request.resource.data.amount <= 100000000
-                              && isNonEmptyString(request.resource.data.categoryName, 40)
-                              && request.resource.data.spentAt is timestamp;
+        allow create: if isOwner(userId)
+                      && isPositiveNumber(request.resource.data.amount)
+                      && request.resource.data.amount <= 100000000
+                      && isNonEmptyString(request.resource.data.categoryName, 40)
+                      && request.resource.data.spentAt is timestamp
+                      && isValidComment(request.resource.data);
+        allow update: if isOwner(userId)
+                      && isImmutableCreatedAt()
+                      && isPositiveNumber(request.resource.data.amount)
+                      && request.resource.data.amount <= 100000000
+                      && isNonEmptyString(request.resource.data.categoryName, 40)
+                      && request.resource.data.spentAt is timestamp
+                      && isValidComment(request.resource.data);
         allow delete: if isOwner(userId);
       }
 
-      // ── Доходы ────────────────────────────────────────────────────────────
-      //
-      // Схема согласована с src/features/incomes/repository.ts. Категории
-      // доходов заданы списком в коде, поэтому здесь проверяем только
-      // подпись и сумму.
       match /incomes/{incomeId} {
         allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-                              && isPositiveNumber(request.resource.data.amount)
-                              && request.resource.data.amount <= 100000000
-                              && isNonEmptyString(request.resource.data.categoryName, 40)
-                              && request.resource.data.receivedAt is timestamp;
+        allow create: if isOwner(userId)
+                      && isPositiveNumber(request.resource.data.amount)
+                      && request.resource.data.amount <= 100000000
+                      && isNonEmptyString(request.resource.data.categoryName, 40)
+                      && request.resource.data.receivedAt is timestamp
+                      && isValidComment(request.resource.data);
+        allow update: if isOwner(userId)
+                      && isImmutableCreatedAt()
+                      && isPositiveNumber(request.resource.data.amount)
+                      && request.resource.data.amount <= 100000000
+                      && isNonEmptyString(request.resource.data.categoryName, 40)
+                      && request.resource.data.receivedAt is timestamp
+                      && isValidComment(request.resource.data);
         allow delete: if isOwner(userId);
       }
 
-      // Новые коллекции внутри ветки пользователя запрещены, пока для них
-      // не описана схема выше. Так данные не «протекут» мимо валидации.
+      // Deny unknown user subcollections until explicit validation rules are defined.
       match /{document=**} {
         allow read, write: if false;
       }
     }
 
-    // Явный запрет на всё, что не описано выше.
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1,13 +1,7 @@
-/**
- * Карточка аккаунта на экране «Профиль»: фото, имя и почта.
- *
- * В макете вокруг неё нарисована синяя рамка — это выделение элемента в
- * редакторе макета, а не часть дизайна, поэтому здесь её нет: карточка такая же
- * белая, как остальные блоки экрана.
- */
+import { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 type UserCardProps = {
@@ -17,12 +11,20 @@ type UserCardProps = {
 };
 
 export function UserCard({ displayName, email, photoURL }: UserCardProps) {
-  const initials = displayName.trim().charAt(0).toUpperCase() || '?';
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  const firstChar = Array.from(displayName.trim())[0] ?? '';
+  const initials = firstChar.toUpperCase() || '?';
 
   return (
     <View style={styles.card}>
-      {photoURL ? (
-        <Image source={{ uri: photoURL }} style={styles.avatar} resizeMode="cover" />
+      {photoURL && failedUrl !== photoURL ? (
+        <Image
+          source={{ uri: photoURL }}
+          style={styles.avatar}
+          resizeMode="cover"
+          onError={() => setFailedUrl(photoURL)}
+        />
       ) : (
         <View style={[styles.avatar, styles.avatarFallback]}>
           <Text style={styles.initials}>{initials}</Text>
@@ -49,11 +51,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 20,
     backgroundColor: design.surface,
-    shadowColor: design.card,
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
+    ...cardShadow,
   },
   avatar: {
     width: 56,

@@ -1,41 +1,33 @@
-/**
- * Доставка напоминаний.
- *
- * Единственное место, где работает expo-notifications. Всё остальное в
- * приложении о нативном модуле не знает — и продолжает работать, если модуля в
- * сборке нет.
- */
 import { Platform } from 'react-native';
 
-import { mmkv } from '@/lib/storage';
 import { translateNow } from '@/i18n';
+import { toIsoDate } from '@/lib/date';
+import { mmkv } from '@/lib/storage';
 
 import { getNotificationsModule } from './native';
 import type { PlannedNotification } from './plan';
 
 const CHANNEL_ID = 'reminders';
-/** Префикс ключей «уже отправлено». */
-const SENT_PREFIX = 'notif.sent.';
-/** Префикс ключей «запланировано, id уведомления». */
-const SCHEDULED_PREFIX = 'notif.id.';
-/** День, когда уже показывали мгновенное напоминание. */
-const LAST_DAY_KEY = 'notif.lastDay';
+const MAX_SENT_AGE_MS = 60 * 24 * 60 * 60 * 1000;
 
-/** «2026-10-19» — совпадает с форматом в plan.ts. */
-function todayKey(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
+function sentPrefix(uid: string): string {
+  return `notif.${uid}.sent.`;
 }
 
-/**
- * Как показывать уведомление, когда приложение открыто.
- *
- * Без этого обработчика система молча проглатывает напоминание, если оно
- * приходит на запущенное приложение — а именно так обычно и бывает: мгновенные
- * напоминания отправляются при открытии.
- */
+function scheduledPrefix(uid: string): string {
+  return `notif.${uid}.id.`;
+}
+
+function lastDayKey(uid: string): string {
+  return `notif.${uid}.lastDay`;
+}
+
+function pendingSeenPrefix(uid: string): string {
+  return `notif.${uid}.pendingSeen.`;
+}
+
+let syncQueue: Promise<void> = Promise.resolve();
+
 export function configureNotificationHandler(): void {
   const notifications = getNotificationsModule();
   if (!notifications) return;
@@ -60,8 +52,7 @@ async function ensureChannel(): Promise<void> {
   });
 }
 
-/** Текущее разрешение; запрашивать или уже нельзя — решает вызывающий экран. */
-export async function getPermissionGranted(): Promise<boolean> {
+async function getPermissionGranted(): Promise<boolean> {
   const notifications = getNotificationsModule();
   if (!notifications) return false;
 
@@ -69,12 +60,6 @@ export async function getPermissionGranted(): Promise<boolean> {
   return status.granted;
 }
 
-/**
- * Просит разрешение на уведомления.
- *
- * `canAskAgain === false` означает, что система больше диалог не покажет:
- * тогда остаётся только экран настроек Android.
- */
 export async function ensurePermission(): Promise<
   { granted: true } | { granted: false; canAskAgain: boolean }
 > {
@@ -85,6 +70,7 @@ export async function ensurePermission(): Promise<
   if (current.granted) return { granted: true };
   if (!current.canAskAgain) return { granted: false, canAskAgain: false };
 
+  // Create Android notification channel before requesting permissions on Android 13+.
   await ensureChannel();
   const asked = await notifications.requestPermissionsAsync();
   return asked.granted
@@ -92,30 +78,70 @@ export async function ensurePermission(): Promise<
     : { granted: false, canAskAgain: asked.canAskAgain };
 }
 
-function isSent(marker: string): boolean {
-  return mmkv.getString(SENT_PREFIX + marker) === '1';
+export function isNotificationSent(uid: string, marker: string): boolean {
+  return Boolean(mmkv.getString(sentPrefix(uid) + marker));
 }
 
-function markSent(marker: string): void {
-  mmkv.set(SENT_PREFIX + marker, '1');
+function markSent(uid: string, marker: string, now: Date): void {
+  mmkv.set(sentPrefix(uid) + marker, String(now.getTime()));
 }
 
-/**
- * Отправляет одно напоминание.
- *
- * `when === null` — сразу: событие уже произошло. Иначе назначаем на дату, а id
- * запоминаем, чтобы в следующий раз пересобрать текст с более свежими суммами.
- */
-async function deliver(planned: PlannedNotification): Promise<void> {
+export function getOrSetPendingFirstSeen(uid: string, id: string, now: Date): Date {
+  const key = pendingSeenPrefix(uid) + id;
+  const raw = mmkv.getString(key);
+  if (raw) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) return new Date(parsed);
+  }
+  mmkv.set(key, String(now.getTime()));
+  return now;
+}
+
+export function prunePendingSeen(uid: string, activePendingIds: Set<string>): void {
+  const prefix = pendingSeenPrefix(uid);
+  for (const key of mmkv.getAllKeys()) {
+    if (!key.startsWith(prefix)) continue;
+    const id = key.slice(prefix.length);
+    if (!activePendingIds.has(id)) {
+      mmkv.remove(key);
+    }
+  }
+}
+
+function pruneOldSentMarkers(uid: string, now: Date): void {
+  const prefix = sentPrefix(uid);
+  const cutoff = now.getTime() - MAX_SENT_AGE_MS;
+  for (const key of mmkv.getAllKeys()) {
+    if (!key.startsWith(prefix)) continue;
+    const raw = mmkv.getString(key);
+    const ts = Number(raw);
+    if (Number.isFinite(ts) && ts < cutoff) {
+      mmkv.remove(key);
+    }
+  }
+}
+
+function parseScheduledRecord(raw: string | undefined): { id: string; whenMs: number | null } {
+  if (!raw) return { id: '', whenMs: null };
+  const sep = raw.lastIndexOf('|');
+  if (sep === -1) return { id: raw, whenMs: null };
+  const ts = Number(raw.slice(sep + 1));
+  return { id: raw.slice(0, sep), whenMs: Number.isFinite(ts) ? ts : null };
+}
+
+async function deliver(uid: string, planned: PlannedNotification, now: Date): Promise<void> {
   const notifications = getNotificationsModule();
   if (!notifications) return;
 
   if (planned.when) {
-    const previousId = mmkv.getString(SCHEDULED_PREFIX + planned.marker);
-    if (previousId) {
-      // Пересобираем: суммы в тексте могли измениться.
-      await notifications.cancelScheduledNotificationAsync(previousId).catch(() => undefined);
-      mmkv.remove(SCHEDULED_PREFIX + planned.marker);
+    const key = scheduledPrefix(uid) + planned.marker;
+    const prev = parseScheduledRecord(mmkv.getString(key));
+    if (prev.id && prev.whenMs === planned.when.getTime()) {
+      return;
+    }
+    if (prev.id) {
+      await notifications.cancelScheduledNotificationAsync(prev.id).catch(() => undefined);
+      mmkv.remove(key);
     }
 
     const id = await notifications.scheduleNotificationAsync({
@@ -132,7 +158,7 @@ async function deliver(planned: PlannedNotification): Promise<void> {
       },
     });
 
-    mmkv.set(SCHEDULED_PREFIX + planned.marker, id);
+    mmkv.set(key, `${id}|${planned.when.getTime()}`);
     return;
   }
 
@@ -143,22 +169,15 @@ async function deliver(planned: PlannedNotification): Promise<void> {
       sound: 'default',
       data: { target: planned.target },
     },
-    // Канал обязателен: без него мгновенное уведомление уходило в общий канал
-    // Android, а не в «Напоминания» с нужной важностью и звуком.
+    // Explicit channelId trigger ensures Android uses the configured channel instead of a silent default.
     trigger: { channelId: CHANNEL_ID },
   });
 
-  markSent(planned.marker);
-  mmkv.set(LAST_DAY_KEY, todayKey());
+  markSent(uid, planned.marker, now);
+  mmkv.set(lastDayKey(uid), toIsoDate(now));
 }
 
-/**
- * Показывает то, что ещё не показывали.
- *
- * Правила: одно мгновенное напоминание в день (иначе при открытии после недели
- * офлайна прилетит пачка), и ничего повторно по тому же поводу.
- */
-export async function syncNotifications(planned: PlannedNotification[]): Promise<void> {
+async function runSyncNotifications(uid: string, planned: PlannedNotification[]): Promise<void> {
   if (!(await getPermissionGranted())) return;
 
   await ensureChannel();
@@ -166,39 +185,34 @@ export async function syncNotifications(planned: PlannedNotification[]): Promise
   const notifications = getNotificationsModule();
   if (!notifications) return;
 
-  // 1. Снимаем то, что больше не нужно: например, напоминание записать траты
-  //    после того, как трата записана, или лимит после удаления расхода.
-  //    Без этого уже назначенное уведомление придёт, хотя повода нет.
+  const now = new Date();
+  pruneOldSentMarkers(uid, now);
+
+  const prefix = scheduledPrefix(uid);
   const desired = new Set(planned.map((item) => item.marker));
 
   for (const key of mmkv.getAllKeys()) {
-    if (!key.startsWith(SCHEDULED_PREFIX)) continue;
+    if (!key.startsWith(prefix)) continue;
 
-    const marker = key.slice(SCHEDULED_PREFIX.length);
+    const marker = key.slice(prefix.length);
     if (desired.has(marker)) continue;
 
-    const id = mmkv.getString(key);
+    const { id } = parseScheduledRecord(mmkv.getString(key));
     if (id) await notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
     mmkv.remove(key);
   }
 
-  // 2. Назначаем будущие: текст пересобирается при каждой синхронизации, чтобы
-  //    суммы в нём были актуальными.
   for (const item of planned) {
     if (item.when === null) continue;
 
     try {
-      await deliver(item);
+      await deliver(uid, item, now);
     } catch {
-      // Одно сломанное напоминание не должно мешать остальным.
     }
   }
 
-  // 3. Мгновенные события — не больше одного в день, самое важное первым.
-  const today = todayKey();
-  // Флаг меняется по ходу цикла: иначе несколько событий сразу (списание, лимит,
-  // цель) дали бы пачку уведомлений в один заход.
-  let immediateAlreadyShown = mmkv.getString(LAST_DAY_KEY) === today;
+  const today = toIsoDate(now);
+  let immediateAlreadyShown = mmkv.getString(lastDayKey(uid)) === today;
 
   const immediates = planned
     .filter((item) => item.when === null)
@@ -206,28 +220,45 @@ export async function syncNotifications(planned: PlannedNotification[]): Promise
 
   for (const item of immediates) {
     if (immediateAlreadyShown) break;
-    if (isSent(item.marker)) continue;
+    if (isNotificationSent(uid, item.marker)) continue;
 
     try {
-      await deliver(item);
+      await deliver(uid, item, now);
       immediateAlreadyShown = true;
     } catch {
-      // Одно сломанное напоминание не должно мешать остальным.
     }
   }
 }
 
-/** Снимает всё запланированное: вызывается при выключении напоминаний. */
-export async function cancelScheduledNotifications(): Promise<void> {
+export function syncNotifications(uid: string, planned: PlannedNotification[]): Promise<void> {
+  syncQueue = syncQueue
+    .then(() => runSyncNotifications(uid, planned))
+    .catch(() => undefined);
+  return syncQueue;
+}
+
+export async function cancelScheduledNotifications(uid?: string): Promise<void> {
   const notifications = getNotificationsModule();
 
-  for (const key of mmkv.getAllKeys()) {
-    if (!key.startsWith(SCHEDULED_PREFIX)) continue;
-
-    const id = mmkv.getString(key);
-    if (id && notifications) {
-      await notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+  if (uid) {
+    const prefix = scheduledPrefix(uid);
+    for (const key of mmkv.getAllKeys()) {
+      if (!key.startsWith(prefix)) continue;
+      const { id } = parseScheduledRecord(mmkv.getString(key));
+      if (id && notifications) {
+        await notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+      }
+      mmkv.remove(key);
     }
-    mmkv.remove(key);
+    return;
+  }
+
+  if (notifications) {
+    await notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+  }
+  for (const key of mmkv.getAllKeys()) {
+    if (/^notif\..*\.id\./.test(key) || key.startsWith('notif.id.')) {
+      mmkv.remove(key);
+    }
   }
 }

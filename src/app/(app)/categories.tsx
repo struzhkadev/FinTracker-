@@ -6,7 +6,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackButton } from '@/components/back-button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { MessageDialog } from '@/components/message-dialog';
 import { OfflineBadge } from '@/components/offline-badge';
 import { CategorySheet, type CategoryInput } from '@/features/categories/components/category-sheet';
 import {
@@ -16,19 +15,15 @@ import {
   updateCategory,
 } from '@/features/finance/collections';
 import type { Category, CategoryKind } from '@/features/finance/model';
-import { presetLabel, useTranslation } from '@/i18n';
 import { subscribeToUserProfile } from '@/features/user/user-document';
+import { presetLabel, useTranslation } from '@/i18n';
 import { toUserMessage } from '@/lib/errors';
 import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
+import { reportSyncError } from '@/store/sync-error-store';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-/**
- * Вкладки экрана: только расходы и доходы.
- *
- * Справочник категорий подписок убран: он не редактируется, а место занимал.
- */
 type Tab = CategoryKind;
 
 const TABS: { value: Tab; labelKey: 'categories.kind.income' | 'categories.kind.expense' }[] = [
@@ -36,17 +31,6 @@ const TABS: { value: Tab; labelKey: 'categories.kind.income' | 'categories.kind.
   { value: 'expense', labelKey: 'categories.kind.expense' },
 ];
 
-/**
- * Экран «Настройка категорий» по макету: возврат, заголовок, вкладки и одна
- * карточка со списком.
- *
- * Оба списка — одна коллекция `users/{uid}/categories` с пометкой вида. Строку
- * можно нажать и отредактировать (там же задаётся лимит месяца), «−» удаляет
- * категорию с подтверждением, «Добавить новую» открывает форму.
- *
- * Удаление и переименование безопасны: и расход, и доход хранят название
- * категории у себя, поэтому история записей не меняется задним числом.
- */
 export default function CategoriesScreen() {
   const router = useRouter();
   const { t } = useTranslation();
@@ -54,9 +38,7 @@ export default function CategoriesScreen() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [tab, setTab] = useState<Tab>('expense');
-  /** Валюта профиля: подписываем поле лимита категории. */
   const [currency, setCurrency] = useState('BYN');
-  /** null — открыта форма новой категории. */
   const [editing, setEditing] = useState<Category | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
 
@@ -77,15 +59,11 @@ export default function CategoriesScreen() {
     [categories, tab],
   );
 
-  /** Ошибка сохранения — своим диалогом, а не системным окном. */
-  const [error, setError] = useState<{ title: string; message: string } | null>(null);
-  /** Категория, удаление которой подтверждаем. */
   const [pendingDelete, setPendingDelete] = useState<Category | null>(null);
 
   function reportFailure(cause: unknown, action: string) {
-    // Пользователю — понятный текст, а не сырое сообщение Firebase.
     const title = t('categories.failed', { action });
-    setError({ title, message: toUserMessage(cause, title) });
+    reportSyncError(toUserMessage(cause, title), title);
   }
 
   function closeSheet() {
@@ -110,9 +88,12 @@ export default function CategoriesScreen() {
   }
 
   function handleDelete() {
-    if (!editing) return;
+    const target = editing;
+    if (!target) return;
 
-    setPendingDelete(editing);
+    // Close the sheet modal before opening ConfirmDialog so iOS does not stack two <Modal>s.
+    closeSheet();
+    setPendingDelete(target);
   }
 
   function performDelete(category: Category) {
@@ -122,7 +103,6 @@ export default function CategoriesScreen() {
     void deleteCategory(uid, category.id).catch((cause: unknown) =>
       reportFailure(cause, t('categories.action.delete')),
     );
-    closeSheet();
   }
 
   return (
@@ -132,6 +112,7 @@ export default function CategoriesScreen() {
         <Text style={styles.title} numberOfLines={2}>
           {t('profile.section.categories')}
         </Text>
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -212,7 +193,7 @@ export default function CategoriesScreen() {
       {isSheetOpen ? (
         <CategorySheet
           category={editing}
-          kind={tab === 'income' ? 'income' : 'expense'}
+          kind={tab}
           currency={currency}
           onClose={closeSheet}
           onSubmit={handleSubmit}
@@ -238,13 +219,6 @@ export default function CategoriesScreen() {
         }}
         onCancel={() => setPendingDelete(null)}
       />
-
-      <MessageDialog
-        visible={error !== null}
-        title={error?.title ?? ''}
-        message={error?.message ?? ''}
-        onClose={() => setError(null)}
-      />
     </SafeAreaView>
   );
 }
@@ -261,6 +235,9 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 16,
   },
+  headerSpacer: {
+    width: 40,
+  },
   title: {
     flex: 1,
     color: design.ink,
@@ -276,8 +253,6 @@ const styles = StyleSheet.create({
   },
   chips: {
     gap: 8,
-    // Тень чипсов выходит за пределы фигуры: без запаса горизонтальный
-    // ScrollView обрезает её снизу и овал выглядит срезанным.
     paddingVertical: 8,
     marginVertical: -8,
   },
@@ -294,7 +269,7 @@ const styles = StyleSheet.create({
     backgroundColor: design.card,
   },
   chipLabel: {
-    color: '#6A80B0',
+    color: design.navyMuted,
     fontFamily: fonts.semibold,
     fontSize: 13.5,
   },
@@ -336,7 +311,7 @@ const styles = StyleSheet.create({
   },
   rowLabel: {
     flex: 1,
-    color: '#1E3A6B',
+    color: design.ink,
     fontFamily: fonts.semibold,
     fontSize: 15,
   },

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { StepShell } from '@/features/onboarding/steps/shared';
 import { useTranslation } from '@/i18n';
@@ -13,16 +13,9 @@ type StepAmountProps = {
   value: string;
   onChange: (value: string) => void;
   currency: string;
-  hint?: string;
+  allowNegative?: boolean;
 };
 
-/**
- * Шаг с одной суммой. Используется дважды: месячный доход и текущий баланс —
- * поля отличаются только текстами.
- *
- * Крупное поле как в форме расхода: сумма главная на экране, валюта подписана
- * справа. Буквы в поле не попадают — их отсекает общий фильтр сумм.
- */
 export function StepAmount({
   title,
   subtitle,
@@ -30,7 +23,7 @@ export function StepAmount({
   value,
   onChange,
   currency,
-  hint,
+  allowNegative = false,
 }: StepAmountProps) {
   const { t } = useTranslation();
 
@@ -41,18 +34,19 @@ export function StepAmount({
         <View style={styles.amountRow}>
           <TextInput
             value={value}
-            onChangeText={(text) => onChange(sanitizeAmountInput(text, { allowNegative: true }))}
+            onChangeText={(text) => onChange(sanitizeAmountInput(text, { allowNegative }))}
             placeholder={placeholder}
             placeholderTextColor={design.muted}
-            keyboardType="decimal-pad"
+            keyboardType={
+              allowNegative && Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'decimal-pad'
+            }
+            maxLength={14}
             returnKeyType="done"
             style={styles.input}
           />
           <Text style={styles.currency}>{currency}</Text>
         </View>
       </View>
-
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </StepShell>
   );
 }
@@ -88,11 +82,5 @@ const styles = StyleSheet.create({
     color: design.card,
     fontFamily: fonts.semibold,
     fontSize: 15,
-  },
-  hint: {
-    color: design.muted,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 18,
   },
 });

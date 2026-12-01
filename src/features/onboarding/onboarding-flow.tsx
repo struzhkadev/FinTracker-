@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRef, useState } from 'react';
 
-import pageGradient from '../../../assets/ui/page-gradient.png';
+import pageGradient from '@/assets/ui/page-gradient.png';
 import { Button } from '@/components/button';
 import { ProgressBar } from '@/components/progress-bar';
 import { completeOnboarding, type OnboardingDraft } from '@/features/finance/collections';
@@ -20,28 +20,26 @@ import { StepCategories } from '@/features/onboarding/steps/step-categories';
 import { StepCurrency } from '@/features/onboarding/steps/step-currency';
 import { StepGoal } from '@/features/onboarding/steps/step-goal';
 import {
-  INITIAL_ONBOARDING_STATE,
   ONBOARDING_STEPS,
+  createInitialOnboardingState,
   type OnboardingState,
   type StepKey,
 } from '@/features/onboarding/types';
-import { toUserMessage } from '@/lib/errors';
-import { parseAmount, parseMoney } from '@/lib/format';
-import { LIMITS } from '@/lib/limits';
 import { useTranslation, type TranslateParams, type TranslationKey } from '@/i18n';
+import { toUserMessage } from '@/lib/errors';
+import { formatAmount, parseAmount, parseMoney } from '@/lib/format';
+import { LIMITS } from '@/lib/limits';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 type Translate = (key: TranslationKey, params?: TranslateParams) => string;
 
-/**
- * Проверка черновика перед записью.
- *
- * Онбординг уходит одной пачкой (`writeBatch`): отказ на одном документе
- * отменяет всю пачку, а пользователь остаётся на оверлее без внятной причины.
- * Поэтому проверяем те же лимиты, что и правила Firestore, до отправки.
- */
-function draftProblem(draft: OnboardingDraft, t: Translate): string | null {
+function draftProblem(
+  state: OnboardingState,
+  draft: OnboardingDraft,
+  t: Translate,
+  language: 'ru' | 'en',
+): string | null {
   for (const category of draft.categories) {
     if (category.name.length > LIMITS.categoryName) {
       return t('onboarding.categoryTooLong', {
@@ -51,8 +49,23 @@ function draftProblem(draft: OnboardingDraft, t: Translate): string | null {
     }
   }
 
+  const hasTitle = state.goal.title.trim().length > 0;
+  const hasAmount = state.goal.targetAmount.trim().length > 0;
+  if (hasTitle !== hasAmount) {
+    return t('onboarding.goal.errorIncomplete');
+  }
+  if (hasAmount && parseMoney(state.goal.targetAmount) === null) {
+    return t('goals.form.errorTarget');
+  }
+
   if (draft.goal && draft.goal.title.length > LIMITS.goalTitle) {
     return t('onboarding.goalTitleTooLong', { limit: LIMITS.goalTitle });
+  }
+
+  if (draft.goal && draft.goal.targetAmount > LIMITS.moneyAmount) {
+    return t('onboarding.goal.errorTooBig', {
+      amount: formatAmount(LIMITS.moneyAmount, language),
+    });
   }
 
   if (draft.currentBalance !== null && Math.abs(draft.currentBalance) > LIMITS.moneyAmount) {
@@ -66,7 +79,6 @@ function draftProblem(draft: OnboardingDraft, t: Translate): string | null {
   return null;
 }
 
-/** Собирает черновик онбординга в то, что уйдёт в Firestore. */
 function buildDraft(state: OnboardingState): OnboardingDraft {
   const goalTitle = state.goal.title.trim();
   const goalAmount = parseMoney(state.goal.targetAmount);
@@ -74,7 +86,6 @@ function buildDraft(state: OnboardingState): OnboardingDraft {
   return {
     currency: state.currency,
     monthlyIncome: parseMoney(state.monthlyIncome),
-    // Остаток разбираем мягче: «0» — это «начинаю с нуля», а не пропущенный шаг.
     currentBalance: parseAmount(state.currentBalance),
     categories: state.categories,
     goal:
@@ -84,7 +95,6 @@ function buildDraft(state: OnboardingState): OnboardingDraft {
   };
 }
 
-/** Пропуск очищает поля шага, чтобы пустые данные не попали в базу. */
 function clearedState(current: OnboardingState, stepKey: StepKey): OnboardingState {
   switch (stepKey) {
     case 'income':
@@ -102,26 +112,14 @@ type OnboardingFlowProps = {
   uid: string;
 };
 
-/**
- * Онбординг после регистрации: пять шагов, которые наполняют профиль,
- * категории и первую цель. Показывается поверх главного экрана, пока
- * в users/{uid} не выставлен onboardingCompleted.
- *
- * Подписки сюда не входят — их добавляют на отдельной странице.
- *
- * Всё, что собрано, уходит в Firestore одной пачкой в конце — поэтому
- * «Далее» ничего не пишет, и пользователь может свободно ходить по шагам.
- */
 export function OnboardingFlow({ uid }: OnboardingFlowProps) {
   const [stepIndex, setStepIndex] = useState(0);
-  const [state, setState] = useState<OnboardingState>(INITIAL_ONBOARDING_STATE);
+  const [state, setState] = useState<OnboardingState>(() => createInitialOnboardingState());
   const [isSubmitting, setIsSubmitting] = useState(false);
-  /** Подсказка после «Пропустить шаг» на последнем шаге: дальше — только «Готово». */
   const [skipNotice, setSkipNotice] = useState(false);
-  /** Замок от двойного нажатия «Готово»: state обновляется только после ре-рендера. */
   const submitLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   const step = ONBOARDING_STEPS[stepIndex];
   const isFirstStep = stepIndex === 0;
@@ -129,6 +127,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
 
   function update<K extends keyof OnboardingState>(key: K, value: OnboardingState[K]) {
     setState((current) => ({ ...current, [key]: value }));
+    setError(null);
   }
 
   function goBack() {
@@ -143,18 +142,10 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
     setStepIndex((index) => Math.min(ONBOARDING_STEPS.length - 1, index + 1));
   }
 
-  /**
-   * Пропуск очищает поля шага и ведёт дальше — но никогда не завершает онбординг.
-   *
-   * На последнем шаге это значит «не хочу заполнять цель»: поля чистятся, а
-   * запись в базу и переход в приложение остаются за кнопкой «Готово». Раньше
-   * «Пропустить» здесь работало как «Готово» и уводило в приложение.
-   */
   function skipStep() {
-    setState(clearedState(state, step.key));
+    setState((current) => clearedState(current, step.key));
+    setError(null);
     if (isLastStep) {
-      // Завершать онбординг отсюда нельзя — иначе «Пропустить» и «Готово» были бы
-      // одной и той же кнопкой. Подсказываем, что осталось нажать «Готово».
       setSkipNotice(true);
       return;
     }
@@ -163,13 +154,11 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
     goNext();
   }
 
-  async function handleFinish(nextState: OnboardingState = state) {
-    // ref-замок, а не только state: два быстрых тапа до ре-рендера создавали
-    // две пачки с разными id категорий — дубли в базе.
+  async function handleFinish() {
     if (submitLock.current || isSubmitting) return;
 
-    const draft = buildDraft(nextState);
-    const problem = draftProblem(draft, (key, params) => t(key, params));
+    const draft = buildDraft(state);
+    const problem = draftProblem(state, draft, (key, params) => t(key, params), language);
     if (problem) {
       setError(problem);
       return;
@@ -180,8 +169,6 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
     setError(null);
     try {
       await completeOnboarding(uid, draft);
-      // Закрывать онбординг вручную не нужно: подписка на users/{uid} увидит
-      // onboardingCompleted: true, и главный экран уберёт этот оверлей.
     } catch (cause) {
       submitLock.current = false;
       setError(toUserMessage(cause, t('onboarding.saveError')));
@@ -218,6 +205,7 @@ export function OnboardingFlow({ uid }: OnboardingFlowProps) {
             value={state.currentBalance}
             onChange={(currentBalance) => update('currentBalance', currentBalance)}
             currency={state.currency}
+            allowNegative
           />
         );
       case 'categories':

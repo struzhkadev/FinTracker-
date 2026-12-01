@@ -1,14 +1,3 @@
-/**
- * Кольцевая диаграмма как в макете.
- *
- * Каждый сектор — дуга с круглыми торцами. Зазор задаётся в градусах и
- * отсчитывается между **краями скруглений**, а не между концами штриха:
- * скругление вытягивает дугу на пол толщины с каждой стороны, из-за чего при
- * наивном `strokeDasharray` промежуток схлопывается и кольцо выглядит сплошным.
- *
- * Поэтому дуга строится путём: её начало и конец сдвинуты внутрь на радиус
- * скругления, а `strokeLinecap="round"` рисует ровно эти половинки круга.
- */
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -20,11 +9,8 @@ export type DonutSliceValue = {
 
 type RoundedDonutProps = {
   slices: DonutSliceValue[];
-  /** Диаметр кольца в точках. */
   size?: number;
-  /** Толщина кольца. */
   thickness?: number;
-  /** Видимый зазор между секторами в градусах. */
   gapDegrees?: number;
   children?: React.ReactNode;
 };
@@ -37,10 +23,17 @@ export function RoundedDonut({
   children,
 }: RoundedDonutProps) {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  if (total <= 0) {
+    return (
+      <View style={{ width: size, height: size }}>
+        <Svg width={size} height={size} />
+        {children ? <View style={styles.center}>{children}</View> : null}
+      </View>
+    );
+  }
   const radius = (size - thickness) / 2;
   const center = size / 2;
 
-  // Торцы прямые: кольцо плоское, без скруглений на стыках.
   const capDegrees = 0;
 
   const pointAt = (degrees: number) => {
@@ -51,8 +44,6 @@ export function RoundedDonut({
     };
   };
 
-  // Углы считаем заранее и без изменения внешних переменных: каждый сектор
-  // знает свой абсолютный угол старта от 12 часов.
   const spans = slices.map((slice) => (slice.value / total) * 360);
   const starts = spans.reduce<number[]>((acc, _span, index) => {
     acc.push(index === 0 ? -90 : (acc[index - 1] ?? -90) + (spans[index - 1] ?? 0));
@@ -66,17 +57,13 @@ export function RoundedDonut({
       const span = spans[index] ?? 0;
       const offset = starts[index] ?? -90;
 
-      // Маленький сектор короче двух скруглений: укорачиваем его меньше, иначе
-      // дуга схлопнется в ноль и цвет с легенды исчезнет с кольца.
       const inset = Math.min(capDegrees, Math.max(0, (span - gapDegrees) / 2 - 0.75));
       const from = offset + gapDegrees / 2 + inset;
       const to = offset + span - gapDegrees / 2 - inset;
 
       if (to <= from) return null;
 
-      // Полный круг (одна категория на 100%) дугой не нарисовать: её начало и
-      // конец совпадают, и SVG рисует пустоту. Такой случай — отдельная
-      // окружность.
+      // Render a full circle (>= 359.5 deg) as <Circle>; an SVG arc Path with coincident endpoints draws nothing.
       if (to - from >= 359.5) {
         return (
           <Circle

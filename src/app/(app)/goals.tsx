@@ -6,7 +6,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackButton } from '@/components/back-button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { MessageDialog } from '@/components/message-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { OfflineBadge } from '@/components/offline-badge';
 import {
@@ -20,12 +19,13 @@ import { formatIsoDate, type Goal } from '@/features/finance/model';
 import { GoalSheet } from '@/features/goals/components/goal-sheet';
 import { subscribeToUserProfile } from '@/features/user/user-document';
 import { useTranslation } from '@/i18n';
-import { toUserMessage } from '@/lib/errors';
 import type { Language } from '@/i18n/types';
+import { toUserMessage } from '@/lib/errors';
 import { formatMoney } from '@/lib/format';
 import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
-import { design } from '@/theme/design';
+import { reportSyncError } from '@/store/sync-error-store';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 type GoalFormInput = {
@@ -34,7 +34,6 @@ type GoalFormInput = {
   deadline: string;
 };
 
-/** Кнопка «Добавить новую цель» из макета: зелёная, с плюсом в круге. */
 function AddGoalButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
@@ -48,7 +47,6 @@ function AddGoalButton({ label, onPress }: { label: string; onPress: () => void 
   );
 }
 
-/** Карточка цели: срок, накоплено и ожидается, полоса прогресса. */
 function GoalCard({
   goal,
   language,
@@ -62,7 +60,6 @@ function GoalCard({
 }) {
   const { t } = useTranslation();
   const share = goal.targetAmount > 0 ? Math.min(1, goal.savedAmount / goal.targetAmount) : 0;
-  // Накопленная цель — отдельная зелёная карточка: её видно с первого взгляда.
   const isDone = goal.targetAmount > 0 && goal.savedAmount >= goal.targetAmount;
 
   return (
@@ -118,16 +115,6 @@ function GoalCard({
   );
 }
 
-/**
- * Экран «Цели» по макету: карточки с прогрессом и отдельный режим правки.
- *
- * Карандаш в шапке переключает вид: в обычном цель открывается на пополнение,
- * в режиме правки строки становятся списком с удалением и кнопкой «Добавить
- * новую цель» — как во второй рамке макета.
- *
- * Ручки-полоски (≡) из макета не перенесены: порядок целей в документе не
- * хранится, и перетаскивание было бы имитацией.
- */
 export default function GoalsScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
@@ -135,10 +122,8 @@ export default function GoalsScreen() {
 
   const [goals, setGoals] = useState<Goal[]>([]);
   const [currency, setCurrency] = useState('BYN');
-  /** null в паре с открытой шторкой — создание новой цели. */
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
-  /** Режим правки: строки с удалением вместо карточек. */
   const [isManaging, setIsManaging] = useState(false);
 
   useEffect(() => {
@@ -154,19 +139,13 @@ export default function GoalsScreen() {
     };
   }, [uid]);
 
-  // Цель ищем в списке, а не храним копию: после пополнения шторка и карточка
-  // должны показывать уже новую сумму.
   const selected = goals.find((goal) => goal.id === selectedId) ?? null;
 
-  /** Ошибка сохранения — своим диалогом, а не системным окном. */
-  const [error, setError] = useState<{ title: string; message: string } | null>(null);
-  /** Цель, удаление которой подтверждаем. */
   const [pendingDelete, setPendingDelete] = useState<Goal | null>(null);
 
   function reportFailure(cause: unknown, action: string) {
-    // Пользователю — понятный текст, а не сырое сообщение Firebase.
     const title = t('goals.failed', { action });
-    setError({ title, message: toUserMessage(cause, title) });
+    reportSyncError(toUserMessage(cause, title), title);
   }
 
   function closeSheet() {
@@ -182,8 +161,6 @@ export default function GoalsScreen() {
   function handleCreate(input: GoalFormInput) {
     if (!uid) return;
 
-    // Подтверждения сервера не ждём: офлайн запись уходит в локальную очередь,
-    // а цель появляется в списке сразу — по локальному кэшу.
     void createGoal(uid, { ...input, currency }).catch((cause: unknown) =>
       reportFailure(cause, t('goals.action.save')),
     );
@@ -202,8 +179,6 @@ export default function GoalsScreen() {
   function handleDeposit(amount: number) {
     if (!uid || !selected) return;
 
-    // Передаём прибавку, а не итог: функция сама перечитывает сумму внутри
-    // транзакции, поэтому параллельные пополнения не теряются.
     void depositToGoal(uid, selected.id, amount).catch((cause: unknown) =>
       reportFailure(cause, t('goals.action.deposit')),
     );
@@ -213,10 +188,6 @@ export default function GoalsScreen() {
   function performDelete(goal: Goal) {
     setPendingDelete(null);
     if (!uid) return;
-
-    // Шторку закрываем: удалённой цели в списке уже нет, и она бы открылась
-    // заново как «новая цель».
-    closeSheet();
 
     void deleteGoal(uid, goal.id).catch((cause: unknown) =>
       reportFailure(cause, t('goals.action.delete')),
@@ -228,14 +199,24 @@ export default function GoalsScreen() {
       <View style={styles.header}>
         <BackButton onPress={() => goBackOrHome(router)} label={t('common.backA11y')} />
         <Text style={styles.title}>{t('goals.title')}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isManaging ? t('goals.doneA11y') : t('goals.editA11y')}
-          onPress={() => setIsManaging((value) => !value)}
-          hitSlop={10}
-          style={({ pressed }) => [styles.editButton, pressed && styles.pressed]}>
-          <Feather name={isManaging ? 'check' : 'edit-2'} size={19} color={design.card} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('goals.addNew')}
+            onPress={openCreate}
+            hitSlop={10}
+            style={({ pressed }) => [styles.editButton, pressed && styles.pressed]}>
+            <Feather name="plus" size={19} color={design.card} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isManaging ? t('goals.doneA11y') : t('goals.editA11y')}
+            onPress={() => setIsManaging((value) => !value)}
+            hitSlop={10}
+            style={({ pressed }) => [styles.editButton, pressed && styles.pressed]}>
+            <Feather name={isManaging ? 'check' : 'edit-2'} size={19} color={design.card} />
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -251,11 +232,6 @@ export default function GoalsScreen() {
 
               return (
                 <View key={goal.id} style={styles.manageRow}>
-                  <Feather
-                    name="menu"
-                    size={18}
-                    color={isDone ? design.green : design.card}
-                  />
                   <Text
                     style={[styles.manageLabel, isDone && styles.manageLabelDone]}
                     numberOfLines={1}>
@@ -270,7 +246,7 @@ export default function GoalsScreen() {
                     onPress={() => setPendingDelete(goal)}
                     hitSlop={10}
                     style={({ pressed }) => [styles.trash, pressed && styles.pressed]}>
-                    <Feather name="trash-2" size={18} color="#E8544A" />
+                    <Feather name="trash-2" size={18} color={design.red} />
                   </Pressable>
                 </View>
               );
@@ -303,7 +279,10 @@ export default function GoalsScreen() {
           onUpdate={handleUpdate}
           onDeposit={handleDeposit}
           onDelete={() => {
-            if (selected) setPendingDelete(selected);
+            const target = selected;
+            if (!target) return;
+            closeSheet();
+            setPendingDelete(target);
           }}
         />
       ) : null}
@@ -319,13 +298,6 @@ export default function GoalsScreen() {
           if (pendingDelete) performDelete(pendingDelete);
         }}
         onCancel={() => setPendingDelete(null)}
-      />
-
-      <MessageDialog
-        visible={error !== null}
-        title={error?.title ?? ''}
-        message={error?.message ?? ''}
-        onClose={() => setError(null)}
       />
     </SafeAreaView>
   );
@@ -350,19 +322,19 @@ const styles = StyleSheet.create({
     fontSize: 28,
     letterSpacing: -0.5,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   editButton: {
-    // Та же плашка, что у кнопки «назад», но белая: синяя иконка на белом.
     width: 40,
     height: 40,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: design.surface,
-    shadowColor: design.card,
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    ...cardShadow,
   },
   pressed: {
     opacity: 0.7,
@@ -373,19 +345,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
 
-  /* ── Карточка цели ─────────────────────────────────────────────────────── */
   card: {
     padding: 14,
     borderRadius: 16,
     backgroundColor: design.surface,
-    shadowColor: design.card,
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
+    ...cardShadow,
   },
   cardDone: {
-    // Достигнутая цель — цвет плитки «+ Доход» на Главной.
     backgroundColor: design.green,
   },
   cardTitle: {
@@ -403,7 +369,7 @@ const styles = StyleSheet.create({
     color: design.surface,
   },
   onCardMuted: {
-    color: 'rgba(255,255,255,0.82)',
+    color: design.onCardMuted,
   },
   amountsRow: {
     flexDirection: 'row',
@@ -419,7 +385,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   amountLabel: {
-    color: 'rgba(46,76,140,0.7)',
+    color: design.navyMuted,
     fontFamily: fonts.medium,
     fontSize: 11.5,
   },
@@ -432,32 +398,30 @@ const styles = StyleSheet.create({
     width: 1,
     alignSelf: 'stretch',
     marginVertical: 2,
-    backgroundColor: 'rgba(46,76,140,0.45)',
+    backgroundColor: design.border,
   },
   verticalDividerDone: {
-    backgroundColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: design.onCardFaint,
   },
   track: {
     height: 4,
     marginTop: 12,
     borderRadius: 2,
-    backgroundColor: '#C1D7FC',
+    backgroundColor: design.ringTrack,
     overflow: 'hidden',
   },
   trackDone: {
-    backgroundColor: 'rgba(255,255,255,0.4)',
+    backgroundColor: design.onCardFaint,
   },
   fill: {
     height: 4,
     borderRadius: 2,
-    // Недостигнутая цель — тёмно-синяя полоса; достигнутая — белая на зелёной карточке.
     backgroundColor: design.card,
   },
   fillDone: {
     backgroundColor: design.surface,
   },
 
-  /* ── Режим правки ──────────────────────────────────────────────────────── */
   manageRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -467,11 +431,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 14,
     backgroundColor: design.surface,
-    shadowColor: design.card,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 2,
+    ...cardShadow,
   },
   manageLabel: {
     flex: 1,

@@ -1,19 +1,9 @@
-/**
- * Четыре цветные плитки быстрых действий с макета Главной: «Доходы», «Расход»,
- * «Расчёт», «Цели».
- *
- * Плитка — цветной квадрат со скруглением, внутри белая иконка и белая подпись.
- * Иконки берутся из `@expo/vector-icons`: круг с плюсом и минусом — Feather,
- * калькулятор — MaterialCommunityIcons (в Feather его нет), мишень — Feather.
- */
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useTranslation } from '@/i18n';
+import { useTranslation, type TranslationKey } from '@/i18n';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
-
-import type { TranslationKey } from '@/i18n';
 
 type QuickAction = {
   key: string;
@@ -25,18 +15,18 @@ type QuickAction = {
 type QuickActionsProps = {
   onIncome: () => void;
   onExpense: () => void;
-  onBreakdown: () => void;
+  onCalculator: () => void;
   onGoals: () => void;
 };
 
-export function QuickActions({ onIncome, onExpense, onBreakdown, onGoals }: QuickActionsProps) {
+export function QuickActions({ onIncome, onExpense, onCalculator, onGoals }: QuickActionsProps) {
   const { t } = useTranslation();
 
   const actions: QuickAction[] = [
     { key: 'income', labelKey: 'home.action.income', color: design.green, onPress: onIncome },
     { key: 'expense', labelKey: 'home.action.expense', color: design.red, onPress: onExpense },
-    { key: 'calc', labelKey: 'home.action.calc', color: '#BA73C4', onPress: onBreakdown },
-    { key: 'goals', labelKey: 'home.action.goals', color: '#F8AA56', onPress: onGoals },
+    { key: 'calc', labelKey: 'home.action.calc', color: design.iconPurple, onPress: onCalculator },
+    { key: 'goals', labelKey: 'home.action.goals', color: design.warning, onPress: onGoals },
   ];
 
   return (

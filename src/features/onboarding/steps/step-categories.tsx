@@ -4,10 +4,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { TextField } from '@/components/text-field';
-import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
 import { DEFAULT_CATEGORIES } from '@/features/finance/model';
-import { useTranslation } from '@/i18n';
+import { StepLabel, StepShell } from '@/features/onboarding/steps/shared';
 import type { CategoryDraft } from '@/features/onboarding/types';
+import { presetLabel, useTranslation } from '@/i18n';
 import { LIMITS } from '@/lib/limits';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
@@ -19,10 +19,6 @@ type StepCategoriesProps = {
   onChange: (categories: CategoryDraft[]) => void;
 };
 
-/**
- * Шаг 4: категории расходов. Стандартный набор отмечен заранее — в большинстве
- * случаев его достаточно, но можно снять лишнее и добавить свои.
- */
 export function StepCategories({ categories, onChange }: StepCategoriesProps) {
   const { t } = useTranslation();
   const [customName, setCustomName] = useState('');
@@ -33,11 +29,25 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
     return categories.some((category) => !category.isCustom && category.name === name);
   }
 
-  function togglePreset(name: string, icon: string, presetKey: string) {
+  function togglePreset(
+    name: string,
+    icon: string,
+    presetKey: (typeof DEFAULT_CATEGORIES)[number]['presetKey'],
+  ) {
     if (isPresetSelected(name)) {
       onChange(categories.filter((category) => category.isCustom || category.name !== name));
       return;
     }
+
+    const displayLower = t(presetKey).toLowerCase();
+    const rawLower = name.toLowerCase();
+    const collidesWithCustom = categories.some(
+      (category) =>
+        category.isCustom &&
+        (category.name.toLowerCase() === displayLower || category.name.toLowerCase() === rawLower),
+    );
+    if (collidesWithCustom) return;
+
     onChange([...categories, { name, icon, isCustom: false, presetKey }]);
   }
 
@@ -45,8 +55,11 @@ export function StepCategories({ categories, onChange }: StepCategoriesProps) {
     const name = customName.trim();
     if (!name) return;
 
+    const target = name.toLowerCase();
     const alreadyExists = categories.some(
-      (category) => category.name.toLowerCase() === name.toLowerCase(),
+      (category) =>
+        presetLabel(category.presetKey, category.name, t).toLowerCase() === target ||
+        category.name.toLowerCase() === target,
     );
     if (!alreadyExists) {
       onChange([...categories, { name, icon: CUSTOM_ICON, isCustom: true, presetKey: null }]);

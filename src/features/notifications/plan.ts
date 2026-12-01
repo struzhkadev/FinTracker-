@@ -1,27 +1,5 @@
-/**
- * Планирование локальных напоминаний.
- *
- * Здесь нет ни одного нативного вызова: на вход — уже загруженные данные, на
- * выходе — список того, что нужно показать. Так логику можно проверить отдельно
- * от телефона, а служба доставки (./service) остаётся тонкой.
- *
- * Напоминания и куда они ведут:
- *   1. подписка списалась          → «Подписки»
- *   2. пробный период заканчивается → «Подписки»
- *   3. доступ по отменённой кончается → «Подписки»
- *   4. лимит по категории исчерпан  → «Аналитика»
- *   5. цель накоплена               → «Цели»
- *   6. срок цели подходит           → «Цели»
- *   7. свободные деньги ушли в минус → «Баланс»
- *   8. запись ждёт отправки давно   → «Баланс»
- *   9. «запиши траты за день»       → «Баланс»
- *  10. итоги недели                → «Аналитика»
- *  11. сверка остатка              → «Баланс»
- *
- * Правило «не чаще одного в день» обеспечивает `selectByDailyLimit`: у каждого
- * напоминания есть приоритет, и на один день остаётся самое важное.
- */
 import { upcomingCharges } from '@/features/analytics/logic';
+import { liveBalance } from '@/features/balance/logic';
 import type { Expense } from '@/features/expenses/types';
 import type { Category, Goal } from '@/features/finance/model';
 import type { Income } from '@/features/incomes/types';
@@ -29,20 +7,17 @@ import type { Subscription } from '@/features/subscriptions/types';
 import { presetLabel, translate } from '@/i18n';
 import { formatPlural } from '@/i18n/plurals';
 import type { Language } from '@/i18n/types';
-import { formatAmount, formatDayAndMonth, formatMoney, toCents } from '@/lib/format';
+import { endOfMonth, fromIsoDate, isSameDay, toIsoDate } from '@/lib/date';
+import { formatDayAndMonth, formatMoney, toCents } from '@/lib/format';
 
-/** Куда ведёт нажатие на уведомление. */
 export type NotificationTarget = '/subscriptions' | '/analytics' | '/goals' | '/balance';
 
 export type PlannedNotification = {
-  /** Ключ «уже отправлено»: по нему не повторяем одно и то же. */
   marker: string;
   title: string;
   body: string;
   target: NotificationTarget;
-  /** null — показать сразу: событие уже произошло. Дата — назначить на будущее. */
   when: Date | null;
-  /** Чем меньше число, тем важнее: при лимите «одно в день» побеждает меньшее. */
   priority: number;
 };
 
@@ -52,16 +27,14 @@ export type NotificationInput = {
   subscriptions: Subscription[];
   categories: Category[];
   goals: Goal[];
-  /** Начальный остаток из профиля; null — не задан, считать «минус» нельзя. */
   startingBalance: number | null;
-  /** Валюта профиля: цели в других валютах нельзя складывать с остатком. */
   currency: string;
-  /** Язык интерфейса: текст фиксируется в момент планирования. */
   language: Language;
   now: Date;
+  isSent?: (marker: string) => boolean;
+  pendingFirstSeen?: (id: string) => Date;
 };
 
-/** Приоритеты: списание и деньги важнее напоминаний о привычке. */
 const PRIORITY = {
   charge: 10,
   trial: 20,
@@ -76,45 +49,18 @@ const PRIORITY = {
   recheck: 97,
 } as const;
 
-/** «2026-10-19» — ключ дня. */
-function dayKey(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** «2026-10» — ключ месяца. */
 function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function isSameDay(left: Date, right: Date): boolean {
-  return (
-    left.getFullYear() === right.getFullYear() &&
-    left.getMonth() === right.getMonth() &&
-    left.getDate() === right.getDate()
-  );
+function atTimeOnOffset(date: Date, offsetDays: number, hour: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offsetDays, hour, 0, 0, 0);
 }
 
-/** Тот же день, но в 10:00 — время, когда уместно напомнить. */
-function atTenAM(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 10, 0, 0, 0);
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** «2026-11-03» → дата. */
-function parseIsoDate(value: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!match) return null;
-
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-/** Списания, которые прошли сегодня. Одно уведомление на день. */
 function planCharges(input: NotificationInput): PlannedNotification[] {
-  const { expenses, now, language } = input;
+  const { expenses, now, language, currency } = input;
 
   const charges = expenses.filter(
     (item) => item.source === 'subscription' && isSameDay(item.spentAt, now),
@@ -127,11 +73,11 @@ function planCharges(input: NotificationInput): PlannedNotification[] {
     const charge = charges[0];
     return [
       {
-        marker: `charge:${dayKey(now)}`,
+        marker: `charge:${toIsoDate(now)}`,
         title: translate(language, 'notifications.charge.title'),
         body: translate(language, 'notifications.charge.body', {
-          name: translate(language, 'category.subscriptions'),
-          amount: formatAmount(charge.amount, language),
+          name: charge.comment || translate(language, 'category.subscriptions'),
+          amount: formatMoney(charge.amount, currency, language),
         }),
         target: '/subscriptions',
         when: null,
@@ -142,11 +88,11 @@ function planCharges(input: NotificationInput): PlannedNotification[] {
 
   return [
     {
-      marker: `charge:${dayKey(now)}`,
+      marker: `charge:${toIsoDate(now)}`,
       title: translate(language, 'notifications.charges.title'),
       body: translate(language, 'notifications.charges.body', {
         count: formatPlural('subscriptions', charges.length, language),
-        amount: formatAmount(total, language),
+        amount: formatMoney(total, currency, language),
       }),
       target: '/subscriptions',
       when: null,
@@ -155,15 +101,8 @@ function planCharges(input: NotificationInput): PlannedNotification[] {
   ];
 }
 
-/**
- * Обычная подписка: напоминание за `reminderDays` дней до списания.
- *
- * Раньше планировались только пробные и отменённые подписки, поэтому человек
- * не получал предупреждения о списании обычной подписки, хотя Главная его
- * обещала. Срок берём из самой подписки (1 или 3 дня).
- */
 function planUpcomingCharges(input: NotificationInput): PlannedNotification[] {
-  const { subscriptions, now, language } = input;
+  const { subscriptions, now, language, currency } = input;
   const planned: PlannedNotification[] = [];
 
   for (const subscription of subscriptions) {
@@ -173,20 +112,15 @@ function planUpcomingCharges(input: NotificationInput): PlannedNotification[] {
     const payment = subscription.nextPaymentAt;
     if (payment.getTime() <= now.getTime()) continue;
 
-    // Если время напоминания уже прошло, а списание ещё впереди — сообщим
-    // сейчас, иначе напоминание терялось бы навсегда.
-    const reminderAt = atTenAM(
-      new Date(payment.getTime() - subscription.reminderDays * DAY_MS),
-    );
-    const when =
-      reminderAt.getTime() > now.getTime() ? reminderAt : new Date(now.getTime() + 60_000);
+    const reminderAt = atTimeOnOffset(payment, -subscription.reminderDays, 10);
+    const when = reminderAt.getTime() > now.getTime() ? reminderAt : null;
 
     planned.push({
-      marker: `upcoming:${subscription.id}:${dayKey(payment)}`,
+      marker: `upcoming:${subscription.id}:${toIsoDate(payment)}`,
       title: translate(language, 'notifications.upcoming.title'),
       body: translate(language, 'notifications.upcoming.body', {
         name: subscription.name,
-        amount: formatAmount(subscription.price, language),
+        amount: formatMoney(subscription.price, currency, language),
         date: formatDayAndMonth(payment, language),
       }),
       target: '/subscriptions',
@@ -198,23 +132,23 @@ function planUpcomingCharges(input: NotificationInput): PlannedNotification[] {
   return planned;
 }
 
-/** Пробный период: за день до того, как с подписки начнут списывать. */function planTrials(input: NotificationInput): PlannedNotification[] {
-  const { subscriptions, now, language } = input;
+function planTrials(input: NotificationInput): PlannedNotification[] {
+  const { subscriptions, now, language, currency } = input;
   const planned: PlannedNotification[] = [];
 
   for (const subscription of subscriptions) {
     if (!subscription.isTrial || subscription.isCancelled || subscription.isPaused) continue;
     if (subscription.price <= 0) continue;
 
-    const when = atTenAM(new Date(subscription.nextPaymentAt.getTime() - DAY_MS));
+    const when = atTimeOnOffset(subscription.nextPaymentAt, -1, 10);
     if (when.getTime() <= now.getTime()) continue;
 
     planned.push({
-      marker: `trial:${subscription.id}:${dayKey(subscription.nextPaymentAt)}`,
+      marker: `trial:${subscription.id}:${toIsoDate(subscription.nextPaymentAt)}`,
       title: translate(language, 'notifications.trial.title'),
       body: translate(language, 'notifications.trial.body', {
         name: subscription.name,
-        amount: formatAmount(subscription.price, language),
+        amount: formatMoney(subscription.price, currency, language),
       }),
       target: '/subscriptions',
       when,
@@ -225,7 +159,6 @@ function planUpcomingCharges(input: NotificationInput): PlannedNotification[] {
   return planned;
 }
 
-/** Отменённая подписка: оплаченный доступ заканчивается. */
 function planAccessEnding(input: NotificationInput): PlannedNotification[] {
   const { subscriptions, now, language } = input;
   const planned: PlannedNotification[] = [];
@@ -233,11 +166,11 @@ function planAccessEnding(input: NotificationInput): PlannedNotification[] {
   for (const subscription of subscriptions) {
     if (!subscription.isCancelled) continue;
 
-    const when = atTenAM(new Date(subscription.endsAt.getTime() - DAY_MS));
+    const when = atTimeOnOffset(subscription.endsAt, -1, 10);
     if (when.getTime() <= now.getTime()) continue;
 
     planned.push({
-      marker: `access:${subscription.id}:${dayKey(subscription.endsAt)}`,
+      marker: `access:${subscription.id}:${toIsoDate(subscription.endsAt)}`,
       title: translate(language, 'notifications.access.title'),
       body: translate(language, 'notifications.access.body', { name: subscription.name }),
       target: '/subscriptions',
@@ -249,9 +182,8 @@ function planAccessEnding(input: NotificationInput): PlannedNotification[] {
   return planned;
 }
 
-/** Категории, где траты этого месяца дошли до лимита. */
 function planLimits(input: NotificationInput): PlannedNotification[] {
-  const { categories, expenses, now, language } = input;
+  const { categories, expenses, now, language, currency } = input;
   const month = monthKey(now);
 
   const spentByCategory = new Map<string, number>();
@@ -278,8 +210,8 @@ function planLimits(input: NotificationInput): PlannedNotification[] {
         name: presetLabel(category.presetKey, category.name, (key) =>
           translate(language, key),
         ),
-        spent: formatAmount(spent, language),
-        limit: formatAmount(category.limit, language),
+        spent: formatMoney(spent, currency, language),
+        limit: formatMoney(category.limit, currency, language),
       }),
       target: '/analytics',
       when: null,
@@ -290,7 +222,6 @@ function planLimits(input: NotificationInput): PlannedNotification[] {
   return planned;
 }
 
-/** Цели, которые уже накоплены. */
 function planGoals(input: NotificationInput): PlannedNotification[] {
   const { language } = input;
 
@@ -309,7 +240,6 @@ function planGoals(input: NotificationInput): PlannedNotification[] {
     }));
 }
 
-/** Срок цели подходит: три дня до дедлайна и денег всё ещё не хватает. */
 function planGoalDeadlines(input: NotificationInput): PlannedNotification[] {
   const { goals, now, language } = input;
   const planned: PlannedNotification[] = [];
@@ -317,10 +247,10 @@ function planGoalDeadlines(input: NotificationInput): PlannedNotification[] {
   for (const goal of goals) {
     if (goal.targetAmount <= 0 || goal.savedAmount >= goal.targetAmount) continue;
 
-    const deadline = parseIsoDate(goal.deadline);
+    const deadline = fromIsoDate(goal.deadline);
     if (!deadline) continue;
 
-    const when = atTenAM(new Date(deadline.getTime() - 3 * DAY_MS));
+    const when = atTimeOnOffset(deadline, -3, 10);
     if (when.getTime() <= now.getTime()) continue;
 
     const left = toCents(goal.targetAmount - goal.savedAmount);
@@ -340,23 +270,17 @@ function planGoalDeadlines(input: NotificationInput): PlannedNotification[] {
   return planned;
 }
 
-/** Свободные деньги ушли в минус: остаток плюс доходы минус траты и цели. */
 function planNegative(input: NotificationInput): PlannedNotification[] {
   const { expenses, incomes, goals, subscriptions, startingBalance, currency, now, language } = input;
   if (startingBalance === null) return [];
 
-  const earned = incomes.reduce((sum, item) => sum + item.amount, 0);
-  const spent = expenses.reduce((sum, item) => sum + item.amount, 0);
-  // Только цели в валюте профиля: 100 долларов и 100 рублей — не 200.
+  const balance = liveBalance(startingBalance, expenses, incomes);
   const savedInGoals = goals
     .filter((item) => item.currency === currency)
     .reduce((sum, item) => sum + item.savedAmount, 0);
-  // То же «свободно», что на Главной: баланс минус цели минус предстоящие
-  // списания до конца месяца. Иначе уведомление молчало, когда карточка
-  // уже показывала минус из-за будущих списаний.
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+  const monthEnd = endOfMonth(now);
   const upcoming = upcomingCharges(subscriptions, now, monthEnd).total;
-  const free = toCents(startingBalance + earned - spent - savedInGoals - upcoming);
+  const free = toCents(balance - savedInGoals - upcoming);
 
   if (free >= 0) return [];
 
@@ -374,17 +298,17 @@ function planNegative(input: NotificationInput): PlannedNotification[] {
   ];
 }
 
-/** Запись висит в очереди больше суток: интернета нет долго. */
 function planStalePending(input: NotificationInput): PlannedNotification[] {
-  const { expenses, incomes, now, language } = input;
+  const { expenses, incomes, now, language, pendingFirstSeen } = input;
   const threshold = now.getTime() - DAY_MS;
 
-  // Возраст считаем по времени создания записи, а не по дате траты: вчерашняя
-  // запись за прошлую неделю создана вчера, и пугать ею не надо.
-  const isStale = (pending: boolean, createdAt: Date | null, fallback: Date): boolean =>
-    pending && (createdAt ?? fallback).getTime() < threshold;
+  const isStale = (id: string, pending: boolean, createdAt: Date | null): boolean => {
+    if (!pending) return false;
+    const seenAt = createdAt ?? pendingFirstSeen?.(id) ?? now;
+    return seenAt.getTime() < threshold;
+  };
 
-  const stale = expenses.find((item) => isStale(item.pending, item.createdAt, item.spentAt));
+  const stale = expenses.find((item) => isStale(item.id, item.pending, item.createdAt));
   if (stale) {
     return [
       {
@@ -398,9 +322,7 @@ function planStalePending(input: NotificationInput): PlannedNotification[] {
     ];
   }
 
-  const staleIncome = incomes.find((item) =>
-    isStale(item.pending, item.createdAt, item.receivedAt),
-  );
+  const staleIncome = incomes.find((item) => isStale(item.id, item.pending, item.createdAt));
   if (!staleIncome) return [];
 
   return [
@@ -415,7 +337,6 @@ function planStalePending(input: NotificationInput): PlannedNotification[] {
   ];
 }
 
-/** Вечернее напоминание: сегодня ничего не записано. */
 function planDailyReminder(input: NotificationInput): PlannedNotification[] {
   const { expenses, incomes, now, language } = input;
 
@@ -423,15 +344,14 @@ function planDailyReminder(input: NotificationInput): PlannedNotification[] {
     expenses.some((item) => isSameDay(item.spentAt, now)) ||
     incomes.some((item) => isSameDay(item.receivedAt, now));
 
-  // Записал что-то — напоминать не о чем.
   if (hasRecordsToday) return [];
 
-  let when = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 20, 0, 0, 0);
-  if (when.getTime() <= now.getTime()) when = new Date(when.getTime() + DAY_MS);
+  let when = atTimeOnOffset(now, 0, 20);
+  if (when.getTime() <= now.getTime()) when = atTimeOnOffset(now, 1, 20);
 
   return [
     {
-      marker: `daily:${dayKey(when)}`,
+      marker: `daily:${toIsoDate(when)}`,
       title: translate(language, 'notifications.daily.title'),
       body: translate(language, 'notifications.daily.body'),
       target: '/balance',
@@ -441,22 +361,19 @@ function planDailyReminder(input: NotificationInput): PlannedNotification[] {
   ];
 }
 
-/** Ближайшее воскресенье, 18:00 — время недельной сводки. */
 function nextSundayEvening(now: Date): Date {
-  const result = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 18, 0, 0, 0);
-  const daysUntilSunday = (7 - result.getDay()) % 7;
-
-  result.setDate(result.getDate() + daysUntilSunday);
-  if (result.getTime() <= now.getTime()) result.setDate(result.getDate() + 7);
-
+  const daysUntilSunday = (7 - now.getDay()) % 7;
+  const result = atTimeOnOffset(now, daysUntilSunday, 18);
+  if (result.getTime() <= now.getTime()) {
+    return atTimeOnOffset(result, 7, 18);
+  }
   return result;
 }
 
-/** Сводка за неделю. */
 function planWeekly(input: NotificationInput): PlannedNotification[] {
-  const { expenses, incomes, now, language } = input;
+  const { expenses, incomes, now, language, currency } = input;
   const when = nextSundayEvening(now);
-  const weekAgo = new Date(when.getTime() - 7 * DAY_MS);
+  const weekAgo = atTimeOnOffset(when, -7, 18);
 
   const spent = expenses
     .filter(
@@ -471,16 +388,15 @@ function planWeekly(input: NotificationInput): PlannedNotification[] {
     )
     .reduce((sum, item) => sum + item.amount, 0);
 
-  // Пустая неделя — не о чем напоминать: «потрачено 0,00» только пугает.
   if (spent === 0 && earned === 0) return [];
 
   return [
     {
-      marker: `weekly:${dayKey(when)}`,
+      marker: `weekly:${toIsoDate(when)}`,
       title: translate(language, 'notifications.weekly.title'),
       body: translate(language, 'notifications.weekly.body', {
-        spent: formatAmount(toCents(spent), language),
-        earned: formatAmount(toCents(earned), language),
+        spent: formatMoney(toCents(spent), currency, language),
+        earned: formatMoney(toCents(earned), currency, language),
       }),
       target: '/analytics',
       when,
@@ -489,7 +405,6 @@ function planWeekly(input: NotificationInput): PlannedNotification[] {
   ];
 }
 
-/** Раз в месяц: сверь реальный остаток с расчётным. */
 function planRecheck(input: NotificationInput): PlannedNotification[] {
   const { now, language } = input;
 
@@ -507,42 +422,46 @@ function planRecheck(input: NotificationInput): PlannedNotification[] {
   ];
 }
 
-/**
- * Оставляет не больше одного напоминания в день.
- *
- * Мгновенные события «происходят сегодня», поэтому день занимают по приоритету:
- * списание важнее напоминания записать траты. Будущие раскладываем по дням в
- * порядке даты, а из совпавших берём самое важное.
- */
-export function selectByDailyLimit(
+function selectByDailyLimit(
   planned: PlannedNotification[],
   now: Date = new Date(),
+  isSent?: (marker: string) => boolean,
 ): PlannedNotification[] {
-  const immediates = planned
-    .filter((item) => item.when === null)
+  const unsentImmediates = planned
+    .filter((item) => item.when === null && !(isSent?.(item.marker) ?? false))
     .sort((left, right) => left.priority - right.priority);
 
-  const futures = planned
-    .filter((item): item is PlannedNotification & { when: Date } => item.when !== null)
-    .filter((item) => item.when.getTime() > now.getTime())
-    .sort((left, right) => left.when.getTime() - right.when.getTime() || left.priority - right.priority);
-
   const takenDays = new Set<string>();
-  if (immediates.length > 0) takenDays.add(dayKey(now));
+  const result: PlannedNotification[] = [];
 
-  const result: PlannedNotification[] = [...immediates];
+  if (unsentImmediates.length > 0) {
+    result.push(unsentImmediates[0]);
+    takenDays.add(toIsoDate(now));
+  }
 
-  for (const item of futures) {
-    const key = dayKey(item.when);
+  const futuresByDay = new Map<string, (PlannedNotification & { when: Date })[]>();
+  for (const item of planned) {
+    if (item.when === null || item.when.getTime() <= now.getTime()) continue;
+    const key = toIsoDate(item.when);
     if (takenDays.has(key)) continue;
-    takenDays.add(key);
-    result.push(item);
+    const bucket = futuresByDay.get(key) ?? [];
+    bucket.push(item as PlannedNotification & { when: Date });
+    futuresByDay.set(key, bucket);
+  }
+
+  const orderedDays = [...futuresByDay.keys()].sort();
+  for (const key of orderedDays) {
+    const candidates = futuresByDay.get(key)!;
+    candidates.sort(
+      (left, right) =>
+        left.priority - right.priority || left.when.getTime() - right.when.getTime(),
+    );
+    result.push(candidates[0]);
   }
 
   return result;
 }
 
-/** Всё, что нужно отправить по текущим данным. */
 export function planNotifications(input: NotificationInput): PlannedNotification[] {
   const planned = [
     ...planCharges(input),
@@ -559,5 +478,5 @@ export function planNotifications(input: NotificationInput): PlannedNotification
     ...planRecheck(input),
   ];
 
-  return selectByDailyLimit(planned, input.now);
+  return selectByDailyLimit(planned, input.now, input.isSent);
 }

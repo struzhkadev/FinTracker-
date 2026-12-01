@@ -210,6 +210,39 @@ while native modules build them exactly there. For the duration of the build the
 watcher breaks while the junctions are active) and restores everything afterwards. The version
 written into the APK is taken from `app.json`.
 
+### Signing
+
+The release build is signed with its own keystore, not with the debug key:
+
+| Item | Path |
+| --- | --- |
+| Keystore | `credentials/fintracker-release.jks` (git-ignored, never committed) |
+| Passwords and alias | `credentials/keystore.properties` (git-ignored) |
+| Applies it to Gradle | [`plugins/with-release-signing.js`](plugins/with-release-signing.js) |
+
+The plugin is registered in `app.json`, so the signing configuration is re-applied on every
+`expo prebuild --clean` — no manual edits inside the generated `android/` folder. If
+`credentials/keystore.properties` is missing (fresh clone), the plugin prints a warning and the
+release build falls back to the debug key, so the project still builds.
+
+Create your own keystore:
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\create-release-keystore.ps1
+```
+
+**Google Sign-In needs the new fingerprint.** After creating or changing the keystore, take its
+SHA-1 and add it to Firebase Console → Project settings → Your apps → `com.fintracker.app` →
+**Add fingerprint**. Without it Google Sign-In fails with `DEVELOPER_ERROR` (code 10).
+
+```bash
+keytool -list -v -keystore credentials\fintracker-release.jks -alias fintracker -storepass <password>
+```
+
+An APK signed with a different key cannot be installed over the previous one:
+`adb uninstall com.fintracker.app` first.
+
+
 ## Project structure
 
 ```

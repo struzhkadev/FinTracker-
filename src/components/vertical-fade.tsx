@@ -1,20 +1,10 @@
-/**
- * Вертикальный градиент на `react-native-svg`.
- *
- * Сделан на SVG, а не на нативном `react-native-linear-gradient`: SVG уже
- * подключён в сборке, и такой градиент не требует пересборки клиента.
- * Цвета задаются сверху вниз; прозрачность — через `stopOpacity`.
- */
 import { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 type FadeStop = {
-  /** Цвет в формате #RRGGBB. */
   color: string;
-  /** Прозрачность 0..1. */
   opacity: number;
-  /** Позиция 0..1 по высоте. */
   offset: number;
 };
 
@@ -23,7 +13,6 @@ type VerticalFadeProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-/** Уникальный id градиента: на экране их может быть несколько. */
 function useGradientId() {
   const [id] = useState(() => `vf-${Math.random().toString(36).slice(2, 9)}`);
   return id;

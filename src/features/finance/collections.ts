@@ -1,9 +1,3 @@
-/**
- * Чтение и запись финансовых данных пользователя в Firestore.
- *
- * Все коллекции — подколлекции ветки users/{uid}, поэтому правила безопасности
- * описываются один раз, а запросы не требуют фильтра по владельцу.
- */
 import {
   collection,
   deleteDoc,
@@ -13,59 +7,39 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  updateDoc,
   writeBatch,
 } from '@react-native-firebase/firestore';
 
-import type { Category, CategoryKind, Goal } from '@/features/finance/model';
+import {
+  CATEGORIES_COLLECTION,
+  GOALS_COLLECTION,
+  USERS_COLLECTION,
+} from '@/features/finance/constants';
+import { DEFAULT_CURRENCY } from '@/features/finance/currencies';
+import type { Category, CategoryDraft, CategoryKind, Goal } from '@/features/finance/model';
 import { DEFAULT_CATEGORIES } from '@/features/finance/model';
 import { INCOME_CATEGORIES } from '@/features/incomes/types';
 import { translateNow } from '@/i18n';
 import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
+import { toCents } from '@/lib/format';
 
-const USERS = 'users';
-const CATEGORIES = 'categories';
-const GOALS = 'goals';
-
-/**
- * Идентификаторы генерируем сами: онбординг пишет пачку документов сразу,
- * а предсказуемые id проще отлаживать и повторять при неудачной записи.
- */
 function createDocumentId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
-
-export type OnboardingCategoryInput = {
-  name: string;
-  icon: string;
-  isCustom: boolean;
-  /** Ключ пресета для перевода названия; null — своя категория пользователя. */
-  presetKey: string | null;
-};
 
 export type OnboardingDraft = {
   currency: string;
   monthlyIncome: number | null;
   currentBalance: number | null;
-  categories: OnboardingCategoryInput[];
+  categories: CategoryDraft[];
   goal: { title: string; targetAmount: number; deadline: string } | null;
 };
 
-/**
- * Записывает результаты онбординга одной пачкой: либо всё, либо ничего.
- * Без сети Firestore поставит запись в очередь и отправит её сам.
- */
 export async function completeOnboarding(uid: string, draft: OnboardingDraft): Promise<void> {
-  const userRef = doc(db, USERS, uid);
+  const userRef = doc(db, USERS_COLLECTION, uid);
 
-  /**
-   * `createdAt` нужен только при создании документа: правило обновления требует,
-   * чтобы он не менялся (`firestore.rules`). Если профиль уже есть — не трогаем.
-   *
-   * Если прочитать документ не удалось (офлайн без кэша), поле НЕ пишем: при
-   * существующем профиле это ломало бы правило обновления, а при создании
-   * правило `createdAt` не требует — его проставит `ensureUserDocument`.
-   */
   let profileExists = false;
   let readFailed = false;
   try {
@@ -79,8 +53,6 @@ export async function completeOnboarding(uid: string, draft: OnboardingDraft): P
   batch.set(
     userRef,
     {
-      // uid пишем и здесь: если документ профиля почему-то не создался при входе,
-      // пачка его создаст, а правила требуют совпадения uid с путём.
       uid,
       ...(profileExists || readFailed ? {} : { createdAt: serverTimestamp() }),
       currency: draft.currency,
@@ -93,19 +65,17 @@ export async function completeOnboarding(uid: string, draft: OnboardingDraft): P
   );
 
   for (const category of draft.categories) {
-    batch.set(doc(db, USERS, uid, CATEGORIES, createDocumentId('cat')), {
+    batch.set(doc(db, USERS_COLLECTION, uid, CATEGORIES_COLLECTION, createDocumentId('cat')), {
       name: category.name,
       icon: category.icon,
       isCustom: category.isCustom,
-      // Ключ лежит рядом с названием: по нему название переводится при
-      // отрисовке, поэтому смена языка не требует правки данных.
       presetKey: category.presetKey,
       createdAt: serverTimestamp(),
     });
   }
 
   if (draft.goal) {
-    batch.set(doc(db, USERS, uid, GOALS, createDocumentId('goal')), {
+    batch.set(doc(db, USERS_COLLECTION, uid, GOALS_COLLECTION, createDocumentId('goal')), {
       title: draft.goal.title,
       targetAmount: draft.goal.targetAmount,
       savedAmount: 0,
@@ -122,17 +92,7 @@ function toNumber(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-/**
- * Ключ пресета по сохранённому названию.
- *
- * Категории, созданные до появления `presetKey`, лежат в базе только с русским
- * названием. Без этого сопоставления они навсегда остались бы непереведёнными:
- * в английском интерфейсе так и показывались бы «Еда» и «Одежда», а вместе с
- * ними — операции, чипы фильтра и тексты уведомлений.
- *
- * Сравниваем с каноническими названиями пресетов: свои категории пользователя
- * не трогаем, даже если они случайно совпали по написанию с чужой валютой слов.
- */
+// Map legacy Russian preset names (written before presetKey existed) back to translation keys.
 function derivePresetKey(kind: CategoryKind, name: string): string | null {
   const normalized = name.trim().toLowerCase();
 
@@ -154,14 +114,13 @@ function toCategory(id: string, data: Record<string, unknown>): Category {
     name,
     icon: typeof data.icon === 'string' ? data.icon : '📦',
     isCustom: data.isCustom === true,
-    // Ключ пресета: у старых документов его нет — определяем по названию,
-    // иначе название никогда не переведётся.
     presetKey:
       typeof data.presetKey === 'string' ? data.presetKey : derivePresetKey(kind, name),
-    // Поля нет у категорий из онбординга — они про расходы.
     kind,
-    // Ноль и мусор в лимите смысла не имеют — считаем это «лимита нет».
-    limit: typeof data.limit === 'number' && data.limit > 0 ? data.limit : null,
+    limit:
+      typeof data.limit === 'number' && Number.isFinite(data.limit) && data.limit > 0
+        ? data.limit
+        : null,
   };
 }
 
@@ -172,8 +131,13 @@ function toGoal(id: string, data: Record<string, unknown>): Goal {
     targetAmount: toNumber(data.targetAmount),
     savedAmount: toNumber(data.savedAmount),
     deadline: typeof data.deadline === 'string' ? data.deadline : '',
-    currency: typeof data.currency === 'string' ? data.currency : 'BYN',
+    currency: typeof data.currency === 'string' ? data.currency : DEFAULT_CURRENCY,
   };
+}
+
+function compareText(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
 }
 
 export function subscribeToCategories(
@@ -182,11 +146,12 @@ export function subscribeToCategories(
   onError?: (error: unknown) => void,
 ): () => void {
   return onSnapshot(
-    collection(db, USERS, uid, CATEGORIES),
+    collection(db, USERS_COLLECTION, uid, CATEGORIES_COLLECTION),
+    { includeMetadataChanges: true },
     (snapshot) => {
       const categories = snapshot.docs
         .map((item) => toCategory(item.id, item.data()))
-        .sort((left, right) => left.name.localeCompare(right.name, 'ru'));
+        .sort((left, right) => compareText(left.name.toLowerCase(), right.name.toLowerCase()));
       listener(categories);
     },
     onError ?? reportLoadFailure('data.categories'),
@@ -199,37 +164,34 @@ export function subscribeToGoals(
   onError?: (error: unknown) => void,
 ): () => void {
   return onSnapshot(
-    collection(db, USERS, uid, GOALS),
+    collection(db, USERS_COLLECTION, uid, GOALS_COLLECTION),
+    { includeMetadataChanges: true },
     (snapshot) => {
       const goals = snapshot.docs
         .map((item) => toGoal(item.id, item.data()))
-        .sort((left, right) => left.deadline.localeCompare(right.deadline));
+        .sort((left, right) => {
+          if (!left.deadline && !right.deadline) return 0;
+          if (!left.deadline) return 1;
+          if (!right.deadline) return -1;
+          return compareText(left.deadline, right.deadline);
+        });
       listener(goals);
     },
     onError ?? reportLoadFailure('data.goals'),
   );
 }
 
-// ─── Категории ───────────────────────────────────────────────────────────────
-//
-// Набор из онбординга — только стартовая подсказка. Дальше пользователь ведёт
-// списки сам: и расходные категории, и источники дохода. Расход и доход хранят
-// название и иконку у себя, поэтому переименование и удаление не ломают уже
-// внесённые записи.
-
 export type CategoryInput = {
   name: string;
   icon: string;
   isCustom: boolean;
   kind: CategoryKind;
-  /** Лимит трат в месяц; null — без лимита. */
   limit: number | null;
-  /** Ключ перевода для пресета; null — категория создана пользователем. */
   presetKey?: string | null;
 };
 
 export async function createCategory(uid: string, input: CategoryInput): Promise<void> {
-  await setDoc(doc(db, USERS, uid, CATEGORIES, createDocumentId('cat')), {
+  await setDoc(doc(db, USERS_COLLECTION, uid, CATEGORIES_COLLECTION, createDocumentId('cat')), {
     name: input.name,
     icon: input.icon,
     isCustom: input.isCustom,
@@ -245,28 +207,32 @@ export async function updateCategory(
   id: string,
   changes: { name: string; icon: string; limit: number | null; presetKey?: string | null },
 ): Promise<void> {
-  await setDoc(doc(db, USERS, uid, CATEGORIES, id), changes, { merge: true });
+  const payload: Record<string, unknown> = {
+    name: changes.name,
+    icon: changes.icon,
+    limit: changes.limit,
+  };
+  if (changes.presetKey !== undefined) {
+    payload.presetKey = changes.presetKey;
+  }
+  await updateDoc(doc(db, USERS_COLLECTION, uid, CATEGORIES_COLLECTION, id), payload);
 }
 
 export async function deleteCategory(uid: string, id: string): Promise<void> {
-  await deleteDoc(doc(db, USERS, uid, CATEGORIES, id));
+  await deleteDoc(doc(db, USERS_COLLECTION, uid, CATEGORIES_COLLECTION, id));
 }
-
-// ─── Цели накоплений ─────────────────────────────────────────────────────────
 
 export type GoalInput = {
   title: string;
   targetAmount: number;
-  /** Срок в формате YYYY-MM-DD — так его хранит и онбординг. */
   deadline: string;
   currency: string;
 };
 
 export async function createGoal(uid: string, input: GoalInput): Promise<void> {
-  await setDoc(doc(db, USERS, uid, GOALS, createDocumentId('goal')), {
+  await setDoc(doc(db, USERS_COLLECTION, uid, GOALS_COLLECTION, createDocumentId('goal')), {
     title: input.title,
     targetAmount: input.targetAmount,
-    // Новую цель начинают с нуля: правила требуют savedAmount >= 0.
     savedAmount: 0,
     deadline: input.deadline,
     currency: input.currency,
@@ -279,31 +245,27 @@ export async function updateGoal(
   id: string,
   changes: Partial<GoalInput>,
 ): Promise<void> {
-  await setDoc(doc(db, USERS, uid, GOALS, id), changes, { merge: true });
+  const payload = Object.fromEntries(
+    Object.entries(changes).filter(([, value]) => value !== undefined),
+  );
+  if (Object.keys(payload).length === 0) return;
+  await updateDoc(doc(db, USERS_COLLECTION, uid, GOALS_COLLECTION, id), payload);
 }
 
 export async function deleteGoal(uid: string, id: string): Promise<void> {
-  await deleteDoc(doc(db, USERS, uid, GOALS, id));
+  await deleteDoc(doc(db, USERS_COLLECTION, uid, GOALS_COLLECTION, id));
 }
 
-/**
- * Пополнение цели.
- *
- * Пишем итоговую сумму внутри транзакции: правила Firestore проверяют
- * `savedAmount` как число, поэтому `increment` не подходит (в правилах это
- * служебное значение, и запись отбилась бы). Транзакция перечитывает документ
- * перед записью — так два устройства не перетирают пополнения друг друга.
- *
- * `delta` — сколько добавить (может быть отрицательным, если снимают).
- */
+// Use a transaction instead of increment() so security rules can validate savedAmount >= 0.
 export async function depositToGoal(uid: string, id: string, delta: number): Promise<void> {
-  const reference = doc(db, USERS, uid, GOALS, id);
+  if (!Number.isFinite(delta) || delta === 0) return;
+  const reference = doc(db, USERS_COLLECTION, uid, GOALS_COLLECTION, id);
 
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(reference);
-    const current = snapshot.exists() ? toNumber(snapshot.data().savedAmount) : 0;
-    // Правило требует savedAmount >= 0: снятие не уводит сумму в минус.
-    const next = Math.max(0, Math.round((current + delta) * 100) / 100);
-    transaction.set(reference, { savedAmount: next }, { merge: true });
+    if (!snapshot.exists()) return;
+    const current = toNumber(snapshot.data().savedAmount);
+    const next = Math.max(0, toCents(current + delta));
+    transaction.update(reference, { savedAmount: next });
   });
 }

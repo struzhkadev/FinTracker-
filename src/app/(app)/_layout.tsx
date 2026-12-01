@@ -1,11 +1,12 @@
-import { Slot, usePathname, useRouter, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { BackHandler, ImageBackground, StyleSheet, View } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
+import { Slot, usePathname, useRouter, type Href } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, ImageBackground, StyleSheet, View } from 'react-native';
 
+import pageGradient from '@/assets/ui/page-gradient.png';
 import { MessageDialog } from '@/components/message-dialog';
-import { AppToast } from '@/components/toast';
 import { AppTabBar } from '@/components/tab-bar';
+import { AppToast } from '@/components/toast';
 import { getNotificationsModule } from '@/features/notifications/native';
 import { cancelScheduledNotifications, configureNotificationHandler } from '@/features/notifications/service';
 import { useNotificationScheduler } from '@/features/notifications/use-notification-scheduler';
@@ -18,68 +19,45 @@ import { mmkv } from '@/lib/storage';
 import { useAuthStore } from '@/store/auth-store';
 import { useConnectionStore } from '@/store/connection-store';
 import { reportSyncError, useSyncErrorStore } from '@/store/sync-error-store';
-import { useAppFonts } from '@/theme/fonts';
 import { design } from '@/theme/design';
 
-import pageGradient from '../../../assets/ui/page-gradient.png';
-
-// Обработчик показывания ставим один раз до первого рендера: без него система
-// проглатывает напоминание, пришедшее на открытое приложение.
+// Register before first render so foreground notifications are not suppressed.
 configureNotificationHandler();
 
-/** Вкладки: по ним переходят `replace`, поэтому истории у них нет. */
 const TAB_ROUTES = new Set(['/', '/analytics', '/balance', '/subscriptions', '/profile']);
 
-/** Ключ «этот ответ на уведомление уже обработан». */
 const HANDLED_RESPONSE_KEY = 'notif.handledResponse';
 
-/**
- * Состояние онбординга.
- *
- * `loading` — профиль ещё не пришёл; `pending` — онбординг не пройден;
- * `done` — пройден; `error` — профиль не удалось прочитать.
- */
 type OnboardingState = 'loading' | 'pending' | 'done' | 'error';
 
-/**
- * Группа экранов авторизованного пользователя.
- *
- * Нижняя навигация живёт здесь, а `Slot` рендерит текущий маршрут. Этот вариант
- * вместо стека даёт мгновенное переключение вкладок без анимации перехода и без
- * истории: по вкладкам ходят через `replace`, поэтому «назад» их не листает.
- *
- * Онбординг тоже живёт здесь, а не на главной: пока он не пройден, оверлей
- * накрывает **любой** маршрут. Иначе пользователь, попавший на `/balance` по
- * прямой ссылке (или восстановив маршрут), видел экран без навигации и без
- * возможности завершить настройку.
- */
 export default function AppLayout() {
   const { t } = useTranslation();
-  // Rubik грузится из пакета до первого кадра: иначе текст мигнёт системным шрифтом.
-  const fontsLoaded = useAppFonts();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const pathname = usePathname();
   const router = useRouter();
   const [onboarding, setOnboarding] = useState<OnboardingState>('loading');
-  /** Контент под панелью: его размывает стеклянный навбар. */
   const contentRef = useRef<View | null>(null);
-  /** Единственный флаг напоминаний из профиля. */
+  const pendingTargetRef = useRef<string | null>(null);
+  const isOnboardingDoneRef = useRef(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  /** Начальный остаток: нужен, чтобы понять, ушли ли свободные деньги в минус. */
   const [startingBalance, setStartingBalance] = useState<number | null>(null);
-  /** Валюта профиля: цели в других валютах не складываем с остатком. */
   const [currency, setCurrency] = useState('BYN');
-  /**
-   * Ошибки синхронизации со всех экранов: запись могла быть отклонена сервером
-   * уже после того, как форма закрылась, и локальный диалог её бы не показал.
-   */
   const syncError = useSyncErrorStore((state) => state.message);
   const syncErrorTitle = useSyncErrorStore((state) => state.title);
   const dismissSyncError = useSyncErrorStore((state) => state.dismiss);
   const setOffline = useConnectionStore((state) => state.setOffline);
 
-  // Списания подписок дописываются в журнал расходов: подписка — такая же
-  // трата, как остальные, и баланс должен её учитывать.
+  const navigateToTarget = useCallback(
+    (target: string) => {
+      if (TAB_ROUTES.has(target)) {
+        router.replace(target as Href);
+        return;
+      }
+      router.push(target as Href);
+    },
+    [router],
+  );
+
   useSubscriptionCharges(uid);
 
   useEffect(() => {
@@ -88,13 +66,9 @@ export default function AppLayout() {
     return subscribeToUserProfile(
       uid,
       (snapshot) => {
-        // Пустой снимок из кэша — это ещё не «профиля нет»: офлайн онбординг
-        // показал бы форму поверх существующего пользователя и продублировал
-        // категории. Ждём данных с сервера.
+        // Ignore empty cached snapshots so offline cold-start does not show onboarding over an existing user.
         if (snapshot.profile === null && snapshot.fromCache) return;
 
-        // Данные из кэша — сервер недоступен: списки помечают записи часами,
-        // а в профиле горит «Офлайн-копия».
         setOffline(snapshot.fromCache);
 
         setOnboarding(snapshot.profile?.onboardingCompleted === true ? 'done' : 'pending');
@@ -103,32 +77,17 @@ export default function AppLayout() {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
       },
       (error: unknown) => {
-        // Профиль не прочитался — показать онбординг нельзя, но и оставлять
-        // человека без навигации тоже: пусть пользуется приложением, ошибку
-        // покажем диалогом.
         setOnboarding('error');
         reportSyncError(toUserMessage(error, t('home.profileFailed')));
       },
     );
   }, [uid, t, setOffline]);
 
-  /**
-   * Уведомления, выключенные на другом устройстве (или после сброса профиля),
-   * не должны продолжать приходить: снимаем расписание, как только увидели
-   * выключенный флаг.
-   */
   useEffect(() => {
     if (!uid || notificationsEnabled || onboarding !== 'done') return;
-    void cancelScheduledNotifications();
+    void cancelScheduledNotifications(uid);
   }, [uid, notificationsEnabled, onboarding]);
 
-  /**
-   * Напоминания.
-   *
-   * Планировщик включается только когда человек сам включил уведомления в
-   * профиле и онбординг пройден: до этого ни разрешение, ни подписки на данные
-   * не нужны.
-   */
   useNotificationScheduler(
     uid,
     notificationsEnabled && onboarding === 'done',
@@ -136,60 +95,55 @@ export default function AppLayout() {
     currency,
   );
 
-  /**
-   * Переход по нажатию на уведомление.
-   *
-   * Слушаем два случая: приложение было открыто (слушатель) и приложение было
-   * закрыто — тогда система отдаёт последний ответ уже после запуска.
-   */
+  useEffect(() => {
+    isOnboardingDoneRef.current = onboarding === 'done';
+    if (onboarding === 'done' && pendingTargetRef.current) {
+      const target = pendingTargetRef.current;
+      pendingTargetRef.current = null;
+      navigateToTarget(target);
+    }
+  }, [onboarding, navigateToTarget]);
+
   useEffect(() => {
     let isActive = true;
     const notifications = getNotificationsModule();
     if (!notifications) return;
 
-    function goToTarget(target: unknown) {
+    function handleTarget(target: unknown) {
       if (typeof target !== 'string') return;
-      // Вкладки живут без истории, поэтому по ним переходим заменой, как и
-      // таббар, — иначе «назад» пришлось бы листать те же экраны.
-      if (TAB_ROUTES.has(target)) {
-        router.replace(target as Href);
+      if (!isOnboardingDoneRef.current) {
+        pendingTargetRef.current = target;
         return;
       }
-      router.push(target as Href);
+      navigateToTarget(target);
     }
 
     const subscription = notifications.addNotificationResponseReceivedListener((response) => {
-      goToTarget(response.notification.request.content.data?.target);
+      handleTarget(response.notification.request.content.data?.target);
     });
 
-    void notifications.getLastNotificationResponseAsync().then((response) => {
-      if (!isActive || !response) return;
+    void notifications
+      .getLastNotificationResponseAsync()
+      .then((response) => {
+        if (!isActive || !response) return;
 
-      // `getLastNotificationResponseAsync` отдаёт последний ответ при каждом
-      // запуске. Без этой метки приложение после одного нажатия на уведомление
-      // открывало бы тот же экран при каждом старте.
-      const identifier = response.notification.request.identifier;
-      if (mmkv.getString(HANDLED_RESPONSE_KEY) === identifier) return;
-      mmkv.set(HANDLED_RESPONSE_KEY, identifier);
+        // Persist handled response ID so getLastNotificationResponseAsync does not re-navigate on every launch.
+        const identifier = response.notification.request.identifier;
+        if (mmkv.getString(HANDLED_RESPONSE_KEY) === identifier) return;
+        mmkv.set(HANDLED_RESPONSE_KEY, identifier);
 
-      goToTarget(response.notification.request.content.data?.target);
-    });
+        handleTarget(response.notification.request.content.data?.target);
+      })
+      .catch(() => undefined);
 
     return () => {
       isActive = false;
       subscription.remove();
     };
-  }, [router]);
+  }, [navigateToTarget]);
 
-  /**
-   * Системная кнопка «Назад».
-   *
-   * Вкладки переключаются через `replace`, поэтому в истории их нет, и раньше
-   * back с «Аналитики» или «Профиля» закрывал приложение. Теперь с вкладки
-   * возвращаемся на Главную, а с Главной отдаём событие системе (выход).
-   * На pushed-экранах (формы, детали) обработчик молчит — там работает стек.
-   */
   useEffect(() => {
+    // Tabs navigate via replace (no stack history); hardware back on non-home tabs returns to '/'.
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!TAB_ROUTES.has(pathname) || pathname === '/') return false;
       router.replace('/');
@@ -199,25 +153,14 @@ export default function AppLayout() {
     return () => subscription.remove();
   }, [pathname, router]);
 
-  // Панель показываем, когда онбординг пройден. При ошибке чтения профиля тоже
-  // показываем: заблокировать навигацию из-за сбоя сети хуже, чем пустить внутрь.
   const showTabBar = onboarding === 'done' || onboarding === 'error';
 
-  // Кадр не рисуем, пока шрифт не готов: мигание системным шрифтом заметно.
-  if (!fontsLoaded) return null;
-
   return (
-    /**
-     * Градиент страницы живёт здесь, а не в каждом экране: иначе его нижняя
-     * точка приходится на край контента, а под панелью навигации остаётся
-     * ровная подложка — её и было видно светлой полосой под панелью.
-     */
     <ImageBackground source={pageGradient} style={styles.root} resizeMode="stretch">
       <BlurTargetView ref={contentRef} style={styles.content}>
         <Slot />
       </BlurTargetView>
 
-      {/* Панель парит над контентом: списки прокручиваются под стеклом. */}
       {showTabBar ? (
         <View style={styles.tabBarLayer} pointerEvents="box-none">
           <AppTabBar blurTarget={contentRef} />
@@ -247,7 +190,6 @@ const styles = StyleSheet.create({
   },
   root: {
     flex: 1,
-    // Цвет-страховка до загрузки картинки; сама подложка — градиент выше.
     backgroundColor: design.page,
   },
   content: {

@@ -16,16 +16,12 @@ void SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   const status = useAuthStore((state) => state.status);
   const setSession = useAuthStore((state) => state.setSession);
-  // Шрифты грузим здесь, а не только в (app): иначе на холодном старте экран
-  // входа успевал отрисоваться системным шрифтом и «перепрыгивал» на Rubik.
   const fontsLoaded = useAppFonts();
 
   useEffect(() => {
     configureGoogleSignIn();
-    // Firebase сам сообщает о восстановлении сессии после перезапуска приложения.
+    // Subscribe to both listeners: reload() and getIdToken(true) only trigger onIdTokenChanged.
     const unsubscribeAuth = onAuthStateChanged(auth, setSession);
-    // Отдельная подписка нужна потому, что перечитывание пользователя
-    // (`reload`, `getIdToken(true)`) не вызывает onAuthStateChanged — только это событие.
     const unsubscribeToken = onIdTokenChanged(auth, setSession);
     return () => {
       unsubscribeAuth();
@@ -33,11 +29,10 @@ export default function RootLayout() {
     };
   }, [setSession]);
 
-  // Если Firebase не ответил за 8 секунд, экран загрузки не должен висеть вечно:
-  // пускаем с тем, что уже знает локальный auth (обычно это восстановленная сессия).
   useEffect(() => {
     if (status !== 'loading') return;
 
+    // Fallback timeout prevents an infinite splash if Firebase auth listener stalls.
     const timer = setTimeout(() => {
       setSession(auth.currentUser);
     }, 8000);
@@ -51,8 +46,6 @@ export default function RootLayout() {
     }
   }, [status, fontsLoaded]);
 
-  // Пока Firebase восстанавливает сессию и грузятся шрифты — держим splash,
-  // чтобы не мигал экран входа и не было скачка типографики.
   if (status === 'loading' || !fontsLoaded) {
     return null;
   }
@@ -60,22 +53,17 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <StatusBar style="auto" />
+        <StatusBar style="dark" />
         <Stack
           screenOptions={{
             headerShown: false,
-            // Между группами (вход ↔ приложение) — короткое затухание: сдвиг
-            // целого дерева экранов выглядел как «фриз» и мигание входа.
             animation: 'fade',
             animationDuration: 160,
           }}>
-          {/* Stack.Protected: маршруты недоступной группы просто не существуют,
-              поэтому «мигания» и ручных редиректов после входа/выхода не нужно. */}
           <Stack.Protected guard={status === 'authenticated'}>
             <Stack.Screen name="(app)" />
           </Stack.Protected>
 
-          {/* Вошёл по email, но письмо ещё не подтверждено — держим на этом экране. */}
           <Stack.Protected guard={status === 'unverified'}>
             <Stack.Screen name="verify-email" />
           </Stack.Protected>

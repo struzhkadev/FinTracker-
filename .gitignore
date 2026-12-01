@@ -38,20 +38,24 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
-# Firebase project config (не коммитим: у каждого разработчика свой проект)
+# Firebase project config
 google-services.json
 GoogleService-Info.plist
 .firebase/
 .firebaserc
 
-# ключи и секреты, которые нельзя коммитить никогда
+# Secrets
 secrets/
 
-# generated native folders (создаются командой npx expo prebuild)
-/ios
-/android
+# Generated native folders and signing keys
+/android/
+/ios/
+/credentials/
+*.jks
+*.keystore
+android/keystore.properties
 
-# Gradle / Android build state (машинно-зависимое, в репозиторий не попадает)
+# Gradle / Android build state
 .gradle/
 local.properties
 
@@ -60,7 +64,7 @@ local.properties
 *.iml
 .vscode/*.local.json
 
-# локальные служебные каталоги (не часть проекта)
+# Local tool caches
 .npm-cache/
 .npm-tmp/
 .home/
@@ -69,18 +73,9 @@ _tmp/
 .tmp/
 .expo-export-check/
 
-# для МСП и скиллов
+# MCP and skills
 .dsh/
 
-# Сгенерированная нативка и ключи подписи (пересоздаются prebuild'ом, ключи не коммитим)
-/android/
-/ios/
-/credentials/
-*.jks
-*.keystore
-android/keystore.properties
-
-
-# перенаправленные каталоги сборки нативных модулей (junction'ы)
+# Redirected native build directories (junctions)
 /native-build/
 

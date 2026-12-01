@@ -1,32 +1,23 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import type { MonthSummary } from '@/features/money/logic';
 import { useTranslation } from '@/i18n';
 import { formatMoney } from '@/lib/format';
-import { cardShadow, design } from '@/theme/design';
+import { design } from '@/theme/design';
+import { fonts } from '@/theme/fonts';
 
 type FreeMoneySheetProps = {
   visible: boolean;
   currency: string;
-  /** Живой остаток по всем записям. */
   balance: number;
-  /** Отложено в целях. */
   goalsSaved: number;
-  /** Спишут до конца месяца по графику подписок. */
   upcoming: number;
-  /** `balance − goalsSaved − upcoming`. */
   free: number;
   summary: MonthSummary;
   onClose: () => void;
 };
 
-/**
- * Расшифровка главной цифры на Главной.
- *
- * На карточке остаётся только «Свободно сейчас» и одна человеческая строка, а
- * вся арифметика живёт здесь: каждая строка с пояснением, из чего она взялась.
- * Так дашборд не превращается в таблицу, но любую цифру можно проверить.
- */
 export function FreeMoneySheet({
   visible,
   currency,
@@ -40,78 +31,64 @@ export function FreeMoneySheet({
   const { t, language } = useTranslation();
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.close')}
-          onPress={onClose}
+    <BottomSheet visible={visible} onClose={onClose} sheetStyle={styles.sheet}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        bounces={false}>
+        <Text style={styles.title}>{t('home.hero.label')}</Text>
+        <Text style={styles.total}>{formatMoney(free, currency, language)}</Text>
+
+        <Text style={styles.groupTitle}>{t('home.free.howTitle')}</Text>
+
+        <Row
+          label={t('home.free.balance')}
+          value={formatMoney(balance, currency, language)}
+        />
+        <Row
+          label={t('home.free.goalsMinus')}
+          value={formatMoney(goalsSaved > 0 ? -goalsSaved : 0, currency, language)}
+        />
+        <Row
+          label={t('home.free.upcomingMinus')}
+          value={formatMoney(upcoming > 0 ? -upcoming : 0, currency, language)}
         />
 
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+        <View style={styles.divider} />
 
-          <ScrollView
-            contentContainerStyle={styles.content}
-            showsVerticalScrollIndicator={false}
-            bounces={false}>
-            <Text style={styles.title}>{t('home.hero.label')}</Text>
-            <Text style={styles.total}>{formatMoney(free, currency, language)}</Text>
+        <Row
+          label={t('home.free.free')}
+          value={formatMoney(free, currency, language)}
+          strong
+        />
 
-            <Text style={styles.groupTitle}>{t('home.free.howTitle')}</Text>
+        <Text style={styles.groupTitle}>{t('home.free.monthTitle')}</Text>
 
-            <Row
-              label={t('home.free.balance')}
-              value={formatMoney(balance, currency, language)}
-            />
-            <Row
-              label={t('home.free.goalsMinus')}
-              value={`− ${formatMoney(goalsSaved, currency, language)}`}
-            />
-            <Row
-              label={t('home.free.upcomingMinus')}
-              value={`− ${formatMoney(upcoming, currency, language)}`}
-            />
+        <Row
+          label={t('home.free.income')}
+          value={`+${formatMoney(summary.income, currency, language)}`}
+        />
+        <Row
+          label={t('home.free.outcome')}
+          value={formatMoney(summary.outcome > 0 ? -summary.outcome : 0, currency, language)}
+        />
+        <Row
+          label={t('home.free.left')}
+          value={formatMoney(summary.left, currency, language)}
+          strong={summary.left < 0}
+        />
 
-            <View style={styles.divider} />
-
-            <Row
-              label={t('home.free.free')}
-              value={formatMoney(free, currency, language)}
-              strong
-            />
-
-            <Text style={styles.groupTitle}>{t('home.free.monthTitle')}</Text>
-
-            <Row
-              label={t('home.free.income')}
-              value={`+ ${formatMoney(summary.income, currency, language)}`}
-            />
-            <Row
-              label={t('home.free.outcome')}
-              value={`− ${formatMoney(summary.outcome, currency, language)}`}
-            />
-            <Row
-              label={t('home.free.left')}
-              value={formatMoney(summary.left, currency, language)}
-              strong={summary.left < 0}
-            />
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={onClose}
-              style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
-              <Text style={styles.closeLabel}>{t('common.gotIt')}</Text>
-            </Pressable>
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onClose}
+          style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
+          <Text style={styles.closeLabel}>{t('common.gotIt')}</Text>
+        </Pressable>
+      </ScrollView>
+    </BottomSheet>
   );
 }
 
-/** Строка расшифровки: название и значение. */
 function Row({
   label,
   value,
@@ -134,45 +111,32 @@ function Row({
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-  },
   sheet: {
     maxHeight: '88%',
-    backgroundColor: '#F5F8FE',
+    paddingHorizontal: 0,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
-    paddingTop: 8,
-    ...cardShadow,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: design.border,
   },
   content: {
     paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 28,
+    paddingTop: 6,
+    paddingBottom: 8,
     gap: 12,
   },
   title: {
     color: design.muted,
+    fontFamily: fonts.regular,
     fontSize: 14,
   },
   total: {
     color: design.ink,
+    fontFamily: fonts.bold,
     fontSize: 32,
-    fontWeight: '700',
   },
   groupTitle: {
     color: design.ink,
+    fontFamily: fonts.bold,
     fontSize: 16,
-    fontWeight: '700',
     marginTop: 8,
   },
   row: {
@@ -186,19 +150,20 @@ const styles = StyleSheet.create({
   },
   rowLabel: {
     color: design.ink,
+    fontFamily: fonts.regular,
     fontSize: 15,
   },
   rowLabelStrong: {
-    fontWeight: '700',
+    fontFamily: fonts.bold,
   },
   rowValue: {
     color: design.ink,
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
   },
   rowValueStrong: {
     fontSize: 17,
-    fontWeight: '700',
+    fontFamily: fonts.bold,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
@@ -217,7 +182,7 @@ const styles = StyleSheet.create({
   },
   closeLabel: {
     color: design.surface,
+    fontFamily: fonts.semibold,
     fontSize: 16,
-    fontWeight: '600',
   },
 });

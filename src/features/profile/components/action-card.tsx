@@ -1,33 +1,39 @@
-/**
- * Строка-карточка профиля: цветная плитка с иконкой, название, подпись и шеврон.
- *
- * Один компонент на четыре блока из макета («Настройки категорий», «Валюта»,
- * «Язык», «Выйти из аккаунта»): так у них одинаковые отступы, высота и радиус,
- * и экран не разъезжается при добавлении новой строки.
- */
 import { Feather } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { design } from '@/theme/design';
+import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 type ActionCardProps = {
   icon: ReactNode;
-  /** Фон плитки с иконкой: мягкий цвет своего раздела. */
   tileColor: string;
   title: string;
   subtitle: string;
+  disabled?: boolean;
   onPress: () => void;
 };
 
-export function ActionCard({ icon, tileColor, title, subtitle, onPress }: ActionCardProps) {
+export function ActionCard({
+  icon,
+  tileColor,
+  title,
+  subtitle,
+  disabled = false,
+  onPress,
+}: ActionCardProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${subtitle}`}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+      style={({ pressed }) => [
+        styles.card,
+        disabled && styles.disabled,
+        pressed && !disabled && styles.pressed,
+      ]}>
       <View style={[styles.tile, { backgroundColor: tileColor }]}>{icon}</View>
 
       <View style={styles.text}>
@@ -53,11 +59,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 20,
     backgroundColor: design.surface,
-    shadowColor: design.card,
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
+    ...cardShadow,
+  },
+  disabled: {
+    opacity: 0.6,
   },
   pressed: {
     opacity: 0.75,

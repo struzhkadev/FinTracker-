@@ -10,11 +10,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import Svg, { Circle } from 'react-native-svg';
 
 import { BackButton } from '@/components/back-button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { MessageDialog } from '@/components/message-dialog';
+import { StateScreen } from '@/components/state-screen';
 import { subscribeToExpenses } from '@/features/expenses/repository';
 import type { Expense } from '@/features/expenses/types';
 import { datesAfterResume } from '@/features/subscriptions/charges';
@@ -34,15 +34,10 @@ import { toUserMessage } from '@/lib/errors';
 import { formatDays, formatFullDate, formatMoney } from '@/lib/format';
 import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
-import { design } from '@/theme/design';
+import { reportSyncError } from '@/store/sync-error-store';
+import { design, softShadow } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
-import { palette, softShadow } from '@/theme/palette';
 
-/**
- * Плавное SVG-кольцо прогресса с линейным градиентом.
- * Трек — светло-голубой (#DCE9FB), дуга — от #4B72C8 до #1E3A8A.
- * value: 0..1, size: диаметр в dp, strokeWidth: толщина дуги.
- */
 function SmoothProgressRing({
   value,
   size = 92,
@@ -58,42 +53,27 @@ function SmoothProgressRing({
   const cy = size / 2;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-  // Clamp value [0, 1]; dashoffset 0 = full circle, circumference = empty
   const clamped = Math.min(1, Math.max(0, value));
   const strokeDashoffset = circumference * (1 - clamped);
 
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg
-        width={size}
-        height={size}
-        style={{ position: 'absolute' }}
-      >
-        <Defs>
-          {/* Градиент дуги прогресса: светло-синий → тёмно-синий */}
-          <LinearGradient id="arcGrad" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#6E9CE8" />
-            <Stop offset="100%" stopColor="#1E3A8A" />
-          </LinearGradient>
-        </Defs>
-
-        {/* Трек (полный круг) */}
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
         <Circle
           cx={cx}
           cy={cy}
           r={radius}
-          stroke="#DCE9FB"
+          stroke={design.ringTrack}
           strokeWidth={strokeWidth}
-          fill="#EBF2FD"
+          fill={design.ringFill}
           strokeLinecap="round"
         />
 
-        {/* Дуга прогресса, стартует сверху (rotate -90) */}
         <Circle
           cx={cx}
           cy={cy}
           r={radius}
-          stroke="url(#arcGrad)"
+          stroke={design.card}
           strokeWidth={strokeWidth}
           fill="transparent"
           strokeDasharray={`${circumference} ${circumference}`}
@@ -104,7 +84,6 @@ function SmoothProgressRing({
         />
       </Svg>
 
-      {/* Содержимое по центру (процент) */}
       {children}
     </View>
   );
@@ -113,25 +92,24 @@ function SmoothProgressRing({
 const STATUS_LABELS: Record<SubscriptionStatus, TranslationKey> = {
   active: 'subscriptions.status.active',
   soon: 'subscriptions.status.soon',
+  paused: 'subscriptions.paused',
   cancelled: 'subscriptions.status.cancelled',
   expired: 'subscriptions.status.expired',
 };
 
-/** Цвет статуса: активна — зелёная, скоро списание — жёлтая, истекла — красная. */
 const STATUS_COLORS: Record<SubscriptionStatus, string> = {
-  active: palette.success,
-  soon: '#E0A32E',
-  expired: palette.danger,
-  cancelled: palette.textMuted,
+  active: design.green,
+  soon: design.warning,
+  paused: design.stripeIdle,
+  expired: design.red,
+  cancelled: design.stripeIdle,
 };
 
-/** За сколько дней напоминать о списании. */
 const REMINDER_OPTIONS: readonly { value: ReminderDays; labelKey: TranslationKey }[] = [
   { value: 1, labelKey: 'subscriptions.reminder.1' },
   { value: 3, labelKey: 'subscriptions.reminder.3' },
 ];
 
-/** Сегментированный переключатель «заметка / напоминание». */
 function Segmented<T extends string | number>({
   value,
   options,
@@ -165,15 +143,6 @@ function Segmented<T extends string | number>({
   );
 }
 
-/**
- * Экран профиля конкретной подписки по макету:
- * - Кнопка возврата «Назад»
- * - Карточка подписки с логотипом сервиса, названием и статусом «Подписка активна»
- * - Счётчик дней «Осталось до конца подписки» и круговой индикатор (ProgressRing)
- * - Раздел «История платежей» с кнопкой «Все >» и списком прошлых оплат
- * - Карточка параметров: «Стоимость», «Следующее списание», «Способ оплаты»
- * - Кнопка «Управлять подпиской»
- */
 export default function SubscriptionProfileScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -183,14 +152,13 @@ export default function SubscriptionProfileScreen() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [payments, setPayments] = useState<Expense[]>([]);
   const [currency, setCurrency] = useState('BYN');
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [loadedUid, setLoadedUid] = useState<string | null>(null);
   const [showAllPayments, setShowAllPayments] = useState(false);
   const [pendingAction, setPendingAction] = useState<'cancel' | 'delete' | null>(null);
-  const [error, setError] = useState<{ title: string; message: string } | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    if (!uid) return;
+    if (!uid || !id) return;
 
     const unsubProfile = subscribeToUserProfile(uid, (snapshot) => {
       setCurrency(snapshot.profile?.currency ?? 'BYN');
@@ -200,12 +168,10 @@ export default function SubscriptionProfileScreen() {
       uid,
       (items) => {
         setSubscriptions(items);
-        // Дни до списания считаем от текущего момента, а не от открытия экрана:
-        // иначе после полуночи «осталось 7 дней» не обновится.
         setNow(new Date());
-        setIsLoaded(true);
+        setLoadedUid(uid);
       },
-      () => setIsLoaded(true),
+      () => setLoadedUid(uid),
     );
 
     const unsubExpenses = subscribeToExpenses(uid, setPayments);
@@ -215,7 +181,9 @@ export default function SubscriptionProfileScreen() {
       unsubSubscriptions();
       unsubExpenses();
     };
-  }, [uid]);
+  }, [uid, id]);
+
+  const isLoaded = !uid || !id || loadedUid === uid;
 
   const subscription = useMemo(
     () => subscriptions.find((item) => item.id === id) ?? null,
@@ -230,9 +198,8 @@ export default function SubscriptionProfileScreen() {
   }, [payments, id]);
 
   function reportFailure(cause: unknown, action: string) {
-    // Пользователю — понятный текст, а не сырое сообщение Firebase.
     const title = t('subscriptions.failed', { action });
-    setError({ title, message: toUserMessage(cause, title) });
+    reportSyncError(toUserMessage(cause, title), title);
   }
 
   async function patch(changes: SubscriptionPatch, action: string) {
@@ -244,6 +211,15 @@ export default function SubscriptionProfileScreen() {
     }
   }
 
+  if (!id) {
+    return (
+      <StateScreen
+        message={t('subscriptions.loadError')}
+        onBack={() => goBackOrHome(router)}
+      />
+    );
+  }
+
   if (!isLoaded) {
     return (
       <SafeAreaView style={styles.flex} edges={['top']}>
@@ -251,7 +227,7 @@ export default function SubscriptionProfileScreen() {
           <BackButton onPress={() => goBackOrHome(router)} label={t('common.backA11y')} />
         </View>
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={palette.navy} />
+          <ActivityIndicator size="large" color={design.card} />
         </View>
       </SafeAreaView>
     );
@@ -259,15 +235,10 @@ export default function SubscriptionProfileScreen() {
 
   if (!subscription) {
     return (
-      <SafeAreaView style={styles.flex} edges={['top']}>
-        <View style={styles.header}>
-          <BackButton onPress={() => goBackOrHome(router)} label={t('common.backA11y')} />
-        </View>
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyTitle}>{t('subscriptions.emptyTitle')}</Text>
-          <Text style={styles.emptyText}>{t('subscriptions.loadError')}</Text>
-        </View>
-      </SafeAreaView>
+      <StateScreen
+        message={t('subscriptions.loadError')}
+        onBack={() => goBackOrHome(router)}
+      />
     );
   }
 
@@ -279,14 +250,12 @@ export default function SubscriptionProfileScreen() {
   const priceLabel =
     subscription.period === 'month' ? t('subscriptions.perMonth') : t('subscriptions.perYear');
 
-  // По умолчанию в макете отображаются первые 3 платежа, кнопка «Все >» раскрывает полный список
   const visiblePayments = showAllPayments
     ? subscriptionPayments
     : subscriptionPayments.slice(0, 3);
 
   return (
     <SafeAreaView style={styles.flex} edges={['top']}>
-      {/* Кнопка возврата в левом верхнем углу */}
       <View style={styles.header}>
         <BackButton onPress={() => goBackOrHome(router)} label={t('common.backA11y')} />
       </View>
@@ -294,9 +263,7 @@ export default function SubscriptionProfileScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}>
-        {/* Главная белая карточка подписки */}
         <View style={styles.mainCard}>
-          {/* Верхний блок: логотип сервиса, название, статус активности */}
           <View style={styles.serviceHeader}>
             <ServiceBadge subscription={subscription} size={54} />
             <View style={styles.serviceInfo}>
@@ -306,13 +273,13 @@ export default function SubscriptionProfileScreen() {
               <View style={styles.statusRow}>
                 <StatusDot
                   size={9}
-                  color={subscription.isPaused ? palette.textMuted : STATUS_COLORS[status]}
+                  color={subscription.isPaused ? design.stripeIdle : STATUS_COLORS[status]}
                 />
                 <Text
                   style={[
                     styles.statusText,
                     {
-                      color: subscription.isPaused ? palette.textMuted : STATUS_COLORS[status],
+                      color: subscription.isPaused ? design.stripeIdle : STATUS_COLORS[status],
                     },
                   ]}>
                   {subscription.isPaused ? t('subscriptions.paused') : t(STATUS_LABELS[status])}
@@ -321,7 +288,6 @@ export default function SubscriptionProfileScreen() {
             </View>
           </View>
 
-          {/* Блок срока действия: Осталось до конца подписки + Прогресс-кольцо */}
           <View style={styles.deadlineRow}>
             <View style={styles.deadlineContainer}>
               <Text style={styles.deadlineCaption}>
@@ -344,7 +310,6 @@ export default function SubscriptionProfileScreen() {
             </View>
           </View>
 
-          {/* Раздел: История платежей */}
           <View style={styles.historySection}>
             <View style={styles.historyHeader}>
               <Text style={styles.sectionHeading}>{t('subscriptions.history')}</Text>
@@ -367,7 +332,7 @@ export default function SubscriptionProfileScreen() {
                     {index > 0 ? <View style={styles.innerDivider} /> : null}
                     <View style={styles.paymentRow}>
                       <View style={styles.calendarIconContainer}>
-                        <Feather name="calendar" size={18} color="#475569" />
+                        <Feather name="calendar" size={18} color={design.textMuted} />
                       </View>
                       <Text style={styles.paymentDate} numberOfLines={1}>
                         {formatFullDate(payment.spentAt, language)}
@@ -388,17 +353,15 @@ export default function SubscriptionProfileScreen() {
             </View>
           </View>
 
-          {/* Раздел: Информация и реквизиты */}
           <View style={styles.detailsCard}>
-            {/* Стоимость */}
             <View style={styles.detailRow}>
               <View style={styles.detailLeft}>
                 <View style={styles.detailIconBox}>
-                  <Feather name="dollar-sign" size={17} color={palette.ink} />
+                  <Feather name="dollar-sign" size={17} color={design.ink} />
                 </View>
                 <Text style={styles.detailLabel}>{t('subscriptions.cost')}</Text>
               </View>
-              <Text style={styles.detailValue}>
+              <Text>
                 <Text style={styles.detailValueBold}>
                   {formatMoney(subscription.price, currency, language)}
                 </Text>
@@ -406,14 +369,13 @@ export default function SubscriptionProfileScreen() {
               </Text>
             </View>
 
-            {/* Следующее списание: у отменённой и приостановленной его нет */}
             {!subscription.isCancelled && !subscription.isPaused ? (
               <>
                 <View style={styles.innerDivider} />
                 <View style={styles.detailRow}>
                   <View style={styles.detailLeft}>
                     <View style={styles.detailIconBox}>
-                      <Feather name="calendar" size={17} color="#475569" />
+                      <Feather name="calendar" size={17} color={design.textMuted} />
                     </View>
                     <Text style={styles.detailLabel}>{t('subscriptions.nextPayment')}</Text>
                   </View>
@@ -424,7 +386,6 @@ export default function SubscriptionProfileScreen() {
               </>
             ) : null}
 
-            {/* Способ оплаты убран: приложение его не знает и не хранит. */}
           </View>
 
           <Text style={styles.sectionTitle}>{t('subscriptions.reminder')}</Text>
@@ -450,8 +411,6 @@ export default function SubscriptionProfileScreen() {
             </Text>
           </Pressable>
 
-          {/* Пауза: только у действующей подписки, чей сервис её поддерживает.
-              У отменённой ни кнопки, ни подсказки — там остаётся одно «Удалить». */}
           {!subscription.isCancelled ? (
             subscription.canPause ? (
               <Pressable
@@ -462,8 +421,6 @@ export default function SubscriptionProfileScreen() {
                     return;
                   }
                   const dates = datesAfterResume(subscription, new Date());
-                  // Если срок триала уже прошёл, пауза его не продлевает: подписка
-                  // становится платной, иначе она навсегда нулевая в сводке.
                   const trialEnded =
                     subscription.isTrial && subscription.endsAt.getTime() <= Date.now();
                   void patch(
@@ -473,7 +430,7 @@ export default function SubscriptionProfileScreen() {
                 }}
                 style={({ pressed }) => [styles.pauseButton, pressed && styles.manageButtonPressed]}>
                 <Text style={styles.pauseButtonText}>
-                  {subscription.isPaused ? t('subscriptions.resume') : t('subscriptions.paused')}
+                  {subscription.isPaused ? t('subscriptions.resume') : t('subscriptions.pauseAction')}
                 </Text>
               </Pressable>
             ) : (
@@ -483,7 +440,6 @@ export default function SubscriptionProfileScreen() {
         </View>
       </ScrollView>
 
-      {/* Подтверждение отмены или удаления */}
       <ConfirmDialog
         visible={pendingAction !== null}
         title={
@@ -511,11 +467,10 @@ export default function SubscriptionProfileScreen() {
           setPendingAction(null);
           if (action === 'delete') {
             if (!uid) return;
-            void deleteSubscription(uid, subscription.id)
-              .then(() => goBackOrHome(router))
-              .catch((cause: unknown) =>
-                reportFailure(cause, t('subscriptions.action.delete')),
-              );
+            void deleteSubscription(uid, subscription.id).catch((cause: unknown) =>
+              reportFailure(cause, t('subscriptions.action.delete')),
+            );
+            goBackOrHome(router);
           } else if (action === 'cancel') {
             void patch(
               { isCancelled: true, isPaused: false },
@@ -524,13 +479,6 @@ export default function SubscriptionProfileScreen() {
           }
         }}
         onCancel={() => setPendingAction(null)}
-      />
-
-      <MessageDialog
-        visible={error !== null}
-        title={error?.title ?? ''}
-        message={error?.message ?? ''}
-        onClose={() => setError(null)}
       />
     </SafeAreaView>
   );
@@ -550,7 +498,7 @@ const styles = StyleSheet.create({
     paddingBottom: 108,
   },
   mainCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: design.surface,
     borderRadius: 24,
     padding: 20,
     ...softShadow,
@@ -565,7 +513,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   serviceName: {
-    color: '#0B0D12',
+    color: design.ink,
     fontFamily: fonts.bold,
     fontSize: 20,
     letterSpacing: -0.3,
@@ -576,12 +524,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   statusText: {
-    color: '#16A34A',
+    color: design.green,
     fontFamily: fonts.semibold,
     fontSize: 13,
-  },
-  statusTextMuted: {
-    color: palette.textMuted,
   },
   deadlineRow: {
     flexDirection: 'row',
@@ -595,19 +540,19 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   deadlineCaption: {
-    color: '#1E293B',
+    color: design.ink,
     fontFamily: fonts.semibold,
     fontSize: 13,
   },
   daysValue: {
-    color: '#0B0D12',
+    color: design.ink,
     fontFamily: fonts.bold,
     fontSize: 32,
     lineHeight: 38,
     letterSpacing: -0.5,
   },
   deadlineDate: {
-    color: '#64748B',
+    color: design.textMuted,
     fontFamily: fonts.regular,
     fontSize: 13,
     marginTop: 2,
@@ -618,7 +563,7 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   ringPercent: {
-    color: '#0B0D12',
+    color: design.ink,
     fontFamily: fonts.bold,
     fontSize: 15,
     letterSpacing: -0.3,
@@ -633,7 +578,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   sectionHeading: {
-    color: '#0B0D12',
+    color: design.ink,
     fontFamily: fonts.bold,
     fontSize: 16,
     letterSpacing: -0.2,
@@ -643,12 +588,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   allButtonText: {
-    color: '#2563EB',
+    color: design.accent,
     fontFamily: fonts.semibold,
     fontSize: 14,
   },
   paymentsListCard: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: design.tile,
     borderRadius: 16,
     paddingVertical: 4,
     paddingHorizontal: 14,
@@ -667,12 +612,12 @@ const styles = StyleSheet.create({
   },
   paymentDate: {
     flex: 1,
-    color: '#1E293B',
+    color: design.ink,
     fontFamily: fonts.semibold,
     fontSize: 13,
   },
   paymentAmount: {
-    color: '#1E293B',
+    color: design.ink,
     fontFamily: fonts.bold,
     fontSize: 13,
   },
@@ -681,12 +626,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyPaymentsText: {
-    color: '#64748B',
+    color: design.textMuted,
     fontFamily: fonts.regular,
     fontSize: 13,
   },
   detailsCard: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: design.tile,
     borderRadius: 16,
     paddingVertical: 4,
     paddingHorizontal: 14,
@@ -710,33 +655,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   detailLabel: {
-    color: '#1E293B',
+    color: design.ink,
     fontFamily: fonts.semibold,
     fontSize: 14,
   },
-  detailValue: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
   detailValueBold: {
-    color: '#0B0D12',
+    color: design.ink,
     fontFamily: fonts.bold,
     fontSize: 13,
   },
   detailValueMuted: {
-    color: '#475569',
+    color: design.textMuted,
     fontFamily: fonts.regular,
     fontSize: 13,
   },
   innerDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: design.borderSubtle,
   },
   manageButton: {
     marginTop: 18,
     paddingVertical: 14,
     borderRadius: 14,
-    // Отмена подписки — красная: это разрушительное действие.
     backgroundColor: design.red,
     alignItems: 'center',
     justifyContent: 'center',
@@ -768,17 +708,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 12,
     textAlign: 'center',
-  },
-  deleteLink: {
-    marginTop: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-  },
-  deleteLinkText: {
-    color: design.red,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
   },
   sectionTitle: {
     marginTop: 18,
@@ -818,24 +747,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  emptyContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 8,
-  },
-  emptyTitle: {
-    color: '#0B0D12',
-    fontFamily: fonts.bold,
-    fontSize: 18,
-  },
-  emptyText: {
-    color: '#64748B',
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    textAlign: 'center',
   },
   pressed: {
     opacity: 0.6,

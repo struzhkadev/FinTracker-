@@ -1,12 +1,3 @@
-/**
- * Шрифты приложения.
- *
- * Rubik подключается через `expo-font` из пакета `@expo-google-fonts/rubik`:
- * файлы шрифта лежат в JS-бандле, поэтому нативная пересборка не нужна.
- *
- * Начертания названы по назначению, а не по весу: экранам проще просить
- * `fonts.bold`, чем помнить имя семейства из пакета.
- */
 import {
   Rubik_400Regular,
   Rubik_500Medium,
@@ -22,19 +13,14 @@ export const fonts = {
   bold: 'Rubik_700Bold',
 } as const;
 
-/**
- * Загружает начертания Rubik.
- *
- * Шрифт иконок Feather грузится отдельно, самим `@expo/vector-icons`: добавлять
- * его сюда через `useFonts` нельзя — на этом билде приложение падает.
- */
+// Do not load Feather via useFonts; @expo/vector-icons loads it internally and double-loading crashes this build.
 export function useAppFonts(): boolean {
-  const [loaded] = useFonts({
+  const [loaded, error] = useFonts({
     Rubik_400Regular,
     Rubik_500Medium,
     Rubik_600SemiBold,
     Rubik_700Bold,
   });
 
-  return loaded;
+  return loaded || Boolean(error);
 }

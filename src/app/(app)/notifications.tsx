@@ -21,15 +21,6 @@ import { useAuthStore } from '@/store/auth-store';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-/**
- * Экран «Уведомления» по макету: список того, о чём приложение напомнит.
- *
- * Истории отправленных уведомлений в приложении нет — напоминания планируются
- * на устройстве и живут в системе. Поэтому список собирается тем же модулем,
- * что и расписание (`planNotifications`): человек видит ровно то, что ему
- * пришлют, и ничего выдуманного. Порядок — как в расписании: сначала самое
- * важное.
- */
 export default function NotificationsScreen() {
   const router = useRouter();
   const { t, language } = useTranslation();
@@ -63,7 +54,6 @@ export default function NotificationsScreen() {
     };
   }, [uid]);
 
-  // «Сейчас» фиксируем на момент открытия: план считается от текущей даты.
   const [now] = useState(() => new Date());
 
   const planned = useMemo(
@@ -114,7 +104,7 @@ export default function NotificationsScreen() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push('/subscriptions')}
+            onPress={() => router.replace('/subscriptions')}
             style={({ pressed }) => [styles.empty, pressed && styles.pressed]}>
             <Text style={styles.emptyTitle}>{t('notifications.emptyTitle')}</Text>
             <Text style={styles.emptyText}>{t('notifications.emptyText')}</Text>

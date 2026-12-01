@@ -1,7 +1,6 @@
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   ImageBackground,
   KeyboardAvoidingView,
   Platform,
@@ -13,12 +12,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import pageGradient from '../../../assets/ui/page-gradient.png';
+import pageGradient from '@/assets/ui/page-gradient.png';
 import { BackButton } from '@/components/back-button';
+import { Button } from '@/components/button';
 import { TextField } from '@/components/text-field';
 import { signUpWithEmail } from '@/features/auth/email-password';
 import { toAuthErrorMessage } from '@/features/auth/errors';
-import { goBackOrHome } from '@/lib/navigation';
 import { useTranslation } from '@/i18n';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
@@ -27,6 +26,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 6;
 
 export default function SignUpScreen() {
+  const router = useRouter();
   const { t, language } = useTranslation();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -34,6 +34,14 @@ export default function SignUpScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function handleBack() {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace('/sign-in');
+  }
 
   function validate(): string | null {
     if (!email.trim()) return t('signUp.error.emailEmpty');
@@ -58,8 +66,6 @@ export default function SignUpScreen() {
     setError(null);
     try {
       await signUpWithEmail({ name, email, password });
-      // Дальше роутинг переключит корневой layout: сессия есть, но почта
-      // не подтверждена — пользователь попадёт на экран verify-email.
     } catch (cause) {
       setError(toAuthErrorMessage(cause, language));
     } finally {
@@ -78,7 +84,7 @@ export default function SignUpScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
-            <BackButton onPress={() => goBackOrHome(router)} label={t('common.back')} />
+            <BackButton onPress={handleBack} label={t('common.backA11y')} />
             <Text style={styles.title}>{t('signUp.title')}</Text>
           </View>
           <Text style={styles.subtitle}>{t('signUp.subtitle')}</Text>
@@ -87,7 +93,10 @@ export default function SignUpScreen() {
             <TextField
               label={t('signUp.nameLabel')}
               value={name}
-              onChangeText={setName}
+              onChangeText={(text) => {
+                setName(text);
+                if (error) setError(null);
+              }}
               placeholder={t('signUp.namePlaceholder')}
               autoCapitalize="words"
               autoComplete="name"
@@ -98,7 +107,10 @@ export default function SignUpScreen() {
             <TextField
               label={t('signUp.emailLabel')}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(text) => {
+                setEmail(text);
+                if (error) setError(null);
+              }}
               placeholder="you@example.com"
               keyboardType="email-address"
               autoCapitalize="none"
@@ -111,7 +123,10 @@ export default function SignUpScreen() {
             <TextField
               label={t('signUp.passwordLabel')}
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(text) => {
+                setPassword(text);
+                if (error) setError(null);
+              }}
               placeholder={t('signUp.passwordPlaceholder', { count: MIN_PASSWORD_LENGTH })}
               secureTextEntry
               autoCapitalize="none"
@@ -123,7 +138,10 @@ export default function SignUpScreen() {
             <TextField
               label={t('signUp.confirmLabel')}
               value={confirmPassword}
-              onChangeText={setConfirmPassword}
+              onChangeText={(text) => {
+                setConfirmPassword(text);
+                if (error) setError(null);
+              }}
               placeholder={t('signUp.confirmPlaceholder')}
               secureTextEntry
               autoCapitalize="none"
@@ -140,30 +158,17 @@ export default function SignUpScreen() {
               </Text>
             ) : null}
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: isSubmitting }}
-              disabled={isSubmitting}
+            <Button
+              label={t('signUp.submit')}
               onPress={handleSubmit}
-              style={({ pressed }) => [
-                styles.primary,
-                isSubmitting && styles.disabled,
-                pressed && styles.pressed,
-              ]}>
-              {isSubmitting ? (
-                <ActivityIndicator color={design.surface} />
-              ) : (
-                <Text style={styles.primaryLabel}>{t('signUp.submit')}</Text>
-              )}
-            </Pressable>
+              loading={isSubmitting}
+              disabled={isSubmitting}
+            />
           </View>
 
           <View style={styles.footer}>
             <Text style={styles.footerText}>{t('signUp.hasAccount')}</Text>
-            <Pressable
-              accessibilityRole="button"
-              disabled={isSubmitting}
-              onPress={() => goBackOrHome(router)}>
+            <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={handleBack}>
               <Text style={styles.link}>{t('signUp.signIn')}</Text>
             </Pressable>
           </View>
@@ -215,24 +220,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
-  },
-  primary: {
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 14,
-    backgroundColor: design.card,
-  },
-  primaryLabel: {
-    color: design.surface,
-    fontFamily: fonts.semibold,
-    fontSize: 15,
-  },
-  disabled: {
-    opacity: 0.45,
-  },
-  pressed: {
-    opacity: 0.85,
   },
   footer: {
     flexDirection: 'row',

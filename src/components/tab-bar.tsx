@@ -8,18 +8,12 @@ import { TabIcon, type TabIconName } from '@/components/tab-icons';
 import { useTranslation, type TranslationKey } from '@/i18n';
 import { design } from '@/theme/design';
 
-/** Высота панели и диаметр стеклянного круга под активной вкладкой. */
 const TRAY = 64;
 const CIRCLE = 76;
-/** Отступы плавающей панели от краёв экрана. */
 const MARGIN_H = 16;
 const MARGIN_BOTTOM = 8;
 
 type AppTabBarProps = {
-  /**
-   * Представление контента под панелью: на Android `BlurView` размывает только
-   * явно указанный таргет, иначе за стеклом остаётся прозрачная плёнка.
-   */
   blurTarget?: React.RefObject<View | null>;
 };
 
@@ -27,8 +21,7 @@ type TabDefinition = {
   key: string;
   labelKey: TranslationKey;
   icon: TabIconName;
-  href: '/' | '/balance' | '/analytics' | '/subscriptions' | '/profile' | null;
-  /** Второстепенные экраны, принадлежащие вкладке. */
+  href: '/' | '/balance' | '/analytics' | '/subscriptions' | '/profile';
   owns?: readonly string[];
 };
 
@@ -46,15 +39,13 @@ const TABS: readonly TabDefinition[] = [
     labelKey: 'tabs.home',
     icon: 'home',
     href: '/',
-    // Цели открываются с Главной (плитка «Цели»), там панель и должна оставаться.
-    owns: ['/notifications', '/calculator', '/goals'],
+    owns: ['/notifications', '/goals'],
   },
   {
     key: 'subscriptions',
     labelKey: 'tabs.subscriptions',
     icon: 'subscriptions',
     href: '/subscriptions',
-    // Детали подписки — логическое продолжение списка: панель остаётся на этой вкладке.
     owns: ['/subscription-profile'],
   },
   {
@@ -68,15 +59,6 @@ const TABS: readonly TabDefinition[] = [
 
 const DEFAULT_ACTIVE = 2;
 
-/**
- * Плавающая стеклянная навигация.
- *
- * Панель не приклеена к низу экрана: у неё скруглённые углы и отступы, поэтому
- * вокруг видно градиент страницы. Фон — «жидкое стекло»: `BlurView` размывает
- * то, что под ним, а полупрозрачная белая плёнка делает его светлее. Иконки
- * тёмно-синие; активную обводит такой же стеклянный круг, который больше панели
- * и плавно переезжает при переключении вкладок.
- */
 export function AppTabBar({ blurTarget }: AppTabBarProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -104,8 +86,6 @@ export function AppTabBar({ blurTarget }: AppTabBarProps) {
 
   const [centers, setCenters] = useState<number[]>([]);
 
-  // Центр каждого слота меряем по факту: тогда круг садится ровно на иконку
-  // независимо от отступов и толщины рамки панели.
   const positions =
     centers.length === TABS.length && centers.every((value) => typeof value === 'number')
       ? centers.map((center) => center - CIRCLE / 2)
@@ -119,8 +99,8 @@ export function AppTabBar({ blurTarget }: AppTabBarProps) {
       })
     : 0;
 
-  function openTab(tab: TabDefinition) {
-    if (!tab.href) return;
+  function openTab(tab: TabDefinition, index: number) {
+    if (index === activeIndex && pathname === tab.href) return;
     router.replace(tab.href);
   }
 
@@ -130,12 +110,12 @@ export function AppTabBar({ blurTarget }: AppTabBarProps) {
       pointerEvents="box-none">
       <View style={styles.bar}>
         <View style={styles.tray}>
+          {/* Android BlurView requires an explicit blurTarget and blurMethod="dimezisBlurView". */}
           <BlurView
             style={StyleSheet.absoluteFill}
             intensity={100}
             tint="light"
             blurTarget={blurTarget}
-            // На Android нужен явный метод размытия, иначе остаётся плоская плёнка.
             blurMethod="dimezisBlurView"
           />
           <View style={styles.tint} />
@@ -159,16 +139,14 @@ export function AppTabBar({ blurTarget }: AppTabBarProps) {
         <View style={styles.row}>
           {TABS.map((tab, index) => {
             const isActive = index === activeIndex;
-            const isDisabled = tab.href === null;
 
             return (
               <Pressable
                 key={tab.key}
                 accessibilityRole="tab"
                 accessibilityLabel={t(tab.labelKey)}
-                accessibilityState={{ selected: isActive, disabled: isDisabled }}
-                disabled={isDisabled}
-                onPress={() => openTab(tab)}
+                accessibilityState={{ selected: isActive }}
+                onPress={() => openTab(tab, index)}
                 onLayout={(event) => {
                   const { x, width } = event.nativeEvent.layout;
                   setCenters((previous) => {
@@ -181,7 +159,7 @@ export function AppTabBar({ blurTarget }: AppTabBarProps) {
                 <TabIcon
                   name={tab.icon}
                   size={isActive ? 27 : 24}
-                  color={isActive ? design.card : '#7E93C4'}
+                  color={isActive ? design.card : design.navyMuted}
                 />
               </Pressable>
             );
@@ -208,15 +186,12 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.75)',
   },
-  /** Полупрозрачная белая плёнка поверх размытия. */
   tint: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    // Тройная прозрачность относительно прежнего 0.10: стекло почти не
-    // забеливает контент, читаемость держит размытие.
     backgroundColor: 'rgba(255,255,255,0.033)',
   },
   circle: {

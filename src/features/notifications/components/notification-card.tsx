@@ -1,10 +1,3 @@
-/**
- * Карточка уведомления с экрана «Уведомления».
- *
- * Цвет и иконка зависят от раздела, куда ведёт напоминание: напоминания о
- * подписках и аналитике — голубые, о балансе — красные (там речь о перерасходе),
- * о целях — зелёные. Так список читается по цвету, не вчитываясь в текст.
- */
 import { Feather } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -18,8 +11,6 @@ type Tone = {
 };
 
 const TONES: Record<NotificationTarget, Tone> = {
-  // Всё, что про списания и расходы — красное (как плитка «Расход»), остальное
-  // нейтральное тёмно-синее, чтобы не спорить с акцентными карточками.
   '/subscriptions': { background: design.red, icon: 'bell' },
   '/analytics': { background: design.red, icon: 'bar-chart-2' },
   '/balance': { background: design.red, icon: 'minus-circle' },

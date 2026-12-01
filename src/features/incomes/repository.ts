@@ -1,11 +1,3 @@
-/**
- * Чтение и запись доходов в Firestore.
- *
- * Путь: `users/{uid}/incomes/{incomeId}`.
- *
- * Устроено зеркально расходам (src/features/expenses/repository.ts): экран
- * получает готовый `Income[]`, а логика отчётов остаётся чистой.
- */
 import {
   Timestamp,
   collection,
@@ -19,15 +11,14 @@ import {
   type DocumentData,
 } from '@react-native-firebase/firestore';
 
+import { INCOMES_COLLECTION, USERS_COLLECTION } from '@/features/finance/constants';
+import { translateNow } from '@/i18n';
+import { toDate } from '@/lib/date';
 import { reportLoadFailure } from '@/lib/errors';
 import { db } from '@/lib/firebase';
-import { translateNow } from '@/i18n';
 
 import type { Income, NewIncome } from './types';
 
-const COLLECTION = 'incomes';
-
-/** Форма документа в Firestore. Даты там лежат как Timestamp, а не как Date. */
 type IncomeDocument = {
   amount?: number;
   categoryKey?: string;
@@ -39,14 +30,7 @@ type IncomeDocument = {
 };
 
 function incomesCollection(uid: string) {
-  return collection(db, 'users', uid, COLLECTION);
-}
-
-/** Timestamp → Date. Молча подставляем запасную дату, если поле битое. */
-function toDate(value: unknown, fallback: Date): Date {
-  if (value instanceof Timestamp) return value.toDate();
-  if (value instanceof Date) return value;
-  return fallback;
+  return collection(db, USERS_COLLECTION, uid, INCOMES_COLLECTION);
 }
 
 function toIncome(id: string, data: DocumentData, pending = false): Income {
@@ -55,7 +39,7 @@ function toIncome(id: string, data: DocumentData, pending = false): Income {
 
   return {
     id,
-    amount: typeof raw.amount === 'number' ? raw.amount : 0,
+    amount: typeof raw.amount === 'number' && Number.isFinite(raw.amount) ? raw.amount : 0,
     categoryKey: raw.categoryKey ?? 'other',
     categoryName: raw.categoryName ?? translateNow('fallback.incomeCategory'),
     categoryIcon: raw.categoryIcon ?? '➕',
@@ -66,7 +50,6 @@ function toIncome(id: string, data: DocumentData, pending = false): Income {
   };
 }
 
-/** Подписка на список доходов: свежие поступления сверху. */
 export function subscribeToIncomes(
   uid: string,
   onData: (items: Income[]) => void,
@@ -100,24 +83,16 @@ export async function createIncome(uid: string, input: NewIncome): Promise<void>
 }
 
 export async function deleteIncome(uid: string, id: string): Promise<void> {
-  await deleteDoc(doc(db, 'users', uid, COLLECTION, id));
+  await deleteDoc(doc(db, USERS_COLLECTION, uid, INCOMES_COLLECTION, id));
 }
 
-/** Чтение одного дохода: нужно экрану правки, который открывается по id. */
 export async function getIncome(uid: string, id: string): Promise<Income | null> {
-  const snapshot = await getDoc(doc(db, 'users', uid, COLLECTION, id));
+  const snapshot = await getDoc(doc(db, USERS_COLLECTION, uid, INCOMES_COLLECTION, id));
   return snapshot.exists() ? toIncome(id, snapshot.data() ?? {}) : null;
 }
 
-/**
- * Правка дохода.
- *
- * `createdAt` не трогаем: он про то, когда запись завели, а не когда получили
- * деньги. Ограничения те же, что при создании: положительная сумма и непустое
- * название источника.
- */
 export async function updateIncome(uid: string, id: string, input: NewIncome): Promise<void> {
-  await updateDoc(doc(db, 'users', uid, COLLECTION, id), {
+  await updateDoc(doc(db, USERS_COLLECTION, uid, INCOMES_COLLECTION, id), {
     amount: input.amount,
     categoryKey: input.categoryKey,
     categoryName: input.categoryName.trim(),

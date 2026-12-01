@@ -1,10 +1,3 @@
-/**
- * Графики и плитки аналитики.
- *
- * Всё рисуется библиотекой `react-native-gifted-charts` поверх
- * `react-native-svg` — не вручную. Внешний вид карточек общий: те же белые
- * поверхности, что на «Балансе».
- */
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -15,7 +8,6 @@ import { fonts } from '@/theme/fonts';
 
 import { RoundedDonut } from './rounded-donut';
 
-/** Палитра категорий: тёмно-синий первым, дальше контрастные цвета. */
 export const CHART_COLORS = ['#2E4C8C', '#EA4E40', '#34B86B', '#F5A623', '#8E64D8', '#3AA6C9'];
 
 type ChartCardProps = {
@@ -45,12 +37,6 @@ export type DonutSlice = {
   color: string;
 };
 
-/**
- * Кольцевая диаграмма по категориям.
- *
- * Кольцо тонкое, с лёгкой обводкой — как в макете. Нажатие на сектор (и на
- * строку легенды) выбирает категорию: на этом строится показ лимита.
- */
 export function CategoryDonut({
   slices,
   centerTitle,
@@ -77,7 +63,6 @@ export function CategoryDonut({
           color: slice.color,
         }))}
         size={214}
-        // Плоское кольцо: тоньше в полтора раза, без зазоров и без скруглений.
         thickness={17}
         gapDegrees={0}>
         <View style={styles.donutCenter}>
@@ -116,7 +101,6 @@ export function CategoryDonut({
   );
 }
 
-/** Кольцо «потрачено из лимита» — открывается по нажатию на категорию расходов. */
 export function LimitRing({
   spent,
   limit,
@@ -128,7 +112,6 @@ export function LimitRing({
   spent: number;
   limit: number;
   label: string;
-  /** Цвет категории из кольца «Расходы по категориям». */
   color: string;
   currency: string;
   language: Language;
@@ -136,7 +119,6 @@ export function LimitRing({
   const rest = Math.max(0, limit - spent);
   const over = spent > limit;
   const percent = limit > 0 ? Math.round((spent / limit) * 100) : 0;
-  // Цвет тот же, что у категории в кольце; перерасход всё равно красный.
   const color = over ? design.red : sliceColor;
 
   return (
@@ -169,12 +151,6 @@ export function LimitRing({
   );
 }
 
-/**
- * Средний чек: сетка «чеков» 3×3.
- *
- * Вместо графика — карточки: иконка категории, сумма и число трат. Так видно и
- * размер чека, и как часто тратили, без осей и легенд.
- */
 export function CheckGrid({
   items,
   countLabel,
@@ -188,14 +164,11 @@ export function CheckGrid({
   emptyLabel: string;
   showAllLabel: (count: number) => string;
   collapseLabel: string;
-  /** Язык формата суммы: в английском интерфейсе разделители другие. */
   language: Language;
 }) {
   const [expanded, setExpanded] = useState(false);
   if (items.length === 0) return <Text style={styles.emptyText}>{emptyLabel}</Text>;
 
-  // Девять плиток — это ровно сетка 3×3. Всё, что дальше, прячем под кнопку,
-  // чтобы блок не растягивал страницу на несколько экранов.
   const LIMIT = 9;
   const hasMore = items.length > LIMIT;
   const visible = expanded || !hasMore ? items : items.slice(0, LIMIT);
@@ -263,49 +236,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  chartWrap: {
-    gap: 6,
-  },
-  chartFrame: {
-    backgroundColor: '#EAF1FC',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#DCE7FA',
-    paddingVertical: 10,
-    paddingRight: 8,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    gap: 18,
-    justifyContent: 'center',
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  dot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-  },
-  legendText: {
-    color: design.ink,
-    fontFamily: fonts.medium,
-    fontSize: 12,
-  },
-  monthLabel: {
-    color: design.muted,
-    fontFamily: fonts.regular,
-    fontSize: 10,
-  },
   donutWrap: {
     alignItems: 'center',
     gap: 10,
-  },
-  donutChart: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   donutCenter: {
     alignItems: 'center',
@@ -338,6 +271,11 @@ const styles = StyleSheet.create({
   },
   legendRowItemActive: {
     backgroundColor: design.tile,
+  },
+  dot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
   },
   legendName: {
     flex: 1,

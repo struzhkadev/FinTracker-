@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
 import { weekdayLabels } from '@/i18n/dates';
+import { isSameMonth } from '@/lib/date';
 import { formatDayAndMonth, formatMoney } from '@/lib/format';
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
@@ -14,31 +15,24 @@ type PaymentsCalendarProps = {
   payments: CalendarPayment[];
   currency: string;
   now: Date;
-  /** Подпись под списком: итог месяца и пояснение про расчётные даты. */
   note?: string;
 };
 
-/**
- * Календарь списаний: сетка месяца, где кружок означает списание.
- *
- * Список платежей не висит под сеткой постоянно — он занимал пол-экрана и
- * повторял то, что и так видно по кружкам. Вместо этого по нажатию на день
- * внизу появляется подсказка: что именно списали в этот день и сколько.
- *
- * Неделя начинается с понедельника: так к нему привыкли, а `getDay()` в JS
- * считает воскресенье первым — отсюда сдвиг `(day + 6) % 7`.
- */
 export function PaymentsCalendar({ month, payments, currency, now, note }: PaymentsCalendarProps) {
   const { t, language } = useTranslation();
   const weekdays = weekdayLabels(language);
-  /** День, по которому нажали; null — подсказка скрыта. */
-  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const monthKey = `${month.getFullYear()}-${month.getMonth()}`;
+  const [selection, setSelection] = useState<{ monthKey: string; day: number | null }>({
+    monthKey,
+    day: null,
+  });
+  const selectedDay = selection.monthKey === monthKey ? selection.day : null;
 
   const first = startOfMonth(month);
+  // Shift JS getDay() (Sun=0) to Mon=0.
   const leading = (first.getDay() + 6) % 7;
   const daysInMonth = endOfMonth(month).getDate();
-  const isCurrentMonth =
-    month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
+  const isCurrentMonth = isSameMonth(month, now);
 
   const paymentsByDay = new Map<number, CalendarPayment[]>();
   for (const payment of payments) {
@@ -76,17 +70,14 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
             <View
               style={[
                 styles.day,
-                // Одна фигура и два цвета: залитый круг — день со списанием (и
-                // прошедший, и будущий), обводка — только «сегодня». Если
-                // списание приходится на сегодня, круг всё равно обведён:
-                // платеж видно в «Подписках» и в напоминании.
-                isToday ? styles.dayToday : hasPayment ? styles.dayPayment : null,
+                hasPayment ? styles.dayPayment : null,
+                isToday ? styles.dayToday : null,
               ]}>
               <Text
                 style={[
                   styles.dayText,
-                  isToday && styles.dayTextToday,
-                  !isToday && hasPayment && styles.dayTextPayment,
+                  isToday && !hasPayment && styles.dayTextToday,
+                  hasPayment && styles.dayTextPayment,
                 ]}
                 numberOfLines={1}>
                 {day}
@@ -105,9 +96,7 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
                       language,
                     ),
                   })}
-                  // Повторное нажатие закрывает подсказку: экран не обрастает
-                  // постоянным блоком, который нужно куда-то девать.
-                  onPress={() => setSelectedDay(isSelected ? null : day)}
+                  onPress={() => setSelection({ monthKey, day: isSelected ? null : day })}
                   hitSlop={6}>
                   {circle}
                 </Pressable>
@@ -128,7 +117,6 @@ export function PaymentsCalendar({ month, payments, currency, now, note }: Payme
             <View key={payment.id} style={styles.hintRow}>
               <Text style={styles.hintName} numberOfLines={1}>
                 {payment.name}
-                {/* Подпись «списано / предстоит»: без неё непонятно, факт это или план. */}
                 <Text style={styles.hintStatus}>
                   {payment.isProjected
                     ? t('analytics.calendar.projected')
@@ -172,11 +160,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Omit overflow: 'hidden' on circular cells because Android clips text inside filled circles.
   day: {
     width: 32,
     height: 32,
-    // Ровно половина стороны — это и есть круг. Без клипа: на Android
-    // `overflow: 'hidden'` обрезал цифру внутри залитого дня.
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -188,8 +175,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   dayToday: {
-    borderWidth: 1.5,
-    borderColor: design.card,
+    borderWidth: 2,
+    borderColor: design.accent,
     width: 32,
     height: 32,
     borderRadius: 16,
@@ -229,7 +216,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 13,
   },
-  /** Подпись «списано / предстоит» — тише названия, но читаемо. */
   hintStatus: {
     color: design.muted,
     fontFamily: fonts.regular,
@@ -239,11 +225,6 @@ const styles = StyleSheet.create({
     color: design.ink,
     fontFamily: fonts.semibold,
     fontSize: 13,
-  },
-  hintIdle: {
-    color: design.muted,
-    fontFamily: fonts.regular,
-    fontSize: 12,
   },
   empty: {
     color: design.muted,

@@ -1,13 +1,3 @@
-/**
- * Карточка баланса по макету дизайнера (вариант с узором).
- *
- * Сверху плашка с иконкой кошелька, заголовок и шестерёнка (ведёт в «Остаток и
- * доход»), далее сумма, три колонки за тонкой рамкой, строки расшифровки с
- * иконками и плашка «Отложено в целях», которая открывает «Цели».
- *
- * Иконки — из `@expo/vector-icons`, узор — картинка `card-pattern.png`,
- * вырезанная из макета: ничего не рисуется текстом или фигурами.
- */
 import { Feather } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -17,25 +7,19 @@ import { formatAmount, formatMoney, formatSignedAmount, toCents } from '@/lib/fo
 import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-import cardPattern from '../../../../assets/ui/card-pattern.png';
+import cardPattern from '@/assets/ui/card-pattern.png';
 
 type BalanceHeroProps = {
   balance: number;
   currency: string;
   language: Language;
-  /** Доходы, расходы и остаток за выбранный месяц. */
   income: number;
   outcome: number;
   left: number;
-  /** Списания подписок за месяц — они уже входят в расходы. */
   subscriptionsCharged: number;
-  /** Плановый доход из профиля; null — не указан. */
   monthlyIncome: number | null;
-  /** Отложено в целях в валюте профиля. */
   goalsSaved: number;
-  /** Шестерёнка: настройка «Остаток и доход». */
   onEdit: () => void;
-  /** Плашка «Отложено в целях»: переход в «Цели». */
   onOpenGoals: () => void;
 };
 
@@ -53,7 +37,6 @@ export function BalanceHero({
   onOpenGoals,
 }: BalanceHeroProps) {
   const { t } = useTranslation();
-  // Округляем: иначе 29,98 - 29,979999 даёт «-0,00 BYN».
   const abovePlan = monthlyIncome === null ? null : toCents(income - monthlyIncome);
 
   return (
@@ -82,7 +65,6 @@ export function BalanceHero({
       </Text>
 
       <View style={styles.stats}>
-        {/* В макете внутри рамки суммы без валюты: три колонки должны дышать. */}
         <Stat label={t('analytics.income')} value={formatAmount(income, language)} />
         <View style={styles.statsDivider} />
         <Stat label={t('analytics.expenses')} value={formatAmount(outcome, language)} />
@@ -114,7 +96,7 @@ export function BalanceHero({
             amount: formatMoney(income, currency, language),
           })}
         />
-        {abovePlan !== null ? (
+        {abovePlan !== null && abovePlan > 0 ? (
           <IconLine
             icon="star"
             text={t('balance.incomeAbovePlan', {
@@ -165,8 +147,7 @@ function IconLine({ icon, text }: { icon: 'trending-up' | 'bar-chart-2' | 'star'
 
 const styles = StyleSheet.create({
   card: {
-    // Ровно цвет дизайнера #2E4C8C: узор выровнен по нему, кнопки и чипы тоже.
-    backgroundColor: '#2E4C8C',
+    backgroundColor: design.card,
     borderRadius: 24,
     paddingHorizontal: 18,
     paddingTop: 16,

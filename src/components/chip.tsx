@@ -10,7 +10,6 @@ type ChipProps = {
   disabled?: boolean;
 };
 
-/** Выбираемый «тег»: период подписки, срок цели, категория. */
 export function Chip({ label, selected = false, onPress, disabled = false }: ChipProps) {
   return (
     <Pressable

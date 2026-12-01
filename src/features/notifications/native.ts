@@ -1,11 +1,4 @@
-/**
- * Ленивый доступ к `expo-notifications`.
- *
- * Модуль нативный: если клиент собран без него (старый APK, чужое устройство,
- * разработчик не пересобрал приложение после `npm install`), обычный `import`
- * роняет всё приложение на старте. Поэтому модуль подключается по требованию —
- * без него приложение работает как раньше, просто без напоминаний.
- */
+// Lazy require so older native builds without expo-notifications do not crash on startup.
 import type * as ExpoNotifications from 'expo-notifications';
 
 export type NotificationsModule = typeof ExpoNotifications;

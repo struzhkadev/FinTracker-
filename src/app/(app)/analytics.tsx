@@ -32,7 +32,6 @@ import {
   endOfMonth,
   expensesOfMonth,
   incomeBreakdown,
-  incomesOfMonth,
   isSameMonth,
   isoDate,
   paymentsForMonth,
@@ -61,17 +60,12 @@ import { useAuthStore } from '@/store/auth-store';
 import { cardShadow, design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
-
-/** Сколько месяцев истории держим для графика: окно показывает четыре, остальное листается. */
 const HISTORY_MONTHS = 12;
 
-/**
- * Экран «Аналитика» — отчёты месяца в оформлении макета.
- *
- * Верхний линейный график из макета не переносим: динамика уже есть отдельной
- * карточкой по месяцам. Сравнение месяцев остаётся текстом — проценты читаются
- * лучше, чем ещё один столбик.
- */
+function monthOf(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth()}`;
+}
+
 export default function AnalyticsScreen() {
   const { t, language } = useTranslation();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
@@ -84,18 +78,12 @@ export default function AnalyticsScreen() {
   const [currency, setCurrency] = useState('BYN');
   const [income, setIncome] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()));
-  /** Текст ошибки выгрузки — показывается своим диалогом, а не системным. */
   const [shareError, setShareError] = useState<string | null>(null);
-  // Календарь листается отдельно от отчётов: списания нужно смотреть и вперёд,
-  // а расходы в будущем месяце показывать нечего.
+  // Separate calendarMonth lets users browse future charges while reports stay clamped to the current month.
   const [calendarMonth, setCalendarMonth] = useState(() => startOfMonth(new Date()));
-  /** Категория расходов, для которой раскрыт лимит. */
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  /** Месяц на графике «доходы и расходы по месяцам», по которому показаны подробности. */
   const [selectedBarMonth, setSelectedBarMonth] = useState<string | null>(null);
 
-  // «Сегодня» фиксируем на момент открытия экрана: прогноз не должен
-  // пересчитываться на каждый рендер и «дрожать» в течение дня.
   const [now] = useState(() => new Date());
 
   useEffect(() => {
@@ -105,7 +93,6 @@ export default function AnalyticsScreen() {
       subscribeToExpenses(uid, setExpenses),
       subscribeToIncomes(uid, setIncomes),
       subscribeToSubscriptions(uid, setSubscriptions),
-      // Категории нужны ради лимитов: они лежат в самих категориях.
       subscribeToCategories(uid, setCategories),
       subscribeToUserProfile(uid, (snapshot) => {
         setCurrency(snapshot.profile?.currency ?? 'BYN');
@@ -120,21 +107,8 @@ export default function AnalyticsScreen() {
 
   const isCurrentMonth = isSameMonth(selectedMonth, now);
 
-  /**
-   * Расчёты отчёта отстают от выбранного месяца на один кадр: заголовок и
-   * пилюля меняются мгновенно, а цифры догоняют их следующим рендером. Так
-   * свайп не показывает «старый месяц со старыми числами», который потом
-   * перерисовывается целиком.
-   */
   const deferredMonth = useDeferredValue(selectedMonth);
 
-  /**
-   * Записи, разложенные по месяцам один раз.
-   *
-   * Раньше каждый пересчёт прогонял весь журнал через фильтр по дате, и при
-   * свайпе месяца страница заметно «задумывалась». Теперь выборка месяца — это
-   * чтение из готовой карты, поэтому экран перерисовывается сразу.
-   */
   const expensesByMonth = useMemo(() => {
     const map = new Map<string, Expense[]>();
     for (const item of expenses) {
@@ -157,8 +131,6 @@ export default function AnalyticsScreen() {
     return map;
   }, [incomes]);
 
-  const monthOf = (date: Date) => `${date.getFullYear()}-${date.getMonth()}`;
-
   const monthExpenses = useMemo(
     () => expensesByMonth.get(monthOf(deferredMonth)) ?? [],
     [expensesByMonth, deferredMonth],
@@ -169,32 +141,23 @@ export default function AnalyticsScreen() {
   );
   const monthTotal = useMemo(() => sumExpenses(monthExpenses), [monthExpenses]);
   const incomeSlices = useMemo(() => incomeBreakdown(monthIncomes), [monthIncomes]);
-  // Подписки именно выбранного месяца. Без этого среза их стоимость попадала
-  // в любой месяц — в том числе в прошлый, когда подписок ещё не было.
   const monthSubscriptions = useMemo(
     () => activeInMonth(subscriptions, deferredMonth),
     [subscriptions, deferredMonth],
   );
-  // Подписки за месяц = уже оплаченное (записи журнала) + предстоящее до конца
-  // месяца. В «Расходах» ниже — только оплаченное, поэтому цифры не спорят.
   const subscriptionsUpcoming = useMemo(
     () => upcomingCharges(subscriptions, now, endOfMonth(deferredMonth)).total,
     [subscriptions, now, deferredMonth],
   );
   const breakdown = useMemo(
-    // Списания подписок приходят сюда обычными расходами: их дописывает журнал.
     () => categoryBreakdown(monthExpenses),
     [monthExpenses],
   );
-  // Ряд считается той же формулой, что и «Расходы» ниже — вместе с подписками,
-  // иначе столбик месяца не сходился бы с цифрой над графиком. Глубина — вся
-  // история: окно графика показывает четыре месяца, остальное листается.
   const series = useMemo(
-    () => monthlyOutcomeSeries(expenses, subscriptions, HISTORY_MONTHS, deferredMonth, language),
-    [expenses, subscriptions, deferredMonth, language],
+    () => monthlyOutcomeSeries(expenses, HISTORY_MONTHS, deferredMonth, language),
+    [expenses, deferredMonth, language],
   );
 
-  // Лимиты расходных категорий: id → сумма. Нужны, чтобы показать «55 из 60».
   const limitsByCategory = useMemo(
     () =>
       new Map(
@@ -204,8 +167,6 @@ export default function AnalyticsScreen() {
       ),
     [categories],
   );
-  // Ключи перевода категорий: в записях лежит денормализованное название на
-  // языке ввода, а ключ — только в самой категории.
   const presetKeyByCategoryId = useMemo(
     () => new Map(categories.map((item) => [item.id, item.presetKey])),
     [categories],
@@ -214,17 +175,15 @@ export default function AnalyticsScreen() {
     () => buildForecast(monthExpenses, monthSubscriptions, income, deferredMonth, now),
     [monthExpenses, monthSubscriptions, income, deferredMonth, now],
   );
-  // Единый расчёт месяца — тот же модуль, что на Главной и на Балансе.
   const summary = useMemo(
     () =>
       buildMonthSummary({
         incomes,
         expenses,
-        subscriptions,
         plannedIncome: income,
         month: deferredMonth,
       }),
-    [incomes, expenses, subscriptions, income, deferredMonth],
+    [incomes, expenses, income, deferredMonth],
   );
   const comparison = useMemo(
     () => compareMonths(expenses, deferredMonth, language),
@@ -232,22 +191,14 @@ export default function AnalyticsScreen() {
   );
   const averages = useMemo(() => averageChecks(monthExpenses), [monthExpenses]);
 
-  /** Название расходной категории для отчёта: пресет переводим, своё — как есть. */
   const expenseCategoryLabel = useCallback(
     (idOrName: string, fallback: string) => {
-      // Списания подписок идут служебной категорией: её нет в коллекции категорий.
       if (idOrName === SUBSCRIPTION_CATEGORY_ID) return t('category.subscriptions');
       return presetLabel(presetKeyByCategoryId.get(idOrName) ?? null, fallback, t);
     },
     [presetKeyByCategoryId, t],
   );
 
-  /**
-   * Календарь списаний собирается из журнала расходов, а не из прогноза.
-   *
-   * Закрашенные кружки — реальные списания месяца (записи журнала), обведённые —
-   * те, что ещё предстоят до конца месяца.
-   */
   const calendarPayments = useMemo(() => {
     const calendarExpenses = expensesOfMonth(expenses, calendarMonth);
     const paid = calendarExpenses
@@ -255,15 +206,13 @@ export default function AnalyticsScreen() {
       .map((expense) => ({
         id: expense.id,
         day: expense.spentAt.getDate(),
-        // В комментарии списания лежит название подписки — это данные, не переводим.
         name: expense.comment || expenseCategoryLabel(expense.categoryId, expense.categoryName),
         amount: expense.amount,
         isProjected: false,
       }));
 
-    // Только внутри выбранного месяца: иначе одно и то же будущее списание
-    // попадало в каждый следующий месяц и завышало его итог.
     const monthStart = startOfMonth(calendarMonth);
+    // Clamp start to max(now, monthStart) so upcoming charges are not duplicated across months.
     const lowerBound = now.getTime() > monthStart.getTime() ? now : monthStart;
     const upcoming = upcomingCharges(
       subscriptions,
@@ -277,8 +226,6 @@ export default function AnalyticsScreen() {
       isProjected: true,
     }));
 
-    // Будущие месяцы: у подписки ещё нет следующей даты в этом месяце, но она
-    // там будет по графику. Без этого календарь вперёд был пустым.
     const projected = paymentsForMonth(subscriptions, calendarMonth)
       .filter((payment) => {
         const alreadyPaid = paid.some(
@@ -302,30 +249,20 @@ export default function AnalyticsScreen() {
     (offset: number) => {
       setSelectedMonth((current) => {
         const next = shiftMonth(current, offset);
-        // В будущее не ходим: там ещё нет трат.
         return next.getTime() > startOfMonth(now).getTime() ? current : next;
       });
       setSelectedCategory(null);
-      // Новый месяц — новые столбики: подсветка прежнего месяца больше не нужна.
       setSelectedBarMonth(null);
     },
     [now],
   );
 
-  /**
-   * Смена месяца с «перелистыванием»: старый месяц уезжает в сторону и гаснет,
-   * новый приезжает с противоположной стороны.
-   *
-   * Стрелки и свайп вызывают одно и то же, поэтому жест и кнопка ощущаются
-   * одинаково.
-   */
   const [monthFade] = useState(() => new Animated.Value(1));
   const [monthShift] = useState(() => new Animated.Value(0));
 
   const changeMonth = useCallback(
     (delta: number) => {
-      // Месяц меняем сразу, а не после анимации: иначе на мгновение виден
-      // прежний месяц, и кажется, что свайп не сработал.
+      if (delta > 0 && isCurrentMonth) return;
       goToMonth(delta);
       monthShift.setValue(delta > 0 ? 28 : -28);
       monthFade.setValue(0.35);
@@ -334,15 +271,9 @@ export default function AnalyticsScreen() {
         Animated.timing(monthShift, { toValue: 0, duration: 170, useNativeDriver: true }),
       ]).start();
     },
-    [goToMonth, monthFade, monthShift],
+    [isCurrentMonth, goToMonth, monthFade, monthShift],
   );
 
-  /**
-   * Свайп по пилюле месяца: влево — следующий месяц, вправо — предыдущий.
-   *
-   * Порог в 40 точек отсекает случайные касания при прокрутке страницы, а
-   * проверка `dx > dy` не даёт перехватывать вертикальный жест.
-   */
   const monthSwipe = useMemo(
     () =>
       PanResponder.create({
@@ -361,12 +292,9 @@ export default function AnalyticsScreen() {
       monthExpenses,
       deferredMonth,
       currency,
-      // Факт уже внутри «Итого расходов», предстоящее — отдельной справочной
-      // строкой, чтобы читатель не сложил одно и то же дважды.
       summary.subscriptionsCharged,
       subscriptionsUpcoming,
       language,
-      // Категорию в файле показываем на языке интерфейса.
       (expense) => expenseCategoryLabel(expense.categoryId, expense.categoryName),
     );
 
@@ -381,8 +309,6 @@ export default function AnalyticsScreen() {
       setShareError(t('analytics.shareFailedText'));
     }
   }, [monthExpenses, deferredMonth, currency, summary, subscriptionsUpcoming, t, language, expenseCategoryLabel]);
-
-  // --- данные для графиков --------------------------------------------------
 
   const incomeDonut = useMemo(
     () =>
@@ -406,7 +332,6 @@ export default function AnalyticsScreen() {
     [breakdown, expenseCategoryLabel],
   );
 
-  /** Выбранная категория расходов и её лимит — для кольца лимита. */
   const limitSlice = useMemo(() => {
     if (!selectedCategory) return null;
     const slice = expenseDonut.find((item) => item.key === selectedCategory);
@@ -426,18 +351,16 @@ export default function AnalyticsScreen() {
     [averages, expenseCategoryLabel],
   );
 
-  // Доходы и расходы по месяцам: расходы берём из готового ряда (вместе с
-  // подписками), доходы считаем по тем же месяцам — чтобы столбики совпадали.
   const monthlyChart = useMemo(
     () =>
       series.map((point) => ({
         key: isoDate(point.monthStart),
         label: point.label,
         title: formatMonthTitle(point.monthStart, language),
-        income: sumIncomes(incomesOfMonth(incomes, point.monthStart)),
+        income: sumIncomes(incomesByMonth.get(monthOf(point.monthStart)) ?? []),
         expense: point.amount,
       })),
-    [series, incomes, language],
+    [series, incomesByMonth, language],
   );
 
   const forecastHint =
@@ -454,7 +377,6 @@ export default function AnalyticsScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Text style={styles.title}>{t('tabs.analytics')}</Text>
 
-          {/* Месяц: пилюля с макета; листается и стрелками, и свайпом в сторону. */}
           <View style={styles.monthPill} {...monthSwipe.panHandlers}>
             <Pressable
               accessibilityRole="button"
@@ -476,6 +398,7 @@ export default function AnalyticsScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('calendar.next')}
+              accessibilityState={{ disabled: isCurrentMonth }}
               disabled={isCurrentMonth}
               onPress={() => changeMonth(1)}
               hitSlop={8}
@@ -497,8 +420,6 @@ export default function AnalyticsScreen() {
             />
           ) : null}
 
-          {/* Подписки за месяц: списания из журнала + предстоящие до конца месяца.
-              Та же цифра уходит в CSV — раньше там считалась «месячная доля года». */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{t('analytics.subscriptionsMonth')}</Text>
             <Text style={styles.bigValue}>
@@ -516,7 +437,6 @@ export default function AnalyticsScreen() {
             </Text>
           </View>
 
-          {/* Прогноз (текущий месяц) или потрачено (прошлый) */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>
               {isCurrentMonth ? t('analytics.forecast') : t('analytics.monthSpent')}
@@ -529,7 +449,6 @@ export default function AnalyticsScreen() {
             {isCurrentMonth ? <Text style={styles.cardHint}>{forecastHint}</Text> : null}
           </View>
 
-          {/* Доходы по категориям — кольцо */}
           <ChartCard title={t('analytics.incomeByCategory')}>
             {incomeDonut.length > 0 ? (
               <CategoryDonut
@@ -542,7 +461,6 @@ export default function AnalyticsScreen() {
             )}
           </ChartCard>
 
-          {/* Расходы по категориям — кольцо + лимит выбранной категории */}
           <ChartCard
             title={t('analytics.expensesByCategory')}
             subtitle={expenseDonut.length > 0 ? t('analytics.tapSliceHint') : undefined}>
@@ -579,7 +497,6 @@ export default function AnalyticsScreen() {
             )}
           </ChartCard>
 
-          {/* Доходы и расходы по месяцам — один график вместо двух карточек */}
           <ChartCard
             title={t('analytics.incomeAndExpensesByMonth')}
             subtitle={t('analytics.barsHint')}>
@@ -598,11 +515,14 @@ export default function AnalyticsScreen() {
             />
           </ChartCard>
 
-          {/* Сравнение месяцев — текстом */}
           <ChartCard title={t('analytics.comparison')}>
             {comparison.changePercent === null ? (
               <Text style={styles.empty}>
                 {t('analytics.comparisonEmpty', { month: comparison.previousMonth })}
+              </Text>
+            ) : comparison.changePercent === 0 ? (
+              <Text style={styles.comparisonText}>
+                {t('analytics.comparisonSame', { previous: comparison.previousMonth })}
               </Text>
             ) : (
               <Text style={styles.comparisonText}>
@@ -629,7 +549,6 @@ export default function AnalyticsScreen() {
             )}
           </ChartCard>
 
-          {/* Средний чек: сетка «чеков» 3×3 */}
           <ChartCard title={t('analytics.average')}>
             <CheckGrid
               items={averageBars}
@@ -641,7 +560,6 @@ export default function AnalyticsScreen() {
             />
           </ChartCard>
 
-          {/* Календарь списаний — как было */}
           <View style={styles.card}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>{t('analytics.calendar')}</Text>
@@ -684,11 +602,11 @@ export default function AnalyticsScreen() {
             />
           </View>
 
-          {/* Экспорт отчёта — как было */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{t('analytics.export')}</Text>
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ disabled: monthExpenses.length === 0 }}
               disabled={monthExpenses.length === 0}
               onPress={handleExport}
               style={({ pressed }) => [
@@ -712,9 +630,6 @@ export default function AnalyticsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
   flex: {
     flex: 1,
   },
@@ -744,7 +659,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: design.onCardFaint,
   },
   pillArrowDisabled: {
     opacity: 0.4,

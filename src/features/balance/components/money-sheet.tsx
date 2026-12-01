@@ -1,34 +1,29 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { useTranslation } from '@/i18n';
-import { formatSignedAmount, parseAmount, parseMoney, sanitizeAmountInput } from '@/lib/format';
-import { cardShadow, design } from '@/theme/design';
+import {
+  formatAmount,
+  formatEditableAmount,
+  formatEditableSignedAmount,
+  parseAmount,
+  parseMoney,
+  sanitizeAmountInput,
+  toCents,
+} from '@/lib/format';
+import { LIMITS } from '@/lib/limits';
+import { design } from '@/theme/design';
 import { fonts } from '@/theme/fonts';
 
 type MoneySheetProps = {
-  /** Начальный остаток из профиля; null — пользователь оставил шаг онбординга пустым. */
   startingBalance: number | null;
-  /** Месячный доход; null — не указан. */
   monthlyIncome: number | null;
   currency: string;
   onClose: () => void;
   onSubmit: (value: { startingBalance: number; monthlyIncome: number | null }) => void;
 };
 
-/**
- * Шторка «Остаток и доход» — в оформлении макета.
- *
- * Здесь правят две опорные суммы профиля:
- *
- * - **начальный остаток** — то, что ввели в онбординге. Текущий баланс на экране
- *   считается от него (плюс доходы, минус расходы), поэтому уточнять нужно
- *   именно начальную сумму: если бы мы правили итог, те же траты посчитались бы
- *   дважды;
- * - **доход в месяц** — по нему считается «Доступно в этом месяце» на Главной и
- *   прогноз в аналитике. Поле необязательное: без него приложение продолжает
- *   работать, просто эти две цифры не показываются.
- */
 export function MoneySheet({
   startingBalance,
   monthlyIncome,
@@ -38,14 +33,19 @@ export function MoneySheet({
 }: MoneySheetProps) {
   const { t, language } = useTranslation();
   const [balanceInput, setBalanceInput] = useState(() =>
-    // Знаковое форматирование: овердрафт (-500) должен остаться минусом,
-    // иначе «Сохранить» без правок переворачивало его в плюс.
-    startingBalance === null ? '' : formatSignedAmount(startingBalance, language),
+    startingBalance === null ? '' : formatEditableSignedAmount(startingBalance, language),
   );
   const [incomeInput, setIncomeInput] = useState(() =>
-    monthlyIncome === null ? '' : formatSignedAmount(monthlyIncome, language),
+    monthlyIncome === null ? '' : formatEditableAmount(monthlyIncome, language),
   );
   const [error, setError] = useState<string | null>(null);
+
+  function toggleBalanceSign() {
+    setBalanceInput((current) =>
+      current.startsWith('-') ? current.slice(1) : `-${current}`,
+    );
+    setError(null);
+  }
 
   function handleSubmit() {
     const balance = parseAmount(balanceInput);
@@ -54,117 +54,113 @@ export function MoneySheet({
       return;
     }
 
-    // Пустой доход — это «не указан», а не ошибка: поле необязательное.
-    // Отрицательный план дохода невозможен, поэтому здесь parseMoney, как в онбординге.
+    const roundedBalance = toCents(balance);
+    if (Math.abs(roundedBalance) > LIMITS.moneyAmount) {
+      setError(
+        t('entry.errorAmountTooBig', { amount: formatAmount(LIMITS.moneyAmount, language) }),
+      );
+      return;
+    }
+
     const income = incomeInput.trim() ? parseMoney(incomeInput) : null;
     if (incomeInput.trim() && income === null) {
       setError(t('money.errorIncome'));
       return;
     }
 
-    onSubmit({ startingBalance: balance, monthlyIncome: income });
+    const roundedIncome = income === null ? null : toCents(income);
+    if (roundedIncome !== null && roundedIncome > LIMITS.moneyAmount) {
+      setError(
+        t('entry.errorAmountTooBig', { amount: formatAmount(LIMITS.moneyAmount, language) }),
+      );
+      return;
+    }
+
+    onSubmit({ startingBalance: roundedBalance, monthlyIncome: roundedIncome });
   }
 
   return (
-    <Modal transparent visible animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.close')}
-          onPress={onClose}
-        />
+    <BottomSheet onClose={onClose} sheetStyle={styles.sheet}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        bounces={false}>
+        <Text style={styles.title}>{t('money.title')}</Text>
 
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-
-          <Text style={styles.title}>{t('money.title')}</Text>
-
-          <Text style={styles.label}>{t('money.balance')}</Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              value={balanceInput}
-              onChangeText={(text) => {
-                // Остаток бывает отрицательным (овердрафт), но буквы — никогда.
-                setBalanceInput(sanitizeAmountInput(text, { allowNegative: true }));
-                setError(null);
-              }}
-              placeholder="0,00"
-              placeholderTextColor={design.muted}
-              keyboardType="decimal-pad"
-              style={styles.input}
-              autoFocus
-            />
-            <Text style={styles.currency}>{currency}</Text>
-          </View>
-
-          <Text style={styles.label}>{t('money.income')}</Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              value={incomeInput}
-              onChangeText={(text) => {
-                setIncomeInput(sanitizeAmountInput(text));
-                setError(null);
-              }}
-              placeholder={t('money.incomeUnknown')}
-              placeholderTextColor={design.muted}
-              keyboardType="decimal-pad"
-              style={styles.input}
-            />
-            <Text style={styles.currency}>{currency}</Text>
-          </View>
-
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onClose}
-              style={({ pressed }) => [styles.action, styles.cancel, pressed && styles.pressed]}>
-              <Text style={styles.cancelLabel}>{t('common.cancel')}</Text>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={handleSubmit}
-              style={({ pressed }) => [styles.action, styles.save, pressed && styles.pressed]}>
-              <Text style={styles.saveLabel}>{t('common.save')}</Text>
-            </Pressable>
-          </View>
+        <Text style={styles.label}>{t('money.balance')}</Text>
+        <View style={styles.inputRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="+/-"
+            onPress={toggleBalanceSign}
+            style={styles.signToggle}>
+            <Text style={styles.signToggleText}>±</Text>
+          </Pressable>
+          <TextInput
+            value={balanceInput}
+            onChangeText={(text) => {
+              setBalanceInput(sanitizeAmountInput(text, { allowNegative: true }));
+              setError(null);
+            }}
+            placeholder={language === 'en' ? '0.00' : '0,00'}
+            placeholderTextColor={design.muted}
+            keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'decimal-pad'}
+            style={styles.input}
+            autoFocus
+          />
+          <Text style={styles.currency}>{currency}</Text>
         </View>
-      </View>
-    </Modal>
+
+        <Text style={styles.label}>{t('money.income')}</Text>
+        <View style={styles.inputRow}>
+          <TextInput
+            value={incomeInput}
+            onChangeText={(text) => {
+              setIncomeInput(sanitizeAmountInput(text));
+              setError(null);
+            }}
+            placeholder={t('money.incomeUnknown')}
+            placeholderTextColor={design.muted}
+            keyboardType="decimal-pad"
+            style={styles.input}
+          />
+          <Text style={styles.currency}>{currency}</Text>
+        </View>
+
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        <View style={styles.actions}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClose}
+            style={({ pressed }) => [styles.action, styles.cancel, pressed && styles.pressed]}>
+            <Text style={styles.cancelLabel}>{t('common.cancel')}</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleSubmit}
+            style={({ pressed }) => [styles.action, styles.save, pressed && styles.pressed]}>
+            <Text style={styles.saveLabel}>{t('common.save')}</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </BottomSheet>
   );
 }
 
-/**
- * Разбор суммы живёт в `@/lib/format`: там же им пользуется онбординг, чтобы
- * ноль в «Текущем балансе» не считался пропущенным шагом.
- */
-
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-  },
   sheet: {
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingBottom: 26,
+    paddingHorizontal: 0,
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
-    backgroundColor: '#F5F8FE',
-    ...cardShadow,
   },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    marginTop: 10,
-    marginBottom: 4,
-    borderRadius: 2,
-    backgroundColor: design.border,
+  content: {
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    paddingBottom: 6,
   },
   title: {
     color: design.ink,
@@ -176,6 +172,19 @@ const styles = StyleSheet.create({
     color: design.muted,
     fontFamily: fonts.regular,
     fontSize: 13,
+  },
+  signToggle: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: design.tile,
+  },
+  signToggleText: {
+    color: design.card,
+    fontFamily: fonts.semibold,
+    fontSize: 16,
   },
   inputRow: {
     flexDirection: 'row',
@@ -194,7 +203,6 @@ const styles = StyleSheet.create({
     color: design.card,
     fontFamily: fonts.semibold,
     fontSize: 22,
-    // Без этого Android рисует текст чуть ниже центра поля — цифры «съезжают».
     paddingVertical: 0,
     textAlignVertical: 'center',
     includeFontPadding: false,

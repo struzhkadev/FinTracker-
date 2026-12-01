@@ -8,56 +8,72 @@ import { StateScreen } from '@/components/state-screen';
 import { subscribeToCategories } from '@/features/finance/collections';
 import type { Category } from '@/features/finance/model';
 import { getIncome, updateIncome } from '@/features/incomes/repository';
-import type { Income } from '@/features/incomes/types';
-import { useTranslation } from '@/i18n';
+import { INCOME_CATEGORIES, type Income } from '@/features/incomes/types';
+import { translateNow, useTranslation } from '@/i18n';
+import { toUserMessage } from '@/lib/errors';
 import { goBackOrHome } from '@/lib/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { design } from '@/theme/design';
 
-/**
- * Правка уже внесённого дохода.
- *
- * Логика та же, что у правки расхода: открывается по id, читает запись и отдаёт
- * её общей форме. Список источников — свои категории, а если их нет, привычный
- * список из кода, как и на экране создания.
- */
 export default function EditIncomeScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const uid = useAuthStore((state) => state.user?.uid ?? null);
 
-  const [sources, setSources] = useState<Category[]>([]);
-  const [income, setIncome] = useState<Income | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [sourcesState, setSourcesState] = useState<{
+    uid: string | null;
+    items: Category[];
+  }>({ uid: null, items: [] });
+  const [recordState, setRecordState] = useState<{
+    key: string | null;
+    item: Income | null;
+    error: string | null;
+  }>({ key: null, item: null, error: null });
+
+  const recordKey = uid && id ? `${uid}:${id}` : null;
 
   useEffect(() => {
     if (!uid) return;
 
-    return subscribeToCategories(uid, (items) =>
-      setSources(items.filter((item) => item.kind === 'income')),
-    );
+    return subscribeToCategories(uid, (items) => {
+      setSourcesState({
+        uid,
+        items: items.filter((item) => item.kind === 'income'),
+      });
+    });
   }, [uid]);
 
   useEffect(() => {
     if (!uid || !id) return;
 
+    const activeKey = `${uid}:${id}`;
     let cancelled = false;
+
     void getIncome(uid, id)
       .then((item) => {
         if (cancelled) return;
-        setIncome(item);
-        setIsLoading(false);
+        setRecordState({ key: activeKey, item, error: null });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (cancelled) return;
-        setIsLoading(false);
+        const fallback = translateNow('errors.loadFailed', { what: translateNow('data.incomes') });
+        setRecordState({ key: activeKey, item: null, error: toUserMessage(error, fallback) });
       });
 
     return () => {
       cancelled = true;
     };
   }, [uid, id]);
+
+  const sources = useMemo(
+    () => (uid && sourcesState.uid === uid ? sourcesState.items : []),
+    [uid, sourcesState],
+  );
+  const isLoadingSources = Boolean(uid) && sourcesState.uid !== uid;
+  const isLoadingRecord = recordKey !== null && recordState.key !== recordKey;
+  const income = recordState.key === recordKey ? recordState.item : null;
+  const loadError = recordState.key === recordKey ? recordState.error : null;
 
   const categories = useMemo(
     () =>
@@ -70,20 +86,35 @@ export default function EditIncomeScreen() {
     [sources],
   );
 
+  const initialValue = useMemo(() => {
+    if (!income) return undefined;
+    const currentSource =
+      sources.find(
+        (source) => source.presetKey === `income.${income.categoryKey}` || source.id === income.categoryKey,
+      ) ?? null;
+    const isBuiltInKey = INCOME_CATEGORIES.some((item) => item.key === income.categoryKey);
+    return {
+      amount: income.amount,
+      categoryId: currentSource?.id ?? income.categoryKey,
+      categoryName: income.categoryName,
+      categoryIcon: income.categoryIcon,
+      comment: income.comment,
+      date: income.receivedAt,
+      presetKey: currentSource?.presetKey ?? (isBuiltInKey ? `income.${income.categoryKey}` : null),
+    };
+  }, [income, sources]);
+
   const handleSubmit = useCallback(
     async (value: MoneyEntryValue) => {
       if (!uid || !id) {
         throw new Error(t('errors.noCurrentUser'));
       }
 
-      // Ключ источника — `salary`, а не id документа: по нему операция
-      // находит перевод. Своя категория ключа не имеет, остаётся id.
       const source = sources.find((item) => item.id === value.categoryId);
       const categoryKey = source?.presetKey?.startsWith('income.')
         ? source.presetKey.slice('income.'.length)
         : value.categoryId;
 
-      // Экран закрывает форма: она уходит назад сразу после отправки.
       await updateIncome(uid, id, {
         amount: value.amount,
         categoryKey,
@@ -105,12 +136,16 @@ export default function EditIncomeScreen() {
     );
   }
 
-  if (isLoading) {
+  if (isLoadingRecord || isLoadingSources) {
     return (
       <SafeAreaView style={styles.state} edges={['top']}>
         <ActivityIndicator color={design.card} />
       </SafeAreaView>
     );
+  }
+
+  if (loadError) {
+    return <StateScreen message={loadError} onBack={() => goBackOrHome(router)} />;
   }
 
   if (!income) {
@@ -121,11 +156,6 @@ export default function EditIncomeScreen() {
       />
     );
   }
-
-  // Старая запись хранит ключ источника (`salary`), новая — id категории.
-  // Ищем категорию по ключу, чтобы показать переведённую подпись.
-  const currentSource =
-    sources.find((source) => source.presetKey === `income.${income.categoryKey}`) ?? null;
 
   return (
     <MoneyEntryForm
@@ -140,17 +170,7 @@ export default function EditIncomeScreen() {
       onAccentColor={design.surface}
       tint="income"
       allowCategorySetup
-      initialValue={{
-        amount: income.amount,
-        categoryId: currentSource?.id ?? income.categoryKey,
-        categoryName: income.categoryName,
-        categoryIcon: income.categoryIcon,
-        comment: income.comment,
-        date: income.receivedAt,
-        presetKey:
-          currentSource?.presetKey ??
-          (income.categoryKey ? `income.${income.categoryKey}` : null),
-      }}
+      initialValue={initialValue}
       onSubmit={handleSubmit}
     />
   );
@@ -163,10 +183,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
     backgroundColor: design.page,
-  },
-  stateText: {
-    color: design.muted,
-    fontSize: 15,
-    textAlign: 'center',
   },
 });
