@@ -1,19 +1,6 @@
-﻿# Сборка релизного APK.
-#
-# Особенность этой машины: clang из NDK не может создавать файлы внутри
-# node_modules ("Permission denied"), а нативные модули собираются именно там.
-# Поэтому на время сборки каталог android каждого нативного модуля переносится
-# в native-build/ внутри проекта, а на его место ставится junction-ссылка.
-# После сборки каталоги возвращаются обратно — junction'ов не остаётся, иначе
-# Metro падает на своём file watcher.
-#
-# Ссылка на весь android-каталог надёжнее, чем на отдельные build/.cxx:
-# CMake порой пересоздаёт их и ломает ссылку (падало на gesture-handler и
-# worklets).
-#
-# Использование: powershell -ExecutionPolicy Bypass -File scripts\build-android.ps1
-#                добавить -Architectures arm64-v8a,armeabi-v7a для меньшего APK
-# Результат:     dist\FinTracker-<версия>.apk
+﻿# Workaround: NDK clang hits Permission denied writing into node_modules; redirect
+# native build/.cxx dirs via junctions to native-build/. Stop Metro first because
+# its file watcher crashes on active junctions.
 
 param(
   [string]$Version = "",
@@ -29,8 +16,8 @@ if (-not $Version) {
   $Version = $appJson.expo.version
 }
 
-function Get-NativeModules {
-  $result = @()
+function Get-ModulesWithAndroidBuild {
+  $found = @()
   Get-ChildItem "node_modules" -Directory | ForEach-Object {
     $modules = if ($_.Name.StartsWith("@")) {
       Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue
@@ -39,57 +26,61 @@ function Get-NativeModules {
     foreach ($module in $modules) {
       $android = Join-Path $module.FullName "android"
       if (-not (Test-Path $android)) { continue }
-      $hasGradle = Test-Path (Join-Path $android "build.gradle")
-      $isJunction = (Get-Item $android -Force).LinkType -eq "Junction"
-      if ($hasGradle -or $isJunction) {
-        $result += [pscustomobject]@{
-          Name    = $module.Name
-          Module  = $module.FullName
-          Android = $android
+      $hasNative = Test-Path (Join-Path $android "CMakeLists.txt")
+
+      foreach ($sub in @("build", ".cxx")) {
+        $path = Join-Path $android $sub
+        $isJunction = (Test-Path $path) -and (Get-Item $path -Force).LinkType -eq "Junction"
+        if ($hasNative -or $isJunction) {
+          $found += [pscustomobject]@{
+            Module = $module.FullName
+            Path   = $path
+            Name   = $sub
+          }
         }
       }
     }
   }
-  return $result
+  return $found
 }
 
-function Enable-RedirectedAndroid {
-  foreach ($entry in Get-NativeModules) {
-    $item = Get-Item $entry.Android -Force
-    if ($item.LinkType -eq "Junction") { continue }
+function Enable-RedirectedBuildDirs {
+  $nodeModulesPrefix = [regex]::Escape("$root\node_modules\")
+  foreach ($entry in Get-ModulesWithAndroidBuild) {
+    $relModule = $entry.Module -ireplace "^$nodeModulesPrefix", ""
+    $safe = ($relModule -replace "[\\/]", "-") -replace "@", ""
+    $target = Join-Path $root (Join-Path "native-build" (Join-Path $safe $entry.Name))
+    New-Item -ItemType Directory -Force $target | Out-Null
 
-    $target = Join-Path $root (Join-Path "native-build" (Join-Path $entry.Name "android"))
-    New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
-    if (Test-Path $target) {
-      Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path $entry.Path) {
+      $item = Get-Item $entry.Path -Force
+      if ($item.LinkType -eq "Junction") {
+        $item.Delete()
+      } else {
+        $hasFiles = (Get-ChildItem $entry.Path -Force -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0
+        if ($hasFiles) {
+          robocopy $entry.Path $target /E /NFL /NDL /NJH /NJS /NP /MOVE | Out-Null
+          if ($LASTEXITCODE -ge 8) {
+            throw "robocopy failed with exit code $LASTEXITCODE moving $($entry.Path)"
+          }
+        }
+        if (Test-Path $entry.Path) {
+          Remove-Item $entry.Path -Recurse -Force -ErrorAction SilentlyContinue
+        }
+      }
     }
 
-    # Переносим каталог целиком: junction на весь android надёжнее, чем на
-    # отдельные build/.cxx — CMake порой пересоздаёт их и ломает ссылку.
-    robocopy $entry.Android $target /E /NFL /NDL /NJH /NJS /NP /MOVE | Out-Null
-    if ($LASTEXITCODE -ge 8) {
-      throw "robocopy failed with exit code $LASTEXITCODE moving $($entry.Android)"
-    }
-    if (Test-Path $entry.Android) {
-      Remove-Item $entry.Android -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    New-Item -ItemType Junction -Path $entry.Android -Target $target | Out-Null
+    New-Item -ItemType Junction -Path $entry.Path -Target $target | Out-Null
   }
 }
 
-function Disable-RedirectedAndroid {
-  foreach ($entry in Get-NativeModules) {
-    if (-not (Test-Path $entry.Android)) { continue }
-    $item = Get-Item $entry.Android -Force
+function Disable-RedirectedBuildDirs {
+  foreach ($entry in Get-ModulesWithAndroidBuild) {
+    if (-not (Test-Path $entry.Path)) { continue }
+    $item = Get-Item $entry.Path -Force
     if ($item.LinkType -ne "Junction") { continue }
-
-    $target = @($item.Target)[0]
     $item.Delete()
-    if (Test-Path $target) {
-      Move-Item -Path $target -Destination $entry.Android -Force
-    } else {
-      New-Item -ItemType Directory -Force $entry.Android | Out-Null
-    }
+    New-Item -ItemType Directory -Force $entry.Path | Out-Null
   }
 }
 
@@ -103,11 +94,11 @@ if ($metroPids) {
     if ($proc -and $proc.ProcessName -eq "node") {
       if (-not $metroWasRunning) {
         $metroWasRunning = $true
-        Write-Host "Останавливаю Metro (порт 8081) на время сборки..."
+        Write-Host "Stopping Metro (port 8081) for build..."
       }
       Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
     } else {
-      Write-Warning "Порт 8081 занят не node-процессом $($proc.ProcessName) (PID $processId); пропускаю."
+      Write-Warning "Port 8081 is used by non-node process $($proc.ProcessName) (PID $processId); skipping."
     }
   }
   if ($metroWasRunning) {
@@ -116,8 +107,8 @@ if ($metroPids) {
 }
 
 try {
-  Write-Host "Переношу android-каталоги нативных модулей в native-build/..."
-  Enable-RedirectedAndroid
+  Write-Host "Готовлю каталоги сборки нативных модулей..."
+  Enable-RedirectedBuildDirs
 
   $gradleArgs = @("assembleRelease", "--no-daemon", "--console=plain")
   if ($Architectures) {
@@ -140,7 +131,7 @@ try {
   Write-Host "Готово: $output"
 } finally {
   Write-Host "Возвращаю каталоги на место..."
-  Disable-RedirectedAndroid
+  Disable-RedirectedBuildDirs
   if ($metroWasRunning) {
     Write-Host "Metro был остановлен — запусти заново: npx expo start"
   }

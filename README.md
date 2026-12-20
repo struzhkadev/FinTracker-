@@ -4,7 +4,10 @@ A mobile app for personal finance: subscriptions, expenses, income, spending lim
 and reminders. Built with React Native + Expo SDK 57, native Firebase and offline-first storage.
 
 <p align="center">
-  <img src="screenshots/89-analytics-checks-calendar.png" width="220" alt="Analytics screen" />
+  <img src="screenshots/135-home.png" width="200" alt="Home screen" />
+  <img src="screenshots/137-subscriptions.png" width="200" alt="Subscriptions screen" />
+  <img src="screenshots/136-analytics.png" width="200" alt="Analytics screen" />
+  <img src="screenshots/134-apk-signin.png" width="200" alt="Sign-in screen" />
 </p>
 
 > App version **1.0.0** (see `app.json`). All screens are implemented: sign-in, onboarding, home,
